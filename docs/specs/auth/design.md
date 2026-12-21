@@ -133,8 +133,8 @@ client/                 Next.js App Router
 
 ### 5.7 Kiểm thử
 
-- **Server, unit (Jest):** phát/kiểm access và refresh token, từ chối token sai loại.
-- **Server, e2e (Jest + supertest, DB `aichatbot_test`):** mỗi dòng bảng §5.3 có ít nhất một test, gồm: không trả `passwordHash`; cả hai cookie có `HttpOnly` và đúng `Path`; access hết hạn → `/me` 401, refresh → `/me` 200; **refresh token đưa vào chỗ access bị 401 và ngược lại** (invariant #13); refresh hết hạn / user đã xoá → 401 + cookie bị xoá; rate limit trả 429 ở lần thứ 11. Thời gian hết hạn kiểm bằng cách giả đồng hồ, không chờ thật.
+- **Server, unit (Vitest):** phát/kiểm access và refresh token, từ chối token sai loại.
+- **Server, e2e (Vitest + supertest, DB `aichatbot_test`):** mỗi dòng bảng §5.3 có ít nhất một test, gồm: không trả `passwordHash`; cả hai cookie có `HttpOnly` và đúng `Path`; access hết hạn → `/me` 401, refresh → `/me` 200; **refresh token đưa vào chỗ access bị 401 và ngược lại** (invariant #13); refresh hết hạn / user đã xoá → 401 + cookie bị xoá; rate limit trả 429 ở lần thứ 11. Thời gian hết hạn kiểm bằng cách giả đồng hồ, không chờ thật.
 - **Shared, unit (Vitest):** quy tắc mật khẩu, chuẩn hoá email — test một lần ở `shared/`.
 - **Client, unit (Vitest):** kiểm `next`; ánh xạ mã lỗi → chuỗi `vi.json` (mỗi mã trong `shared` có chuỗi); `lib/api` — 401 → refresh một lần → gửi lại; 3 request cùng 401 → chỉ 1 lời gọi refresh; refresh lỗi → chuyển tới login.
 - **Nhìn trên app thật** (feature-flow §5a): 375 / 768 / 1024 / 1440, bàn phím đi hết form và ngăn kéo, focus luôn thấy.

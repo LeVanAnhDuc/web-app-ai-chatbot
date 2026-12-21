@@ -1,7 +1,7 @@
 # Kiến trúc
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
-> **Trạng thái:** 🟡 một phần — thiết kế đã chốt, chưa có code; module `chat`/`conversations` chi tiết khi làm phần 2–3
+> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) đã có, chưa có code `chat`/`conversations`; module `chat`/`conversations` chi tiết khi làm phần 2–3
 > **Cập nhật:** 2026-12-21 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 

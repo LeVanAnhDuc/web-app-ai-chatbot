@@ -25,5 +25,6 @@ pnpm --filter @ai-chatbot/server start:dev   # terminal 2, http://localhost:5400
 pnpm --filter @ai-chatbot/client dev         # terminal 3, http://localhost:3400
 ```
 
-Tests: `pnpm test`. Full command list and conventions: [`CLAUDE.md`](CLAUDE.md). Product and
+Tests: stop the `shared dev` watcher first, then `pnpm test` (it rebuilds `shared`); or with the
+watcher running, use per-package `pnpm --filter @ai-chatbot/<shared|server|client> test`. Full command list and conventions: [`CLAUDE.md`](CLAUDE.md). Product and
 design docs: [`docs/README.md`](docs/README.md).
