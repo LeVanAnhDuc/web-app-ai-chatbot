@@ -3,6 +3,41 @@
     "title": "AI Chatbot",
     "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản."
   },
+  "brand": {
+    "name": "AI Chatbot"
+  },
+  "providers": {
+    "label": "Nhà cung cấp AI",
+    "gemini": "Gemini",
+    "groq": "Groq",
+    "openrouter": "OpenRouter"
+  },
+  "authPreview": {
+    "title": "Một ô chat, nhiều mô hình AI",
+    "description": "Đổi giữa Gemini, Groq và OpenRouter ngay trong cuộc trò chuyện. Mọi cuộc chat được lưu lại để bạn mở tiếp bất cứ lúc nào.",
+    "messages": [
+      { "role": "user", "text": "Tóm tắt giúp mình 3 ý chính của bài này" },
+      {
+        "role": "assistant",
+        "provider": "gemini",
+        "model": "Gemini 2.5 Flash · Gemini",
+        "text": "Bài viết nói về việc ngủ đủ giấc giúp ghi nhớ tốt hơn, nhất là sau khi vừa học một điều mới."
+      },
+      { "role": "user", "text": "Viết lại ngắn hơn, giọng vui hơn" },
+      {
+        "role": "assistant",
+        "provider": "groq",
+        "model": "Llama 3.3 70B · Groq",
+        "text": "Ngủ ngon = nhớ lâu. Học xong rồi đi ngủ là cách ôn bài lười nhất mà hiệu quả nhất."
+      },
+      {
+        "role": "assistant",
+        "provider": "openrouter",
+        "model": "DeepSeek V3 · OpenRouter",
+        "text": "Hoặc thử một góc khác: giấc ngủ là lúc não “lưu file” những gì bạn học trong ngày."
+      }
+    ]
+  },
   "errors": {
     "VALIDATION_FAILED": "Thông tin chưa hợp lệ. Hãy kiểm tra lại các trường bên dưới.",
     "AUTH_EMAIL_TAKEN": "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.",
