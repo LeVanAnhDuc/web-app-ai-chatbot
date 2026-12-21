@@ -24,6 +24,6 @@ export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
 
 export interface ApiErrorBody {
   code: ErrorCode;
-  fields?: Partial<Record<'email' | 'password', FieldErrorCode>>;
+  fields?: Partial<Record<string, FieldErrorCode>>;
   retryAfterSeconds?: number;
 }
