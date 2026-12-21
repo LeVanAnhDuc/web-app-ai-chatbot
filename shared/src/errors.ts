@@ -27,6 +27,8 @@ export const FIELD_ERROR_CODES = [
   'MODEL_UNAVAILABLE',
   'MESSAGE_EMPTY',
   'MESSAGE_TOO_LONG',
+  'TITLE_EMPTY',
+  'TITLE_TOO_LONG',
 ] as const;
 export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
 

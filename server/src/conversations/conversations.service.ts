@@ -1,7 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import type { UIMessage } from 'ai';
-import type { AssistantMetadata, ErrorCode } from '@ai-chatbot/shared';
+import type {
+  AssistantMetadata,
+  ConversationPage,
+  ConversationSummary as SharedConversationSummary,
+  ErrorCode,
+} from '@ai-chatbot/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { decodeCursor, encodeCursor } from './cursor.js';
+
+function toSharedSummary(row: {
+  id: string;
+  title: string;
+  lastMessageAt: Date;
+}): SharedConversationSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    lastMessageAt: row.lastMessageAt.toISOString(),
+  };
+}
 
 const LOAD_LIMIT = 500;
 
@@ -44,6 +62,63 @@ export class ConversationsService {
       where: { id, userId },
       select: { id: true, title: true, lastMessageAt: true },
     });
+  }
+
+  /**
+   * One page of the user's conversations, newest first. Keyset pagination on
+   * `(lastMessageAt, id)`: a conversation created mid-paging cannot shift or
+   * repeat rows. Fetches limit+1 to know whether another page exists.
+   */
+  async list(
+    userId: string,
+    opts: { cursor?: string; limit: number },
+  ): Promise<ConversationPage> {
+    const after = opts.cursor ? decodeCursor(opts.cursor) : null;
+    const rows = await this.prisma.conversation.findMany({
+      where: {
+        userId,
+        ...(after
+          ? {
+              OR: [
+                { lastMessageAt: { lt: after.lastMessageAt } },
+                { lastMessageAt: after.lastMessageAt, id: { lt: after.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
+      take: opts.limit + 1,
+      select: { id: true, title: true, lastMessageAt: true },
+    });
+    const page = rows.slice(0, opts.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(toSharedSummary),
+      nextCursor: rows.length > opts.limit && last ? encodeCursor(last) : null,
+    };
+  }
+
+  /** Title only: `lastMessageAt` is set by message writes alone (invariants). Null when not the user's. */
+  async rename(
+    userId: string,
+    id: string,
+    title: string,
+  ): Promise<SharedConversationSummary | null> {
+    const { count } = await this.prisma.conversation.updateMany({
+      where: { id, userId },
+      data: { title },
+    });
+    if (count === 0) return null;
+    const row = await this.findOwned(userId, id);
+    return row ? toSharedSummary(row) : null;
+  }
+
+  /** Hard delete; messages go with it by cascade. False when not the user's. */
+  async remove(userId: string, id: string): Promise<boolean> {
+    const { count } = await this.prisma.conversation.deleteMany({
+      where: { id, userId },
+    });
+    return count > 0;
   }
 
   /** The 500 newest messages, returned oldest first. `seq` never leaves here. */
