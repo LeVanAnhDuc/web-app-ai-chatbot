@@ -1,0 +1,189 @@
+# Design System Master File — AI Chatbot
+
+> **LOGIC:** When building a specific page, first check `design-system/ai-chatbot/pages/[page-name].md`.
+> If that file exists, its rules **override** this Master file. If not, follow the rules below.
+>
+> Produced once by `design-bootstrap` on 2026-12-21. Constraints (a11y, anti-patterns,
+> checklist) come from `ui-ux-pro-max`; palette, type and signature element are final
+> choices that overrode its catalog picks — see ADR-0001. Never regenerate this file.
+
+**Product:** AI Chatbot — multi-provider chat (Gemini, Groq, OpenRouter free models), history per account.
+**Style:** AI-Native UI — minimal chrome, content first, streaming text. Light mode only in v1.
+
+---
+
+## Principles
+
+1. **The conversation is the page.** Chrome (sidebar, header, composer) is quiet neutral grey;
+   the only saturated colour on screen is the provider rail and the one primary action.
+2. **Provider is information, never decoration.** Every assistant reply shows which model
+   wrote it (see Signature element). Switching provider mid-chat stays visible in the transcript.
+3. **Borders over shadows.** Surfaces separate with 1px borders. Shadow only on things that
+   float above the page: the composer and popovers/menus/drawer.
+4. **Left-aligned reading.** Assistant text is left-aligned, max 72ch. User messages sit
+   right-aligned in a tinted bubble. Nothing is centred except the empty-state greeting.
+
+## Color Palette (light)
+
+| Role | Hex | CSS Variable | Contrast note |
+|------|-----|--------------|---------------|
+| Background (app, sidebar) | `#F5F6F8` | `--color-background` | |
+| Surface (chat pane, cards, composer) | `#FFFFFF` | `--color-surface` | |
+| Foreground (body text) | `#1B1F27` | `--color-foreground` | 16.5:1 on surface · 15.3:1 on background |
+| Muted foreground | `#5B6170` | `--color-muted-foreground` | 6.2:1 on surface · 5.7:1 on background |
+| Border (decorative dividers) | `#E1E4EA` | `--color-border` | decorative only |
+| Input border (control boundary) | `#8A90A0` | `--color-input-border` | 3.2:1 on surface (WCAG 1.4.11) |
+| Primary — pine | `#24684F` | `--color-primary` | white on it 6.6:1 |
+| On primary | `#FFFFFF` | `--color-on-primary` | |
+| Primary tint (user bubble, selected chat) | `#E6F0EC` | `--color-primary-tint` | foreground on it 14.2:1 |
+| Destructive | `#B42318` | `--color-destructive` | white on it 6.6:1 |
+| Destructive tint (error panel) | `#FDF1EF` | `--color-destructive-tint` | destructive text on it 6.0:1 |
+| Ring (focus) | `#24684F` | `--color-ring` | 2px ring + 2px offset |
+| Overlay (drawer, dialog scrim) | `rgba(27,31,39,0.45)` | `--color-overlay` | |
+
+### Provider colours (categorical — the signature element)
+
+| Provider | Hex | CSS Variable | White text on it |
+|----------|-----|--------------|------------------|
+| Gemini | `#2F62C9` | `--provider-gemini` | 5.7:1 |
+| Groq | `#B4480F` | `--provider-groq` | 5.4:1 |
+| OpenRouter | `#7343B8` | `--provider-openrouter` | 6.5:1 |
+
+These are this app's own colours, not the providers' brand colours. Never use a provider
+logo. A new provider gets a new hue that passes 4.5:1 with white and is distinguishable from
+the others — and the name always appears next to the colour (colour is never the only signal).
+
+## Typography
+
+| Role | Family | Why |
+|------|--------|-----|
+| UI + prose (all headings, body, labels) | **Be Vietnam Pro** 400 / 500 / 600 | Designed for Vietnamese diacritics — the UI is Vietnamese, and stacked marks (ấ, ổ, ự) render cleanly at 14–16px |
+| Code blocks + inline code | **JetBrains Mono** 400 / 600 | Only for code the model returns. Never for UI labels or metadata |
+
+```css
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap');
+```
+
+Scale (1.25, base 16):
+
+| Token | Size / line-height | Use |
+|-------|--------------------|-----|
+| `--text-xs` | 12 / 16 | timestamps, model name under a reply |
+| `--text-sm` | 14 / 20 | sidebar items, buttons, form labels |
+| `--text-base` | 16 / 26 | message text, inputs (16px prevents iOS zoom) |
+| `--text-lg` | 20 / 28 | dialog titles, auth form title |
+| `--text-xl` | 28 / 36 | empty-state greeting only |
+
+Sentence case everywhere. No all-caps labels. Weight 600 is the heaviest used.
+
+## Spacing
+
+| Token | Value | Usage |
+|-------|-------|-------|
+| `--space-xs` | 4px | icon-to-text |
+| `--space-sm` | 8px | inside sidebar rows, between chips |
+| `--space-md` | 16px | message padding, gutters on mobile |
+| `--space-lg` | 24px | between messages, gutters on tablet+ |
+| `--space-xl` | 32px | chat column top/bottom padding |
+| `--space-2xl` | 48px | empty-state vertical rhythm |
+
+Layout: sidebar 272px fixed on ≥1024px, drawer below. Chat column max-width 760px, centred in the pane, text inside it left-aligned.
+
+## Radius (by hierarchy, not one value)
+
+| Token | Value | Use |
+|-------|-------|-----|
+| `--radius-sm` | 8px | sidebar rows, menu items, chips |
+| `--radius-md` | 12px | buttons, inputs, code blocks |
+| `--radius-lg` | 18px | user message bubble |
+| `--radius-xl` | 24px | composer |
+
+## Elevation
+
+| Token | Value | Use |
+|-------|-------|-----|
+| `--shadow-float` | `0 2px 12px rgba(27,31,39,0.08)` | composer |
+| `--shadow-pop` | `0 8px 28px rgba(27,31,39,0.16)` | menus, model picker, mobile drawer, dialogs |
+
+Nothing else has a shadow.
+
+---
+
+## Signature element — the provider rail
+
+Every assistant reply has a 3px vertical rule on its left in the provider colour, running the
+full height of the reply, with the model name under the reply in `--text-xs` muted text
+(`Gemini 2.5 Flash`). The model picker in the composer shows the same colour as a 10px dot
+before the model name. While a reply streams, the rail draws downward with the text; under
+`prefers-reduced-motion` it is simply present.
+
+This is the one bold thing. Everything around it stays neutral.
+
+## Component Specs
+
+### Buttons
+- **Primary** (send, sign in): `--color-primary` bg, white text, `--radius-md`, 44px min height. Hover: bg darkens to `#1D5640`. Disabled: 40% opacity, `cursor: not-allowed`.
+- **Ghost** (new chat, retry, copy, regenerate): transparent, foreground text, hover bg `#EBEDF1`.
+- **Icon button**: 40×40 visual, 44×44 hit area. Always has `aria-label`.
+- Send ↔ stop: same button, same position; while streaming it shows a square stop icon and label "Dừng".
+
+### Composer
+White surface, `--radius-xl`, `--shadow-float`, 1px `--color-input-border`. Textarea grows to 8 lines then scrolls. Model picker sits bottom-left inside it (desktop/tablet); on mobile the picker moves to the top bar.
+
+### Messages
+- User: right-aligned, `--color-primary-tint` bubble, `--radius-lg`, max 80% width.
+- Assistant: no bubble, full column width, provider rail on the left, actions (copy, regenerate) under the reply in muted icon buttons.
+- Code block: `#F5F6F8` bg, `--radius-md`, JetBrains Mono 14/22, header row with language + copy button.
+
+### Error panel (inline, under the failed reply)
+`--color-destructive-tint` bg, 1px `--color-destructive` left border, destructive text for the title, foreground for the body, ghost "Thử lại" button. States what happened and what to do — no apology.
+
+### Inputs (auth forms)
+16px text, 44px height, 1px `--color-input-border`, `--radius-md`. Focus: 2px `--color-ring` outline, 2px offset. Label above, always visible; error text below in destructive, linked with `aria-describedby`.
+
+### Sidebar
+`--color-background`. Rows `--radius-sm`, 40px tall; selected row `--color-primary-tint`. Groups by date ("Hôm nay", "7 ngày trước", "Cũ hơn") in `--text-xs` muted, sentence case.
+"Cuộc chat mới" is a row, not a button: no background, no border; hover and selected (on an empty new chat) use the same states as history rows.
+
+### Menus (row ⋯ menu, chat options)
+Placement: opens **directly below** its ⋯ trigger, left edge aligned with the trigger, extending right — past the sidebar's edge and above the chat pane (rendered in a portal so no container clips it). Only when the space right of the trigger is narrower than the menu does it align its right edge with the trigger and extend left (still below). Every item is icon + text, 44px tall. Neutral items: muted icon, foreground text. Destructive item: icon **and** text in `--color-destructive`, hover `--color-destructive-tint`, separated from neutral items by a divider. Destructive actions always open a confirm dialog.
+
+### Auth (login / register)
+≥1024px: split — form column left, `--color-background` preview panel right (~56%) showing a sample conversation with provider rails. Below 1024px: form only, a strip of provider chips above the heading. Inputs 48px with leading icon; password fields have a show/hide button; focus = primary border + 3px primary glow at 18%. Form-level error sits above the fields; field-level error below its field.
+
+---
+
+## Motion
+
+- Interaction transitions 150–200ms ease-out (hover, menu open, drawer slide 200ms).
+- Streaming: text appends as it arrives; a 3-dot pulse shows only before the first token.
+- The provider rail drawing down is the only ambient motion inside the app.
+- One exception, outside the app: the auth preview panel (≥1024px) plays a scripted conversation on loop — user message appears → 3-dot "thinking" → reply streams word by word with its rail growing → model name fades in → next turn; holds ~2.6s on the finished conversation, fades, restarts. Decorative, so `aria-hidden`.
+- `prefers-reduced-motion: reduce` → no rail animation, no pulse (static "Đang trả lời…"), drawer appears without slide, auth preview shows the finished conversation statically.
+
+## Anti-Patterns (Do NOT Use)
+
+- ❌ Heavy chrome
+- ❌ Slow response feedback — first visual response < 100ms after send
+- ❌ Purple/cyan "AI gradient" washes, glow, or sparkle decoration
+- ❌ Provider brand logos or brand colours
+- ❌ **Emojis as icons** — use Lucide SVG icons
+- ❌ **Missing cursor:pointer** on clickable elements
+- ❌ **Layout-shifting hovers** — no scale/translate on hover
+- ❌ **Low contrast text** — 4.5:1 minimum
+- ❌ **Instant state changes** — 150–300ms transitions
+- ❌ **Invisible focus states**
+- ❌ Monospace for anything that is not code
+
+## Pre-Delivery Checklist
+
+- [ ] No emojis used as icons (Lucide SVG only)
+- [ ] `cursor-pointer` on all clickable elements
+- [ ] Hover states with smooth transitions (150–300ms)
+- [ ] Text contrast 4.5:1 minimum; control borders 3:1
+- [ ] Focus states visible for keyboard navigation
+- [ ] `prefers-reduced-motion` respected
+- [ ] Responsive: 375px, 768px, 1024px, 1440px
+- [ ] No content hidden behind fixed bars (composer never covers the last message)
+- [ ] No horizontal scroll on mobile (code blocks scroll inside themselves)
+- [ ] Provider name always shown next to its colour

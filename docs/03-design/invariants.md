@@ -30,5 +30,8 @@ KHÔNG chứa: quy ước format/naming (-> lint config), kiến trúc (-> archi
 | 6 | Tác vụ ghi quan trọng phải **idempotent** theo một khoá | Retry hoặc double-click tạo bản ghi trùng |
 | 7 | Migration **chỉ tiến**. Không sửa migration đã chạy ở bất kỳ môi trường nào | Lịch sử schema giữa các môi trường lệch nhau, không hoà giải được |
 | 8 | Thứ tự middleware: **auth → validate → handler** | Handler nhận dữ liệu chưa validate, hoặc validate chạy khi chưa biết người gọi |
-| 9 | Không tin `id` gửi từ client để xác định quyền sở hữu. Luôn đối chiếu với session | Truy cập chéo dữ liệu giữa các người dùng |
-| 10 | <!-- TODO: bất biến riêng của dự án này --> | |
+| 9 | Không tin `id` gửi từ client để xác định quyền sở hữu. Luôn lấy `userId` từ access token | Truy cập chéo dữ liệu giữa các người dùng |
+| 10 | ~~(bỏ — ADR-0004 không còn session DB)~~ | |
+| 11 | API key nhà cung cấp AI chỉ đọc ở `server/`. Không biến nào chứa key mang tiền tố `NEXT_PUBLIC_`, không trả key qua API | Key bị nhúng vào bundle JS, ai cũng lấy được và dùng hết hạn mức |
+| 12 | Cookie token luôn `httpOnly`; client không đọc token. Mọi fetch tới API dùng `credentials: 'include'` | Thiếu `include` thì request chạy như khách — 401 lẻ tẻ chỉ ở trình duyệt, không ở test server |
+| 13 | Access và refresh token ký bằng **hai secret khác nhau**; guard chỉ nhận access, `/auth/refresh` chỉ nhận refresh (`typ: "refresh"`) | Refresh token 30 ngày dùng được như access token — test đăng nhập vẫn xanh |

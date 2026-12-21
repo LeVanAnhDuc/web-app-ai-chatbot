@@ -5,10 +5,13 @@
 
 ## Mục lục
 
-<!-- BEGIN:auto — bảng dưới do .claude/scripts/docs-regen.sh sinh từ các file ADR. Đừng sửa tay. -->
+<!-- BEGIN:auto — bảng giờ cập nhật tay: thêm một ADR thì thêm một dòng ở đây. -->
 | ID | Tiêu đề | Ngày | Trạng thái |
 | --- | --- | --- | --- |
-| — | _chưa có ADR nào_ | — | — |
+| [ADR-0001](0001-design-tokens-pine-be-vietnam-pro-provider-rail.md) | Design tokens: nền xám trung tính + xanh pine, Be Vietnam Pro, provider rail làm điểm nhấn | 2026-12-21 | accepted |
+| [ADR-0002](0002-stack-nestjs-nextjs-prisma-ai-sdk.md) | NestJS + Next.js trong một pnpm workspace, Prisma + PostgreSQL, AI SDK stream qua SSE | 2026-12-21 | accepted |
+| [ADR-0003](0003-auth-email-password-db-session-cookie.md) | Đăng nhập email + mật khẩu tự làm, session lưu DB, token trong cookie httpOnly | 2026-12-21 | superseded by ADR-0004 |
+| [ADR-0004](0004-auth-jwt-access-refresh-cookies.md) | Giữ phiên bằng JWT: access 15 phút + refresh 30 ngày trong cookie httpOnly, chưa lưu refresh token | 2026-12-21 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`
