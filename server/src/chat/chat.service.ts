@@ -1,0 +1,380 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
+import {
+  convertToModelMessages,
+  pipeUIMessageStreamToResponse,
+  streamText,
+  toUIMessageStream,
+} from 'ai';
+import type { ModelMessage, TextStreamPart, ToolSet } from 'ai';
+import type { Response } from 'express';
+import { makeTitle } from '@ai-chatbot/shared';
+import type { ErrorCode } from '@ai-chatbot/shared';
+import { ModelCatalog } from '../ai/model-catalog.service.js';
+import {
+  mapProviderError,
+  PROVIDER_TIMEOUT_REASON,
+} from '../ai/provider-errors.js';
+import { ApiException } from '../common/api-exception.js';
+import { ConversationsService } from '../conversations/conversations.service.js';
+import type { StoredAssistant } from '../conversations/conversations.service.js';
+import { messageText } from './chat-request.dto.js';
+import type { ChatRequestDto } from './chat-request.dto.js';
+import { ConversationLock } from './conversation-lock.js';
+import { buildContext } from './context.js';
+
+export interface ChatTimeouts {
+  /** No text this long after the call started -> PROVIDER_TIMEOUT (NFR-REL-01). */
+  firstTextMs: number;
+  /** The whole answer may not take longer than this -> PROVIDER_TIMEOUT. */
+  totalMs: number;
+}
+
+const DEFAULT_TIMEOUTS: ChatTimeouts = {
+  firstTextMs: 30_000,
+  totalMs: 120_000,
+};
+
+/** Abort reason of a client hang-up: a stop, never an error. */
+const CLIENT_STOP = 'stopped';
+const ABORTED = Symbol('aborted');
+
+type Part = TextStreamPart<ToolSet>;
+
+interface Turn {
+  userId: string;
+  conversationId: string;
+  modelId: string;
+  model: Parameters<typeof streamText>[0]['model'];
+  messages: ModelMessage[];
+  /** Regenerate only: the assistant message this answer may replace. */
+  replaceId: string | undefined;
+  regenerate: boolean;
+  release: () => void;
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === 'P2002';
+}
+
+@Injectable()
+export class ChatService {
+  private readonly logger = new Logger('ChatService');
+  private readonly lock = new ConversationLock();
+  private timeouts = DEFAULT_TIMEOUTS;
+
+  constructor(
+    private readonly catalog: ModelCatalog,
+    private readonly conversations: ConversationsService,
+  ) {}
+
+  /** Test-only: shorten the provider timeouts; no argument restores the defaults. */
+  setTimeoutsForTests(timeouts?: ChatTimeouts): void {
+    this.timeouts = timeouts ?? DEFAULT_TIMEOUTS;
+  }
+
+  /**
+   * Design 5.3, in order: validate -> ownership -> lock -> save/answer. Anything
+   * thrown before the stream starts becomes a JSON error; once it has started
+   * the outcome is persisted and reported inside the stream.
+   */
+  async handle(
+    userId: string,
+    body: ChatRequestDto,
+    res: Response,
+  ): Promise<void> {
+    const resolved = this.catalog.resolve(body.modelId);
+    if (!resolved) {
+      throw new ApiException(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { modelId: 'MODEL_UNAVAILABLE' },
+      });
+    }
+    const id = body.conversationId;
+    const regenerate = body.trigger === 'regenerate-message';
+    const message = regenerate ? undefined : body.message!;
+
+    await this.ensureOwned(userId, id, body.isNew && !regenerate, message);
+
+    if (!this.lock.tryAcquire(id)) {
+      throw new ApiException(409, { code: 'CHAT_BUSY' });
+    }
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      this.lock.release(id);
+    };
+
+    try {
+      let replaceId: string | undefined;
+      if (message) {
+        await this.saveUserTurn(id, message.id, messageText(message));
+      } else {
+        const last = await this.conversations.lastMessage(id);
+        if (!last) throw new ApiException(400, { code: 'VALIDATION_FAILED' });
+        if (last.role === 'assistant') replaceId = last.id;
+      }
+
+      const loaded = await this.conversations.load(userId, id);
+      if (!loaded) throw new ApiException(404, { code: 'NOT_FOUND' });
+      const history = loaded.messages.filter((m) => m.id !== replaceId);
+      const context = buildContext(history, resolved.config.contextChars);
+      if (context.length === 0) {
+        throw new ApiException(400, { code: 'VALIDATION_FAILED' });
+      }
+
+      await this.answer(res, {
+        userId,
+        conversationId: id,
+        modelId: body.modelId,
+        model: resolved.model,
+        messages: await convertToModelMessages(context),
+        replaceId,
+        regenerate,
+        release,
+      });
+    } finally {
+      release();
+    }
+  }
+
+  /** Creates the conversation for `isNew`; every other absent case is a 404. */
+  private async ensureOwned(
+    userId: string,
+    id: string,
+    mayCreate: boolean,
+    message: { parts: { text: string }[] } | undefined,
+  ): Promise<void> {
+    if (await this.conversations.findOwned(userId, id)) return;
+    if (!mayCreate || !message)
+      throw new ApiException(404, { code: 'NOT_FOUND' });
+    try {
+      await this.conversations.createIfNew(
+        userId,
+        id,
+        makeTitle(message.parts.map((p) => p.text).join('')),
+      );
+    } catch (err) {
+      if (!isUniqueViolation(err)) throw err;
+      // The id exists: ours when a parallel first send just created it, else
+      // another user's - which must look exactly like "not found".
+      if (!(await this.conversations.findOwned(userId, id))) {
+        throw new ApiException(404, { code: 'NOT_FOUND' });
+      }
+    }
+  }
+
+  /** Idempotent by message id (NFR-REL-02). */
+  private async saveUserTurn(
+    conversationId: string,
+    messageId: string,
+    text: string,
+  ): Promise<void> {
+    const existing = await this.conversations.findMessage(messageId);
+    if (existing) {
+      const answered =
+        existing.conversationId !== conversationId ||
+        (await this.conversations.hasAssistantAfter(
+          conversationId,
+          existing.seq,
+        ));
+      if (answered) throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
+      return; // stored, but never answered: answer it, do not store it twice
+    }
+    try {
+      await this.conversations.saveUserMessage(conversationId, {
+        id: messageId,
+        text,
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Streams the answer to `res` and persists the outcome before the stream is
+   * closed, so a client that reacts to the end of the stream (reload, next
+   * message) always sees the stored state and a free lock.
+   */
+  private async answer(res: Response, turn: Turn): Promise<void> {
+    const abort = new AbortController();
+    const { signal } = abort;
+    const assistantId = randomUUID();
+    let finished = false;
+    let clientGone = false;
+
+    const onClose = () => {
+      if (!finished) abort.abort(CLIENT_STOP);
+    };
+    res.on('close', onClose);
+    const timeoutAbort = () => abort.abort(PROVIDER_TIMEOUT_REASON);
+    const firstTextTimer = setTimeout(timeoutAbort, this.timeouts.firstTextMs);
+    const totalTimer = setTimeout(timeoutAbort, this.timeouts.totalMs);
+
+    const result = streamText({
+      model: turn.model,
+      messages: turn.messages,
+      abortSignal: signal,
+      // A free tier that says 429 will say it again: tell the user right away
+      // instead of retrying behind their back (they have "Thử lại").
+      maxRetries: 0,
+      // The default handler prints the raw provider error (NFR-SEC-02).
+      onError: () => undefined,
+    });
+
+    let out!: ReadableStreamDefaultController<Part>;
+    const parts = new ReadableStream<Part>({
+      start(controller) {
+        out = controller;
+      },
+      cancel() {
+        clientGone = true;
+        if (!finished) abort.abort(CLIENT_STOP);
+      },
+    });
+    const emit = (part: Part) => {
+      if (clientGone) return;
+      try {
+        out.enqueue(part);
+      } catch {
+        clientGone = true;
+      }
+    };
+
+    pipeUIMessageStreamToResponse({
+      response: res,
+      stream: toUIMessageStream({
+        stream: parts,
+        // Reasoning is neither shown nor stored (spec 5.3).
+        sendReasoning: false,
+        generateMessageId: () => assistantId,
+        messageMetadata: ({ part }) =>
+          part.type === 'start' ? { modelId: turn.modelId } : undefined,
+        // Only the code leaves the server: no provider text, no key.
+        onError: (error) => mapProviderError(error),
+      }),
+    }).catch(() => undefined);
+
+    const aborted = new Promise<typeof ABORTED>((resolve) => {
+      if (signal.aborted) resolve(ABORTED);
+      else
+        signal.addEventListener('abort', () => resolve(ABORTED), {
+          once: true,
+        });
+    });
+
+    let text = '';
+    let failure: { error: unknown } | undefined;
+    let deferredFinish: Part | undefined;
+    const reader = result.stream.getReader();
+    try {
+      for (;;) {
+        const next = await Promise.race([reader.read(), aborted]);
+        if (next === ABORTED || next.done) break;
+        const part = next.value;
+        if (part.type === 'text-delta') {
+          if (part.text.length > 0) {
+            text += part.text;
+            clearTimeout(firstTextTimer);
+          }
+          emit(part);
+        } else if (part.type === 'error') {
+          failure = { error: part.error };
+          emit(part);
+        } else if (part.type === 'finish') {
+          deferredFinish = part; // sent after the outcome is stored
+        } else if (part.type !== 'abort') {
+          emit(part);
+        }
+      }
+    } catch (error) {
+      failure = { error };
+    } finally {
+      void reader.cancel().catch(() => undefined);
+    }
+    clearTimeout(firstTextTimer);
+    clearTimeout(totalTimer);
+
+    let status: StoredAssistant['status'];
+    let errorCode: ErrorCode | undefined;
+    if (signal.aborted && signal.reason === PROVIDER_TIMEOUT_REASON) {
+      status = 'error';
+      errorCode = 'PROVIDER_TIMEOUT';
+      emit({ type: 'error', error: PROVIDER_TIMEOUT_REASON });
+    } else if (signal.aborted) {
+      status = 'stopped';
+    } else if (failure) {
+      status = 'error';
+      errorCode = mapProviderError(failure.error);
+    } else {
+      status = 'complete';
+    }
+    if (errorCode) {
+      const raw = (failure?.error as { statusCode?: unknown } | undefined)
+        ?.statusCode;
+      this.logger.warn(
+        `model=${turn.modelId} code=${errorCode}${typeof raw === 'number' ? ` status=${raw}` : ''}`,
+      );
+    }
+
+    await this.persist(turn, {
+      id: assistantId,
+      text,
+      modelId: turn.modelId,
+      status,
+      ...(errorCode ? { errorCode } : {}),
+    });
+
+    finished = true;
+    res.off('close', onClose);
+    turn.release();
+    if (deferredFinish && status === 'complete') emit(deferredFinish);
+    try {
+      out.close();
+    } catch {
+      // the client hung up and the stream is already cancelled
+    }
+  }
+
+  /**
+   * Regenerate only swaps the old answer for one that is worth keeping
+   * (complete, or stopped with text); a failed or empty retry leaves the old
+   * row alone (spec 5.3, FR-06). Never throws: the client already has its answer.
+   */
+  private async persist(turn: Turn, msg: StoredAssistant): Promise<void> {
+    try {
+      if (!turn.regenerate) {
+        await this.conversations.saveAssistant(turn.conversationId, msg);
+      } else if (turn.replaceId) {
+        const keep =
+          msg.status === 'complete' ||
+          (msg.status === 'stopped' && msg.text.length > 0);
+        if (keep) {
+          await this.conversations.replaceLastAssistant(
+            turn.conversationId,
+            turn.replaceId,
+            msg,
+          );
+        }
+      } else if (msg.status !== 'error') {
+        await this.conversations.saveAssistant(turn.conversationId, msg);
+      }
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      // P2003 / P2025: the conversation was deleted while streaming - expected.
+      if (code === 'P2003' || code === 'P2025') {
+        this.logger.log(
+          `conversation ${turn.conversationId} was deleted during the stream; answer not stored`,
+        );
+      } else {
+        this.logger.error(
+          `could not store the answer (${typeof code === 'string' ? code : 'unknown'})`,
+        );
+      }
+    }
+  }
+}

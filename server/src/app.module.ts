@@ -3,6 +3,7 @@ import type { DynamicModule } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { ChatModule } from './chat/chat.module.js';
 import { ConversationsModule } from './conversations/conversations.module.js';
 import { ENV } from './config/env.token.js';
 import type { Env } from './config/env.js';
@@ -24,6 +25,7 @@ export class AppModule {
         AuthModule,
         AiModule,
         ConversationsModule,
+        ChatModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

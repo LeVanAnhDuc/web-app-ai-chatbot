@@ -15,6 +15,8 @@ function isErrored(message: UIMessage): boolean {
  * The history sent to the model (spec 5.3). Error and empty messages are not
  * context; the oldest messages are dropped until the text fits the budget, but
  * the last message always stays, so one oversized prompt is still answered.
+ * The context never starts with an assistant turn (providers such as Gemini
+ * reject that), so a leading one left by the trim is dropped too.
  */
 export function buildContext(
   history: UIMessage[],
@@ -29,5 +31,7 @@ export function buildContext(
     if (kept.length > 0 && total > budgetChars) break;
     kept.push(message);
   }
-  return kept.reverse();
+  kept.reverse();
+  while (kept.length > 1 && kept[0]!.role === 'assistant') kept.shift();
+  return kept;
 }
