@@ -91,7 +91,7 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
     <div className="flex flex-col gap-2">
       {groups.map(({ group, items }) => (
         <section key={group} aria-labelledby={`${uid}-${group}`}>
-          <h3 id={`${uid}-${group}`}className="text-muted-foreground px-3 pt-2 pb-1 text-xs">
+          <h3 id={`${uid}-${group}`} className="text-muted-foreground px-3 pt-2 pb-1 text-xs">
             {headings[group]}
           </h3>
           <ul className="flex flex-col gap-0.5">

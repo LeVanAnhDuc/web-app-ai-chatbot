@@ -35,12 +35,19 @@ describe('useConversationTitle', () => {
     expect(result.current[0]).toBe('Từ máy khác');
   });
 
-  it('lets a newer server title win on a later mount too', () => {
-    const first = renderHook(() => useConversationTitle('t-newer-mount', 'Cũ'));
-    act(() => first.result.current[1]('Của tôi'));
-    first.unmount();
-    const second = renderHook(() => useConversationTitle('t-newer-mount', 'Mới từ server'));
-    expect(second.result.current[0]).toBe('Mới từ server');
+  it('a remount with a stale initial title does not revert a rename made elsewhere', () => {
+    const row = renderHook(({ t }) => useConversationTitle('t-stale', t), {
+      initialProps: { t: 'A' },
+    });
+    const bar = renderHook(() => useConversationTitle('t-stale', 'A'));
+    act(() => row.result.current[1]('B'));
+    row.rerender({ t: 'B' }); // the list refetch brings the renamed title
+    expect(bar.result.current[0]).toBe('B');
+    bar.unmount();
+    // ChatView remounts with the server-rendered title it was given earlier.
+    const bar2 = renderHook(() => useConversationTitle('t-stale', 'A'));
+    expect(bar2.result.current[0]).toBe('B');
+    expect(row.result.current[0]).toBe('B');
   });
 
   it('keeps the updated title for a later mount of the same id', () => {
