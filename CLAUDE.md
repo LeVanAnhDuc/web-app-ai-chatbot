@@ -65,7 +65,8 @@ Per package (`pnpm --filter <name> <script>`; `shared` must already be built):
 | `@ai-chatbot/client` | `build` · `start` | production build · serve it on :3400 |
 | `@ai-chatbot/client` | `test` · `lint` · `type-check` | vitest (jsdom) · eslint · `tsc --noEmit` |
 
-Run everything locally, in three terminals:
+Run everything locally, in three terminals (the `shared dev` watcher builds `dist` on start,
+so wait for its first build before starting the other two):
 
 ```bash
 pnpm --filter @ai-chatbot/shared dev
@@ -79,7 +80,10 @@ pnpm --filter @ai-chatbot/client dev
   Commits, English subject. Husky runs lint-staged (`pnpm type-check`) on commit — do not
   bypass it.
 - Do not run two things that rebuild `shared` at the same time (`tsup --clean` empties
-  `dist`); use the root scripts, which build it once.
+  `dist`). One way to work: build it once (`pnpm build:shared`, or let the root `build` /
+  `test` / `type-check` do it) before any server/client command; no package script rebuilds
+  it for you. While `shared dev` (watch) is running, do not run those root scripts — use the
+  per-package ones (`pnpm --filter <name> test`) instead, or stop the watcher first.
 - Every user-visible string lives in `client/messages/vi.json` (NFR-I18N-01).
 - Docs: read `docs/README.md` first; IDs (`US-`, `FR-`, `NFR-`, `ADR-`) are the traceability
   layer. Design tokens: `docs/design-system/ai-chatbot/MASTER.md`.
