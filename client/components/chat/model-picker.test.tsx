@@ -11,13 +11,13 @@ const A: ModelInfo = {
   id: 'gemini-flash-lite',
   provider: 'gemini',
   label: 'Gemini Flash Lite',
-  descriptionKey: 'gemini-flash-lite',
+  descriptionKey: 'models.gemini-flash-lite.description',
 };
 const B: ModelInfo = {
   id: 'nemotron-lightning',
   provider: 'openrouter',
   label: 'Nemotron Lightning',
-  descriptionKey: 'nemotron-lightning',
+  descriptionKey: 'models.nemotron-lightning.description',
 };
 
 function setup(props: Partial<React.ComponentProps<typeof ModelPicker>> = {}) {
@@ -53,7 +53,14 @@ describe('ModelPicker', () => {
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByText('Gemini')).toBeInTheDocument();
     expect(within(menu).getByText('OpenRouter')).toBeInTheDocument();
-    expect(within(menu).getByText(messages.models['nemotron-lightning'].description)).toBeInTheDocument();
+    // Real vi.json text, not a missing-message fallback key.
+    expect(within(menu).getByText('Nhanh và nhẹ, hợp với hỏi đáp hằng ngày.')).toBeInTheDocument();
+    expect(
+      within(menu).getByText(messages.models['nemotron-lightning'].description),
+    ).toBeInTheDocument();
+    expect(within(menu).queryByText(/^models\./)).not.toBeInTheDocument();
+    const group = within(menu).getByRole('group', { name: 'Gemini' });
+    expect(group).toBeInTheDocument();
     const selected = within(menu).getByRole('menuitemradio', { name: /Gemini Flash Lite/ });
     expect(selected).toHaveAttribute('aria-checked', 'true');
     expect(within(menu).getByRole('menuitemradio', { name: /Nemotron/ })).toHaveAttribute(

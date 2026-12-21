@@ -11,13 +11,13 @@ const A: ModelInfo = {
   id: 'gemini-flash-lite',
   provider: 'gemini',
   label: 'Gemini Flash Lite',
-  descriptionKey: 'gemini-flash-lite',
+  descriptionKey: 'models.gemini-flash-lite.description',
 };
 const B: ModelInfo = {
   id: 'nemotron-lightning',
   provider: 'openrouter',
   label: 'Nemotron',
-  descriptionKey: 'nemotron-lightning',
+  descriptionKey: 'models.nemotron-lightning.description',
 };
 
 beforeEach(() => {
@@ -59,6 +59,17 @@ describe('useSelectedModel', () => {
     const { result } = renderHook(() => useSelectedModel([A, B]));
     expect(result.current[0]).toEqual(A);
     await waitFor(() => expect(localStorage.getItem(MODEL_STORAGE_KEY)).toBe(A.id));
+  });
+
+  it('does not flip back to a dead id that reappears later', async () => {
+    localStorage.setItem(MODEL_STORAGE_KEY, B.id);
+    const { result, rerender } = renderHook(({ m }) => useSelectedModel(m), {
+      initialProps: { m: [A] },
+    });
+    expect(result.current[0]).toEqual(A);
+    await waitFor(() => expect(localStorage.getItem(MODEL_STORAGE_KEY)).toBe(A.id));
+    rerender({ m: [A, B] });
+    expect(result.current[0]).toEqual(A);
   });
 
   it('defaults to the first model when nothing is stored', () => {

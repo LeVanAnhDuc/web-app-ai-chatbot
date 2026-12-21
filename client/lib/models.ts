@@ -67,12 +67,19 @@ export function useSelectedModel(models: ModelInfo[]): [ModelInfo | null, (id: s
 
   const selected = models.find((m) => m.id === storedId) ?? models[0] ?? null;
 
+  // Reset a dead id in state during render (React's derived-state pattern) so the
+  // selection cannot flip back to it if that model reappears in a later list.
+  if (selected && storedId !== null && selected.id !== storedId) {
+    setStoredId(selected.id);
+  }
+
+  const selectedId = selected?.id ?? null;
   useEffect(() => {
-    if (selected && storedId !== null && selected.id !== storedId) {
-      // Storage only; `selected` is already derived, so no state update is needed.
-      writeStored(selected.id);
+    const remembered = readStored();
+    if (selectedId !== null && remembered !== null && remembered !== selectedId) {
+      writeStored(selectedId);
     }
-  }, [selected, storedId]);
+  }, [selectedId]);
 
   const select = useCallback((id: string) => {
     writeStored(id);

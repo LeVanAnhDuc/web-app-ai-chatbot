@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslations } from 'next-intl';
@@ -30,6 +31,7 @@ function groupByProvider(models: ModelInfo[]): [ProviderId, ModelInfo[]][] {
 // menu*/aria-checked semantics come from Radix. Rate-limited models stay selectable (FR-05).
 export function ModelPicker({ models, value, onChange, open, onOpenChange }: ModelPickerProps) {
   const t = useTranslations();
+  const baseId = useId();
   const empty = models.length === 0;
 
   return (
@@ -56,8 +58,10 @@ export function ModelPicker({ models, value, onChange, open, onOpenChange }: Mod
         >
           <DropdownMenu.RadioGroup value={value?.id} onValueChange={onChange}>
             {groupByProvider(models).map(([provider, group]) => (
-              <DropdownMenu.Group key={provider}>
-                <DropdownMenu.Label className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+              <DropdownMenu.Group key={provider} aria-labelledby={`${baseId}-${provider}`}>
+                <DropdownMenu.Label
+                  id={`${baseId}-${provider}`}
+                  className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
                   {t(`providers.${provider}`)}
                 </DropdownMenu.Label>
                 {group.map((m) => (
@@ -80,7 +84,7 @@ export function ModelPicker({ models, value, onChange, open, onOpenChange }: Mod
                         )}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {t(`models.${m.descriptionKey}.description`)}
+                        {t(m.descriptionKey)}
                       </span>
                     </span>
                     <DropdownMenu.ItemIndicator>
