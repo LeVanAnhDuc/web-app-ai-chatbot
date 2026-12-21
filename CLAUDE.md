@@ -77,8 +77,9 @@ pnpm --filter @ai-chatbot/client dev
 ## Conventions
 
 - Never commit to `main`; work in a worktree under `.worktrees/<feature>/`. Conventional
-  Commits, English subject. Husky runs lint-staged (`pnpm type-check`) on commit — do not
-  bypass it.
+  Commits, English subject. Husky runs lint-staged on commit (`scripts/type-check-staged.mjs`:
+  type-checks every package, building `shared` only if `shared/dist` is missing) — do not
+  bypass it. Committing is safe while the `shared dev` watcher runs.
 - Do not run two things that rebuild `shared` at the same time (`tsup --clean` empties
   `dist`). One way to work: build it once (`pnpm build:shared`, or let the root `build` /
   `test` / `type-check` do it) before any server/client command; no package script rebuilds

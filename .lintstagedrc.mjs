@@ -1,5 +1,5 @@
 export default {
-  // Root script: builds `shared` once, then type-checks every package.
-  // Running each package's own type-check would rebuild `shared` (tsup --clean) concurrently.
-  '*.{ts,tsx}': () => 'pnpm type-check',
+  // Builds `shared` only if its dist is missing (never `--clean` under a running watcher),
+  // then type-checks every package. See scripts/type-check-staged.mjs.
+  '*.{ts,tsx}': () => 'node scripts/type-check-staged.mjs',
 };
