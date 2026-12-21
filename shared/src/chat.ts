@@ -34,6 +34,35 @@ const TITLE_DB_MAX = 100;
 export const CONTEXT_CHARS_DEFAULT = 24_000;
 export const CONVERSATION_LOAD_LIMIT = 500;
 
+/** A row of the history list; `lastMessageAt` is an ISO 8601 string. */
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  lastMessageAt: string;
+}
+
+export interface ConversationPage {
+  items: ConversationSummary[];
+  nextCursor: string | null;
+}
+
+/** Longest title a user may set, in graphemes (the column also caps code points). */
+export const TITLE_EDIT_MAX = 100;
+export const LIST_DEFAULT = 20;
+export const LIST_MAX = 100;
+
+/** Trim and collapse every whitespace run to one space. */
+export function normalizeTitle(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ');
+}
+
+/** Title length in graphemes. */
+export function titleLength(title: string): number {
+  return Array.from(
+    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(title),
+  ).length;
+}
+
 /** Conversation title from the first message: whitespace collapsed, cut at TITLE_MAX graphemes. */
 export function makeTitle(firstMessage: string): string {
   const text = firstMessage.trim().replace(/\s+/g, ' ');

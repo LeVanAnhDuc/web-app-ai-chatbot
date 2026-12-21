@@ -2,9 +2,11 @@
 
 import { LogOut } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api';
+import { markSigningOut } from '@/lib/conversations';
 
 /**
  * Fails closed: the session is only treated as ended once the server confirmed it.
@@ -14,6 +16,7 @@ import { apiFetch } from '@/lib/api';
 export function LogoutButton() {
   const t = useTranslations('app');
   const router = useRouter();
+  const queryClient = useQueryClient();
   const busy = useRef(false);
   const [failed, setFailed] = useState(false);
 
@@ -28,6 +31,13 @@ export function LogoutButton() {
       setFailed(true);
       return;
     }
+    // Only once the server confirmed. A stream that ends from here on must not refetch the
+    // list with the dead session.
+    markSigningOut(queryClient);
+    // Do not clear the cache here: the list is still
+    // mounted, and a re-render would rebuild the query and call the API with the dead
+    // session. Stop in-flight requests; QueryProvider clears the cache when it unmounts.
+    await queryClient.cancelQueries();
     // Stay busy: the page is navigating away.
     router.replace('/login');
   }

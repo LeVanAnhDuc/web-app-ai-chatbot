@@ -57,6 +57,12 @@ function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === 'P2002';
 }
 
+/** The conversation vanished mid-request (deleted concurrently): FK (P2003) or missing row (P2025). */
+function isConversationGone(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return code === 'P2003' || code === 'P2025';
+}
+
 @Injectable()
 export class ChatService {
   private readonly logger = new Logger('ChatService');
@@ -204,6 +210,9 @@ export class ChatService {
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
+      }
+      if (isConversationGone(err)) {
+        throw new ApiException(404, { code: 'NOT_FOUND' });
       }
       throw err;
     }

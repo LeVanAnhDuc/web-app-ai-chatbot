@@ -18,20 +18,16 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Phần 2 · chat + chọn model** (`docs/specs/chat/`) — code + docs xong trên branch `feat/chat`
-(FR-04…07, FR-11 → xong; model thật: `gemini-3.5-flash-lite` + `nvidia/nemotron-3.5-lightning:free`,
-xem `server/src/ai/models.config.ts`). Còn lại: review cả branch → PR `feat/chat` → `main` → merge.
-Sau đó **phần 3** (`docs/specs/history/`, branch `feat/history`, tách từ `main` mới). Phần 1
-(`docs/specs/auth/`) đã xong. `design.md` + `plan.md` cả 3 phần đã duyệt (10 + 8 + 4 task); chạy subagent-driven,
-mỗi phần một branch, PR + merge vào `main` rồi mới sang phần sau; người dùng cho phép chạy hết
-không hỏi lại, báo cáo cuối khi xong. Key dev: Gemini + OpenRouter chép tạm từ Match CV
+**Phần 3 · lịch sử chat** (`docs/specs/history/`) — code + docs xong trên branch `feat/history`
+(FR-08…10 → xong). Còn lại: PR `feat/history` → `main` → merge. Phần 2 (`docs/specs/chat/`; model thật:
+`gemini-3.5-flash-lite` + `nvidia/nemotron-3.5-lightning:free`, xem `server/src/ai/models.config.ts`)
+và phần 1 (`docs/specs/auth/`) đã xong. Chạy subagent-driven, mỗi phần một branch, PR + merge vào `main`. Key dev: Gemini + OpenRouter chép tạm từ Match CV
 `server/.env` (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`); Groq + danh mục model đầy đủ thêm cuối chặng.
 
 ## Việc tiếp theo
 
 | Việc | Liên quan | Ưu tiên | Vì sao ưu tiên đó |
 | --- | --- | --- | --- |
-| Phần 3 · lịch sử chat (**kế tiếp**, sau khi phần 2 merge) | FR-08 · FR-09 · FR-10 | cao | Hoàn tất bản đầu; phần 2 đã xong |
 | Người dùng gắn API key riêng | — | sau | Đã hứa trong yêu cầu ban đầu, ngoài bản đầu |
 | Ngân sách ngữ cảnh theo từng model (Gemini ~1M token, OpenRouter ~128k) thay cho 24 000 ký tự chung | FR-04 | sau | Người dùng chọn bảo thủ trước; nâng lên thì AI nhớ cuộc chat dài hơn nhưng nhanh hết hạn mức token/phút hơn |
 | Nén lịch sử cũ bằng tóm tắt AI khi vượt ngân sách | FR-04 | sau | Giữ ý đầu cuộc chat dài; tốn thêm lượt key mỗi lần tóm tắt |
@@ -56,3 +52,7 @@ không hỏi lại, báo cáo cuối khi xong. Key dev: Gemini + OpenRouter ché
 | Client — dừng sớm rồi báo "Đã trả lời xong" | Dừng trước khi có chữ nào: vùng đọc cho trình đọc màn hình vẫn thông báo "Đã trả lời xong" dù câu trả lời bị dừng | Chỉ lệch thông báo phụ trợ; nhãn "Đã dừng" trên màn hình đúng | Khi dọn a11y của khung chat |
 | Khung lỗi `MODEL_UNAVAILABLE` | Khung không có nút nào (không phải lỗi gửi lại được, cũng không phải lỗi nhà cung cấp nên không có "Gửi bằng model khác") — người dùng phải tự mở bộ chọn model | Model bị gỡ khỏi danh mục là hiếm; danh sách model tải lại sẽ tự bỏ model chết | Khi model đổi thường xuyên, hoặc có người bị kẹt ở khung này |
 | Kiểm tra live khung lỗi `RATE_LIMITED` / `UNAVAILABLE` | Hai khung này mới kiểm bằng test, chưa thử thật với key hỏng/hết hạn mức | Key miễn phí khó ép đúng lỗi theo ý; khung `PROVIDER_TIMEOUT` đã thấy thật | Khi có dịp key hết hạn mức, hoặc trước khi mở cho người ngoài |
+| `useRenameConversation` — hai lần đổi tên chồng nhau cùng lỗi (phần 3) | Hoàn tác về tên cũ của lần đầu có thể là tên server chưa từng lưu | Chỉ lần mới nhất được hoàn tác; cần chồng yêu cầu đổi tên liên tiếp và cùng thất bại | Khi có người gặp, hoặc khi làm hàng đợi đổi tên |
+| Đổi tên quá dài (phần 3) | Báo bằng toast, bản nháp đã gõ bị mất | Giữ ô sửa mở phải thêm trạng thái lỗi trong dòng; ngưỡng đã được chặn ở client | Khi dọn UX sửa tên |
+| Index `Conversation` (userId, lastMessageAt desc, id asc) (phần 3) | Truy vấn danh sách sắp `id desc` nên Postgres phải sắp xếp tăng dần một phần (incremental sort) | Quy mô hiện tại không đáng kể | Khi một tài khoản có hàng chục nghìn cuộc chat, hoặc đo thấy chậm |
+| `GET /conversations` — cursor/limit sai (phần 3) | Báo mã trường `REQUIRED` thay vì mã riêng cho con trỏ/giới hạn không hợp lệ | Client luôn gửi đúng; chỉ ảnh hưởng người gọi API trực tiếp | Khi mở API cho client khác |

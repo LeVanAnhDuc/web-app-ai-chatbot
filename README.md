@@ -2,13 +2,14 @@
 
 A ChatGPT-style web app: sign in, chat with Gemini, Groq and OpenRouter from one box, switch
 model mid-conversation, and keep your conversations per account. Built as a pnpm monorepo
-(NestJS + Prisma + PostgreSQL API, Next.js client). Part 1 — accounts and the app shell — is
-done; chat and history are in progress.
+(NestJS + Prisma + PostgreSQL API, Next.js client). Parts 1 to 3 — accounts and the app shell,
+chat, and conversation history — are done.
 
 ## Features
 
 - Email + password accounts with persistent JWT sessions and an app shell that works from phone to desktop.
 - Streamed chat with Gemini and OpenRouter models, switchable mid-conversation, with stop, regenerate and clear provider errors.
+- Conversation history per account: grouped by day, loads as you scroll, rename in place, delete with confirmation.
 
 ## Setup
 

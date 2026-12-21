@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ModelInfo } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import { API_URL } from '@/lib/api';
+import { stopChat } from '@/lib/chat-stops';
 import { clearRateLimited, isRateLimited } from '@/lib/rate-limited-models';
 import type { ChatMessage } from '@/lib/chat-transport';
 
@@ -114,7 +115,7 @@ describe('ChatView', () => {
     await waitFor(() => expect(replaceState).toHaveBeenCalledTimes(1));
     expect(replaceState).toHaveBeenCalledWith(null, '', `/c/${id}`);
     expect(onConversationActivity).toHaveBeenCalledTimes(1);
-    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Xin chào', isNew: true });
+    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Xin chào' });
     expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
     await waitFor(() => expect(onStreamEnd).toHaveBeenCalledWith(id));
     expect(fetchMock.mock.calls[0][0]).toBe(`${API_URL}/chat`);
@@ -137,8 +138,8 @@ describe('ChatView', () => {
     await waitFor(() => expect(onStreamEnd).toHaveBeenCalledTimes(2));
 
     expect(onConversationActivity).toHaveBeenCalledTimes(2);
-    expect(onConversationActivity.mock.calls[0][0]).toMatchObject({ isNew: true });
-    expect(onConversationActivity.mock.calls[1][0]).toMatchObject({ title: 'Một', isNew: false });
+    expect(onConversationActivity.mock.calls[0][0]).toMatchObject({ title: 'Một' });
+    expect(onConversationActivity.mock.calls[1][0]).toMatchObject({ title: 'Một' });
     expect(replaceState).toHaveBeenCalledTimes(1);
     expect(bodyOf(1).isNew).toBe(false);
     expect(bodyOf(1)).not.toHaveProperty('messages');
@@ -230,6 +231,31 @@ describe('ChatView', () => {
     expect(await screen.findByText(messages.chat.stopped)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: messages.chat.regenerate })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: messages.chat.stop })).toBeNull();
+  });
+
+  it('can be stopped from outside through the stop registry (the sidebar delete dialog)', async () => {
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const enc = new TextEncoder();
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(enc.encode('data: {"type":"start"}\n\n'));
+          init.signal?.addEventListener('abort', () => controller.error(new DOMException('x', 'AbortError')));
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+      });
+    });
+    const { user, id } = setup();
+    await sendText(user, 'Dài');
+    await screen.findByRole('button', { name: messages.chat.stop });
+    await act(async () => {
+      await stopChat(id);
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: messages.chat.stop })).toBeNull(),
+    );
   });
 
   it('keeps the old answer, not labelled stopped, when a regenerate is stopped before its first token', async () => {
@@ -341,7 +367,7 @@ describe('ChatView', () => {
     expect(screen.getByText('Đáp cũ')).toBeInTheDocument();
     await sendText(user, 'Mới');
     await waitFor(() =>
-      expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Tiêu đề', isNew: false }),
+      expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Tiêu đề' }),
     );
 
     expect(replaceState).not.toHaveBeenCalled();
@@ -408,7 +434,7 @@ describe('ChatView', () => {
 
     await user.click(screen.getByRole('button', { name: messages.chat.retry }));
     await waitFor(() => expect(onConversationActivity).toHaveBeenCalledTimes(1));
-    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Một', isNew: true });
+    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Một' });
   });
 
   it('shows no panel for CHAT_DUPLICATE and loads the stored answer instead', async () => {

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { SessionGate } from '@/components/app/session-gate';
-import { ChatView } from '@/components/chat/chat-view';
+import { SyncedChatView } from '@/components/chat/synced-chat-view';
 import { getConversation } from '@/lib/server-api';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,7 +18,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   if (result.status === 'unauthenticated') return <SessionGate />;
   if (result.status === 'gone') notFound();
   return (
-    <ChatView
+    <SyncedChatView
       key={id}
       id={id}
       initialMessages={result.messages}

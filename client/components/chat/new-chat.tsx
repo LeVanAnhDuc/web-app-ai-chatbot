@@ -3,12 +3,12 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useNewChatNonce } from '@/lib/new-chat';
-import { ChatView } from './chat-view';
+import { SyncedChatView } from './synced-chat-view';
 
 /** One fresh conversation id per mount; the conversation is created by the first send. */
 function FreshChat() {
   const [id] = useState(() => crypto.randomUUID());
-  return <ChatView id={id} initialMessages={[]} initialTitle={null} isNew />;
+  return <SyncedChatView id={id} initialMessages={[]} initialTitle={null} isNew />;
 }
 
 /**

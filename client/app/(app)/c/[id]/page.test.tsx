@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({ notFound }));
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (k: string) => k }));
 
 import { SessionGate } from '@/components/app/session-gate';
-import { ChatView } from '@/components/chat/chat-view';
+import { SyncedChatView } from '@/components/chat/synced-chat-view';
 import ConversationPage from './page';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -51,7 +51,7 @@ describe('/c/[id] page', () => {
       key: string | null;
       props: Record<string, unknown>;
     };
-    expect(element.type).toBe(ChatView);
+    expect(element.type).toBe(SyncedChatView);
     expect(element.key).toBe(ID);
     expect(element.props).toMatchObject({
       id: ID,
