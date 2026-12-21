@@ -6,7 +6,7 @@
 
 **Architecture:** `shared/` (framework-free TS: password rules, email normalisation, error codes) is imported by `server/` (NestJS + Prisma + PostgreSQL, `/api` prefix, `:5400`) and `client/` (Next.js App Router + Tailwind + shadcn/ui + next-intl, `:3400`). The browser calls the API directly with `credentials: 'include'`; refresh runs in the browser only.
 
-**Tech Stack:** pnpm 10 · TypeScript · NestJS · `@nestjs/jwt` · `@nestjs/throttler` · `argon2` · `cookie-parser` · class-validator · Prisma (current major, `prisma-client` generator + `@prisma/adapter-pg`) · Jest + supertest · Next.js App Router · Tailwind · shadcn/ui · Lucide · next-intl · Vitest + Testing Library · tsup.
+**Tech Stack:** pnpm 10 · TypeScript · NestJS · `@nestjs/jwt` · `@nestjs/throttler` · `argon2` · `cookie-parser` · class-validator · Prisma (current major, `prisma-client` generator + `@prisma/adapter-pg`) · Vitest + supertest · Next.js App Router · Tailwind · shadcn/ui · Lucide · next-intl · Vitest + Testing Library · tsup.
 
 **Spec:** `docs/specs/auth/design.md` (+ `docs/design-system/ai-chatbot/MASTER.md`, ADR-0002, ADR-0003, ADR-0004). Approved mockup (not in repo, gitignored): `<main checkout>/.superpowers/brainstorm/1292-1797844174/content/chat-screens-v5.html` — screens 2 (empty shell), 6 (drawer), 8–10 (auth). Worktrees do not contain it; open it from the main checkout.
 
@@ -109,7 +109,7 @@ export async function resetDb(prisma: PrismaService): Promise<void>; // TRUNCATE
 
 - [ ] **Step 1: Failing tests** — `env.spec.ts`: missing `JWT_ACCESS_SECRET` → throws mentioning it; secret of 10 chars → throws; equal secrets → throws; valid source → `PORT === 5400` by default. `health.e2e-spec.ts`: `GET /api/health` → `200 {status:'ok'}`; `GET /api/nope` → `404 {code:'NOT_FOUND'}` and body has no `stack`/`message` keys. e2e suite uses `DATABASE_URL_TEST`; if unset, `describe.skip` with a console note.
 - [ ] **Step 2:** Run `pnpm --filter server test` and `pnpm --filter server test:e2e` → FAIL.
-- [ ] **Step 3:** Implement the files above; `main.ts` = `loadEnv(process.env)` → `applyAppConfig` → listen on `PORT`. e2e setup runs `prisma migrate deploy` against `DATABASE_URL_TEST` once (Jest `globalSetup`).
+- [ ] **Step 3:** Implement the files above; `main.ts` = `loadEnv(process.env)` → `applyAppConfig` → listen on `PORT`. e2e setup runs `prisma migrate deploy` against `DATABASE_URL_TEST` once (Vitest `globalSetup`).
 - [ ] **Step 4:** Create DBs, `pnpm --filter server exec prisma migrate dev --name init_user`; rerun both suites → PASS. `pnpm --filter server start:dev` answers `curl localhost:5400/api/health`.
 - [ ] **Step 5:** Commit `feat(server): NestJS skeleton with env validation, Prisma user model and error shape` (body: NFR-SEC-04, NFR-SEC-06, invariant #13).
 
