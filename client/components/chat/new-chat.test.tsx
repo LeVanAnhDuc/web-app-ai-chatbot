@@ -1,0 +1,65 @@
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import messages from '@/messages/vi.json';
+
+const { replace, router } = vi.hoisted(() => {
+  const replace = vi.fn();
+  // Next's router object is referentially stable, so the mock must be too.
+  return { replace, router: { replace } };
+});
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/lib/models', () => ({
+  useModels: () => ({ models: [], status: 'ready', retry: vi.fn() }),
+  useSelectedModel: () => [null, vi.fn()],
+}));
+
+import { startNewChat } from '@/lib/new-chat';
+import { NewChat } from './new-chat';
+
+function setup() {
+  render(
+    <NextIntlClientProvider locale="vi" messages={messages}>
+      <NewChat />
+    </NextIntlClientProvider>,
+  );
+}
+
+const box = () => screen.getByRole('textbox', { name: messages.chat.composerLabel });
+
+beforeEach(() => {
+  replace.mockReset();
+  window.history.replaceState(null, '', '/');
+});
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+});
+
+describe('NewChat', () => {
+  it('starts a fresh chat whenever a new-chat entry point bumps the nonce', async () => {
+    setup();
+    const user = userEvent.setup({ delay: null });
+    await user.type(box(), 'dở dang');
+    expect(box()).toHaveValue('dở dang');
+
+    act(() => startNewChat());
+
+    expect(box()).toHaveValue('');
+  });
+
+  it('hands over to /c/<id> when mounted under that URL (back/forward onto a rewritten entry)', () => {
+    window.history.replaceState(null, '', '/c/22222222-2222-4222-8222-222222222222');
+    setup();
+    expect(replace).toHaveBeenCalledWith('/c/22222222-2222-4222-8222-222222222222');
+  });
+
+  it('does not redirect on a plain / mount, nor when the nonce is bumped under /c/<id>', () => {
+    setup();
+    expect(replace).not.toHaveBeenCalled();
+    window.history.replaceState(null, '', '/c/22222222-2222-4222-8222-222222222222');
+    act(() => startNewChat());
+    expect(replace).not.toHaveBeenCalled();
+  });
+});

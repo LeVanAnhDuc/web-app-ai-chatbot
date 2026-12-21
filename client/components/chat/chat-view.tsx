@@ -39,9 +39,21 @@ class LiveState {
     this.hooks = hooks;
   }
 
-  /** The conversation exists on the server once an exchange has finished. */
-  finishExchange(): void {
+  private accepted = false;
+
+  /**
+   * The server answered 200 and started the stream, so the conversation exists. Never
+   * called for a failed request: a first send that failed before the server stored
+   * anything must be retried as new (isNew:false would 404). Staying `isNew` too long
+   * is safe, the server accepts isNew:true for a conversation the user already owns.
+   */
+  markAccepted(): void {
     this.isNew = false;
+    this.accepted = true;
+  }
+
+  get hasBeenAccepted(): boolean {
+    return this.accepted;
   }
 
   /** True exactly once: the URL is moved to /c/<id> a single time. */
@@ -92,12 +104,19 @@ export function ChatView({
     id,
     messages: initialMessages,
     transport,
-    onFinish: () => {
-      // The server has the conversation now (it stores it before the stream opens).
-      live.finishExchange();
-      live.hooks.onStreamEnd?.(id);
+    // ai 7 also calls onFinish for failed requests and aborts (flags say which).
+    onFinish: ({ isError, isAbort }) => {
+      if (!isError && !isAbort) live.markAccepted();
+      // A request that failed before streaming changed nothing on the server.
+      if (live.hasBeenAccepted || isAbort) live.hooks.onStreamEnd?.(id);
     },
   });
+
+  // First chunk received: the server accepted the request (covers a stream that is
+  // later stopped or errors, so a stopped chat is no longer new).
+  useEffect(() => {
+    if (status === 'streaming') live.markAccepted();
+  }, [status, live]);
 
   if (chatErrorStatus(error) === 404) return <ConversationGone />;
 

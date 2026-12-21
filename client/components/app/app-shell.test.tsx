@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
+import { getNewChatNonce } from '@/lib/new-chat';
 
 const { apiFetch, replace } = vi.hoisted(() => ({ apiFetch: vi.fn(), replace: vi.fn() }));
 
@@ -84,5 +85,18 @@ describe('AppShell', () => {
     const dialog = await screen.findByRole('dialog');
     await u.click(within(dialog).getByRole('link', { name: messages.app.newChat }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('bumps the new-chat nonce from the sidebar link and from the drawer link', async () => {
+    const u = setup();
+    const before = getNewChatNonce();
+    // The desktop sidebar and the drawer both render a "new chat" link.
+    await u.click(screen.getAllByRole('link', { name: messages.app.newChat })[0]);
+    expect(getNewChatNonce()).toBe(before + 1);
+
+    await u.click(screen.getByRole('button', { name: messages.app.openHistory }));
+    const dialog = await screen.findByRole('dialog');
+    await u.click(within(dialog).getByRole('link', { name: messages.app.newChat }));
+    expect(getNewChatNonce()).toBe(before + 2);
   });
 });

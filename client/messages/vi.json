@@ -92,6 +92,8 @@
     "newChat": "Cuộc chat mới",
     "emptyHistory": "Chưa có cuộc chat nào",
     "logout": "Đăng xuất",
+    "errorTitle": "Không tải được trang này",
+    "errorBody": "Máy chủ chưa phản hồi. Kiểm tra kết nối rồi thử lại.",
     "greeting": "Hôm nay bạn cần gì?"
   },
   "errors": {

@@ -120,6 +120,29 @@ describe('ChatView', () => {
     expect(bodyOf(1).message.parts).toEqual([{ type: 'text', text: 'Hai' }]);
   });
 
+  it.each([400, 500])(
+    'keeps a first send that failed with HTTP %i new, so the retry is not a 404',
+    async (status) => {
+      fetchMock
+        .mockResolvedValueOnce(new Response('{"code":"VALIDATION_FAILED"}', { status }))
+        .mockImplementation(async () => streamResponse('ok'));
+      const { onStreamEnd, user } = setup();
+
+      await sendText(user, 'Một');
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      // Wait for the failed request to settle (the send button is locked while busy).
+      await user.type(screen.getByRole('textbox', { name: messages.chat.composerLabel }), 'Hai');
+      const send = screen.getByRole('button', { name: messages.chat.send });
+      await waitFor(() => expect(send).toBeEnabled());
+      expect(onStreamEnd).not.toHaveBeenCalled();
+      await user.click(send);
+      await waitFor(() => expect(onStreamEnd).toHaveBeenCalledTimes(1));
+
+      expect(bodyOf(0).isNew).toBe(true);
+      expect(bodyOf(1).isNew).toBe(true);
+    },
+  );
+
   it('does not rewrite the URL for an existing conversation', async () => {
     fetchMock.mockImplementation(async () => streamResponse('ok'));
     const replaceState = vi.spyOn(window.history, 'replaceState');
