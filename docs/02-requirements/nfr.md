@@ -79,4 +79,7 @@ Tài liệu thiết kế của feature tham chiếu ID ở dòng `Liên quan:` �
 
 | Trường | Nằm ở | Giữ bao lâu |
 | --- | --- | --- |
-| <!-- TODO --> | | |
+| `User.email` | PostgreSQL | đến khi xoá tài khoản |
+| `User.passwordHash` (argon2id, không phải PII gốc nhưng nhạy cảm) | PostgreSQL | đến khi xoá tài khoản |
+| Cookie `access_token` / `refresh_token` (chứa `userId`) | Trình duyệt | 15 phút / 30 ngày |
+| Nội dung tin nhắn (phần 2) — người dùng có thể gõ thông tin cá nhân vào | PostgreSQL | đến khi xoá cuộc chat / tài khoản |

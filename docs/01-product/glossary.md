@@ -1,8 +1,8 @@
 # Thuật ngữ
 
 > **Trả lời:** Khái niệm này gọi là gì trong code, và hiện ra sao trên UI?
-> **Trạng thái:** ⚪ chưa áp dụng
-> **Cập nhật:** — · commit —
+> **Trạng thái:** 🟡 một phần — mới có `User`; chat/cuộc chat thêm khi phần 2–3 vào code
+> **Cập nhật:** 2026-12-21 · commit —
 > **Cập nhật khi:** xuất hiện một khái niệm nghiệp vụ mới trong code hoặc UI
 
 <!-- CÁCH ĐIỀN
@@ -18,7 +18,6 @@ KHÔNG chứa: giải thích nghiệp vụ dài (-> overview.md).
 
 | Thuật ngữ | Định nghĩa một câu | Tên trong code | Tên trên UI (VI) | Tên trên UI (EN) |
 | --- | --- | --- | --- | --- |
-| <!-- ví dụ --> Task | Một việc cần làm, có người phụ trách và hạn | `Task` | Công việc | Task |
-| <!-- TODO --> | | | | |
+| User | Người đã đăng ký bằng email + mật khẩu; chủ của các cuộc chat | `User` (bảng Prisma `User`; kiểu `{ id, email }` trong `@ai-chatbot/shared`) | Người dùng (nút và tiêu đề nói "tài khoản", ví dụ "Tạo tài khoản") | — (chưa có bản EN) |
 
 **Tên bị cấm:** <!-- TODO: những từ đồng nghĩa đã loại, để không ai dùng lại. Ví dụ: dùng `Task`, không dùng `Todo`/`Item`/`Job`. -->

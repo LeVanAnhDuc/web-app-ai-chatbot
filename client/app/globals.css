@@ -1,0 +1,137 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * Design tokens — source of truth: docs/design-system/ai-chatbot/MASTER.md.
+ * Never invent a value here; change MASTER.md first. Light mode only in v1.
+ */
+@theme static {
+  /* Colour (MASTER "Color Palette") */
+  --color-background: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-foreground: #1b1f27;
+  --color-muted-foreground: #5b6170;
+  --color-border: #e1e4ea;
+  --color-input-border: #8a90a0;
+  --color-primary: #24684f;
+  --color-primary-hover: #1d5640;
+  --color-on-primary: #ffffff;
+  --color-primary-tint: #e6f0ec;
+  --color-destructive: #b42318;
+  --color-destructive-tint: #fdf1ef;
+  --color-ring: #24684f;
+  --color-overlay: rgba(27, 31, 39, 0.45);
+  --color-ghost-hover: #ebedf1;
+
+  /* Provider colours — categorical, the signature element */
+  --color-provider-gemini: #2f62c9;
+  --color-provider-groq: #b4480f;
+  --color-provider-openrouter: #7343b8;
+
+  /* Type scale (1.25, base 16): size / line-height */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.75rem;
+  --text-xl--line-height: 2.25rem;
+
+  /* Radius, by hierarchy */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+
+  /* Elevation — only things that float above the page */
+  --shadow-float: 0 2px 12px rgba(27, 31, 39, 0.08);
+  --shadow-pop: 0 8px 28px rgba(27, 31, 39, 0.16);
+}
+
+/* Fonts are injected by next/font in app/layout.tsx. */
+@theme inline {
+  --font-sans: var(--font-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  /* shadcn/ui variable names, mapped onto the MASTER tokens above. */
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-foreground);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-foreground);
+  --color-primary-foreground: var(--color-on-primary);
+  --color-secondary: var(--color-background);
+  --color-secondary-foreground: var(--color-foreground);
+  --color-muted: var(--color-background);
+  --color-accent: var(--color-ghost-hover);
+  --color-accent-foreground: var(--color-foreground);
+  --color-destructive-foreground: var(--color-on-primary);
+  --color-input: var(--color-input-border);
+}
+
+/* Layout spacing (MASTER "Spacing"), for use in arbitrary values: p-[var(--space-md)]. */
+:root {
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --sidebar-width: 272px;
+  --chat-max-width: 760px;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+@keyframes typing-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

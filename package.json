@@ -1,0 +1,18 @@
+{
+  "name": "ai-chatbot",
+  "private": true,
+  "packageManager": "pnpm@10.32.1",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build:shared": "pnpm --filter @ai-chatbot/shared build",
+    "build": "pnpm build:shared && pnpm -r build",
+    "test": "pnpm build:shared && pnpm -r test",
+    "lint": "pnpm -r --if-present lint",
+    "type-check": "pnpm build:shared && pnpm -r --if-present type-check",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "9.1.7",
+    "lint-staged": "16.4.0"
+  }
+}

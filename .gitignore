@@ -7,3 +7,12 @@
 .env
 .env.*
 !.env.example
+
+# Build / deps
+node_modules/
+dist/
+.next/
+.worktrees/
+coverage/
+**/src/generated/
+*.tsbuildinfo

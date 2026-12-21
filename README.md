@@ -1,0 +1,30 @@
+# AI Chatbot
+
+A ChatGPT-style web app: sign in, chat with Gemini, Groq and OpenRouter from one box, switch
+model mid-conversation, and keep your conversations per account. Built as a pnpm monorepo
+(NestJS + Prisma + PostgreSQL API, Next.js client). Part 1 — accounts and the app shell — is
+done; chat and history are in progress.
+
+## Features
+
+- Email + password accounts with persistent JWT sessions and an app shell that works from phone to desktop.
+
+## Setup
+
+Requires Node >= 22, pnpm 10 and a local PostgreSQL.
+
+```bash
+pnpm install --frozen-lockfile
+cp server/.env.example server/.env        # fill DATABASE_URL and the two JWT secrets
+cp client/.env.example client/.env.local
+pnpm build:shared
+pnpm --filter @ai-chatbot/server prisma:migrate
+
+pnpm --filter @ai-chatbot/shared dev      # terminal 1
+pnpm --filter @ai-chatbot/server start:dev   # terminal 2, http://localhost:5400
+pnpm --filter @ai-chatbot/client dev         # terminal 3, http://localhost:3400
+```
+
+Tests: stop the `shared dev` watcher first, then `pnpm test` (it rebuilds `shared`); or with the
+watcher running, use per-package `pnpm --filter @ai-chatbot/<shared|server|client> test`. Full command list and conventions: [`CLAUDE.md`](CLAUDE.md). Product and
+design docs: [`docs/README.md`](docs/README.md).

@@ -1,0 +1,13 @@
+packages:
+  - shared
+  - server
+  - client
+onlyBuiltDependencies:
+  - esbuild
+  - '@prisma/engines'
+  - prisma
+  - argon2
+  - '@parcel/watcher'
+  - '@swc/core'
+  - sharp
+  - unrs-resolver

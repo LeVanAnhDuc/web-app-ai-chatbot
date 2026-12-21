@@ -1,8 +1,8 @@
 # Kiến trúc
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
-> **Trạng thái:** 🔴 chưa điền
-> **Cập nhật:** — · commit —
+> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) đã có, chưa có code `chat`/`conversations`; module `chat`/`conversations` chi tiết khi làm phần 2–3
+> **Cập nhật:** 2026-12-21 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 
 <!-- CÁCH ĐIỀN
@@ -23,31 +23,58 @@ schema chi tiết (-> file schema của ORM), danh sách chức năng (-> 02-req
 
 ```mermaid
 graph LR
-  User[Người dùng] --> App[<!-- TODO: tên hệ thống -->]
-  App --> DB[(<!-- TODO: datastore -->)]
-  %% TODO: thêm hệ thống ngoài nếu có
+  User[Người dùng — trình duyệt] --> App[AI Chatbot]
+  App --> DB[(PostgreSQL)]
+  App --> Gemini[Google Gemini API]
+  App --> Groq[Groq API]
+  App --> OR[OpenRouter API]
 ```
 
 ## 2. Container — hệ thống gồm những khối chạy được nào
 
 ```mermaid
 graph TD
-  %% TODO: web / api / worker / db / cache ... và mũi tên giữa chúng
+  Browser[Trình duyệt] -->|HTML, JS| Web["client/ — Next.js :3400"]
+  Browser -->|"JSON + SSE, cookie JWT (CORS credentials)"| API["server/ — NestJS :5400"]
+  Web -->|"server-side: GET /auth/me, chuyển tiếp cookie"| API
+  API -->|Prisma| DB[(PostgreSQL aichatbot)]
+  API -->|"AI SDK streamText, HTTPS"| Providers[Gemini · Groq · OpenRouter]
 ```
+
+API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không bao giờ gọi thẳng nhà cung cấp.
 
 ## 3. Module và ranh giới
 
+**server/**
+
 | Module | Trách nhiệm một câu | Được phép gọi | **Không** được gọi |
 | --- | --- | --- | --- |
-| <!-- TODO --> | | | |
+| `prisma` | Cung cấp PrismaClient dùng chung | — | — |
+| `users` | Tạo / tìm người dùng, băm và kiểm mật khẩu | `prisma` | `auth`, `chat` |
+| `auth` | Đăng ký, đăng nhập, đăng xuất, refresh, phát/kiểm JWT, guard xác thực, cookie | `users` | `chat`, `conversations` |
+| `ai` (phần 2) | Danh mục model, tạo model AI SDK từ cấu hình + key trong env, chuẩn hoá lỗi nhà cung cấp | — | `prisma` |
+| `chat` (phần 2) | Nhận tin nhắn, gọi `ai`, stream về client, lưu tin khi xong | `ai`, `conversations` | `users` trực tiếp |
+| `conversations` (phần 3) | CRUD cuộc chat + tin nhắn của người sở hữu | `prisma` | `ai` |
+
+**client/** — `app/(auth)/` trang đăng nhập/đăng ký · `app/(app)/` khung app cần đăng nhập · `lib/api` gọi server · `components/ui` (shadcn) · `messages/vi.json` chuỗi hiển thị.
 
 ## 4. Luồng dữ liệu của đường đi quan trọng nhất
 
-<!-- TODO: một luồng, kể theo bước: request vào đâu -> qua tầng nào -> ghi gì -> trả gì.
-     Chỉ cần 1-2 luồng. Chọn luồng mà mọi thứ khác đi theo. -->
+**Gửi một tin nhắn (phần 2, viết trước để các phần sau theo):**
+1. `useChat` gửi `POST /chat` tới NestJS với cookie `access_token`: id cuộc chat, tin nhắn mới, model đã chọn.
+2. Guard `auth` kiểm JWT trong cookie `access_token` → `userId`. Không có / hết hạn → 401 (client refresh rồi gửi lại).
+3. DTO validate → `chat` kiểm cuộc chat thuộc người dùng (qua `conversations`), nạp lịch sử.
+4. `chat` gọi `ai` lấy model → `streamText()` → `pipeUIMessageStreamToResponse()` stream về trình duyệt.
+5. Khi stream xong (hoặc bị dừng) → lưu tin nhắn người dùng + câu trả lời kèm model id.
+6. Lỗi nhà cung cấp → `ai` chuẩn hoá thành mã lỗi (`PROVIDER_RATE_LIMITED`, `PROVIDER_TIMEOUT`, …) → client hiện khung lỗi.
 
 ## 5. Tech stack
 
 | Lớp | Công nghệ | Biện minh |
 | --- | --- | --- |
-| <!-- TODO --> | | ADR-00xx |
+| Monorepo | pnpm 10 workspace: `shared/`, `server/`, `client/` | ADR-0002 |
+| Backend | NestJS + class-validator | ADR-0002 |
+| Datastore | PostgreSQL + Prisma | ADR-0002 |
+| Gọi AI | AI SDK (`ai`, `@ai-sdk/google`, `@ai-sdk/groq`, `@openrouter/ai-sdk-provider`) | ADR-0002 |
+| Frontend | Next.js App Router + Tailwind + shadcn/ui + `@ai-sdk/react` + next-intl | ADR-0002 · ADR-0001 |
+| Xác thực | argon2id + JWT access/refresh (`@nestjs/jwt`) trong cookie httpOnly | ADR-0003 · ADR-0004 |

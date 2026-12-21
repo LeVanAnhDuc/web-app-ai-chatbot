@@ -1,8 +1,8 @@
 # Tổng quan sản phẩm
 
 > **Trả lời:** Sản phẩm này là gì, cho ai, và **KHÔNG** làm gì?
-> **Trạng thái:** 🔴 chưa điền
-> **Cập nhật:** — · commit —
+> **Trạng thái:** 🟡 một phần — §6 chưa có chỉ số, trần chi phí hạ tầng chưa chốt
+> **Cập nhật:** 2026-12-21 · commit —
 > **Cập nhật khi:** định vị đổi · thêm/bớt một Non-Goal · trần chi phí đổi
 
 <!-- CÁCH ĐIỀN
@@ -19,29 +19,39 @@ KHÔNG chứa: danh sách tính năng (-> 02-requirements/scope.md), ngưỡng k
 
 ## 1. Một câu định vị
 
-<!-- TODO: một câu. Ai dùng, để làm gì, khác gì cái sẵn có. -->
+Một AI chatbot kiểu ChatGPT/Gemini cho người có tài khoản: chat với nhiều nhà cung cấp AI
+(Gemini, Groq, OpenRouter) trong cùng một ô chat, đổi model giữa chừng được, và mọi cuộc
+chat được lưu lại theo tài khoản.
 
 ## 2. Vấn đề đang giải
 
-<!-- TODO: vấn đề thật của người dùng, không phải mô tả tính năng. -->
+Mỗi nhà cung cấp AI có giao diện riêng, lịch sử riêng; muốn thử câu trả lời của model khác
+phải mở app khác và chép lại ngữ cảnh. Ở đây ngữ cảnh ở yên một chỗ, chỉ đổi model.
 
 ## 3. Người dùng mục tiêu
 
-<!-- TODO: ai dùng, trong hoàn cảnh nào. Nếu có nhiều nhóm, ghi rõ nhóm chính. -->
+Người đã đăng ký tài khoản, dùng trình duyệt trên điện thoại hoặc máy tính để hỏi đáp, viết,
+học, lập trình. Bản đầu chỉ dùng API key miễn phí của bên mình.
 
 ## 4. Non-Goals — dứt khoát không làm
 
-<!-- TODO: mỗi dòng một thứ bị từ chối + lý do một câu. Đây là mục chặn scope creep. -->
+- **Không giới hạn số tin nhắn theo từng người dùng.** Khi nhà cung cấp báo hết hạn mức thì
+  báo rõ cho người dùng — không tự đặt quota riêng (quyết định 2026-12-21).
+- **Không chat giữa người với người, không realtime nhiều người.** Đây là chat với AI.
+- **Không dùng logo hay màu thương hiệu của nhà cung cấp.** Tránh bị hiểu là sản phẩm chính thức của họ (ADR-0001).
+- **Không cho dùng app khi chưa đăng nhập.** Lịch sử gắn với tài khoản; không có chế độ khách.
 
-- <!-- TODO -->
+**Để sau — không phải Non-Goal** (sẽ làm, chưa làm ở bản đầu): người dùng gắn API key riêng ·
+key trả phí của bên mình · quên mật khẩu / xác minh email · đăng nhập qua Ducker ID · gửi
+ảnh/file · tìm kiếm lịch sử · chia sẻ cuộc chat · sửa tin nhắn đã gửi · dark mode.
 
 ## 5. Mô hình
 
 | Câu hỏi | Trả lời |
 | --- | --- |
-| Ai trả tiền | <!-- TODO: hoặc "không ai — dự án học tập" --> |
-| Trả bằng gì | <!-- TODO --> |
-| **Trần chi phí hạ tầng / tháng** | <!-- TODO: một con số. Ràng buộc này quyết định kiến trúc. --> |
+| Ai trả tiền | Không ai ở bản đầu — dùng API key miễn phí của bên mình |
+| Trả bằng gì | — |
+| **Trần chi phí hạ tầng / tháng** | Chi phí gọi AI: 0 (chỉ key miễn phí). Hosting: <!-- TODO: chưa chốt nơi triển khai --> |
 
 ## 6. Thế nào là thành công
 
