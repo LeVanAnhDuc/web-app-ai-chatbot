@@ -124,3 +124,30 @@ describe('refreshOnce', () => {
     expect(await refreshOnce()).toBe(false);
   });
 });
+
+describe('redirectToLogin', () => {
+  async function fresh() {
+    vi.resetModules();
+    return import('./api');
+  }
+
+  it('does nothing when already on /login or /register (no /login?next=/login loop)', async () => {
+    const { redirectToLogin } = await fresh();
+    for (const pathname of ['/login', '/register']) {
+      vi.stubGlobal('location', { assign, pathname, search: '' });
+      redirectToLogin();
+    }
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('redirects only once when several parallel callers fail their shared refresh', async () => {
+    const { apiFetch } = await fresh();
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith('/auth/refresh')
+        ? json(401, { code: 'AUTH_REFRESH_INVALID' })
+        : json(401, { code: 'UNAUTHENTICATED' }),
+    );
+    await Promise.allSettled([apiFetch('/a'), apiFetch('/b'), apiFetch('/c')]);
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
+});

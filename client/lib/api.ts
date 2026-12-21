@@ -41,8 +41,15 @@ export function refreshOnce(): Promise<boolean> {
   return inFlightRefresh;
 }
 
+/** Set once a redirect has started; the full navigation resets it with the page. */
+let redirecting = false;
+
 export function redirectToLogin(): void {
   const { pathname, search } = window.location;
+  // Already on an auth page: redirecting would build /login?next=/login. Several
+  // parallel callers whose shared refresh failed must also redirect only once.
+  if (redirecting || pathname === '/login' || pathname === '/register') return;
+  redirecting = true;
   // A full navigation on purpose: it drops all client state of the dead session.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.assign(`/login?next=${encodeURIComponent(pathname + search)}`);

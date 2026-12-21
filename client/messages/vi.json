@@ -38,9 +38,45 @@
       }
     ]
   },
+  "auth": {
+    "email": "Email",
+    "emailPlaceholder": "ban@example.com",
+    "password": "Mật khẩu",
+    "showPassword": "Hiện mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
+    "rateLimited": "Thử quá nhiều lần. Thử lại sau {seconds} giây.",
+    "login": {
+      "title": "Chào mừng trở lại",
+      "lead": "Đăng nhập để tiếp tục các cuộc chat đã lưu.",
+      "errorTitle": "Không đăng nhập được",
+      "invalidCredentials": "Email hoặc mật khẩu không đúng. Kiểm tra lại rồi thử lần nữa.",
+      "submit": "Đăng nhập",
+      "submitting": "Đang đăng nhập…",
+      "switchPrompt": "Chưa có tài khoản?",
+      "switchLink": "Tạo tài khoản"
+    },
+    "register": {
+      "title": "Tạo tài khoản",
+      "lead": "Miễn phí. Chat với Gemini, Groq và OpenRouter trong một chỗ.",
+      "errorTitle": "Không tạo được tài khoản",
+      "confirmPassword": "Nhập lại mật khẩu",
+      "mismatch": "Hai mật khẩu chưa khớp",
+      "rulesLabel": "Yêu cầu mật khẩu",
+      "ruleLength": "Ít nhất 8 ký tự",
+      "ruleLetterDigit": "Có chữ và số",
+      "ruleNotEmail": "Không trùng với email",
+      "ruleMet": "đạt",
+      "ruleUnmet": "chưa đạt",
+      "emailTakenLink": "Đăng nhập",
+      "submit": "Tạo tài khoản",
+      "submitting": "Đang tạo tài khoản…",
+      "switchPrompt": "Đã có tài khoản?",
+      "switchLink": "Đăng nhập"
+    }
+  },
   "errors": {
     "VALIDATION_FAILED": "Thông tin chưa hợp lệ. Hãy kiểm tra lại các trường bên dưới.",
-    "AUTH_EMAIL_TAKEN": "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.",
+    "AUTH_EMAIL_TAKEN": "Email này đã được đăng ký.",
     "AUTH_INVALID_CREDENTIALS": "Email hoặc mật khẩu không đúng.",
     "AUTH_REFRESH_INVALID": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
     "UNAUTHENTICATED": "Bạn cần đăng nhập để tiếp tục.",
@@ -48,7 +84,7 @@
     "FORBIDDEN_ORIGIN": "Yêu cầu bị chặn vì không đến từ trang của ứng dụng.",
     "NOT_FOUND": "Không tìm thấy nội dung bạn yêu cầu.",
     "INTERNAL": "Đã có lỗi ở phía máy chủ. Hãy thử lại sau.",
-    "NETWORK": "Không kết nối được tới máy chủ. Hãy kiểm tra mạng rồi thử lại.",
+    "NETWORK": "Không kết nối được máy chủ. Thử lại.",
     "REQUIRED": "Trường này là bắt buộc.",
     "EMAIL_INVALID": "Email chưa đúng định dạng.",
     "EMAIL_TOO_LONG": "Email quá dài.",
