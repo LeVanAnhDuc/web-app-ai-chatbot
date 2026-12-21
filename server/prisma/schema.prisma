@@ -45,10 +45,12 @@ model Conversation {
   @@index([userId, lastMessageAt(sort: Desc), id])
 }
 
-// id is the AI SDK message id (not a uuid). seq orders messages inside a
-// conversation; createdAt can tie within a millisecond.
+// id is the AI SDK message id (not a uuid), chosen by the client, so it is only
+// unique INSIDE a conversation (composite key): a global key would let one user
+// probe whether an id exists in another user's conversation. seq orders messages
+// inside a conversation; createdAt can tie within a millisecond.
 model Message {
-  id             String        @id
+  id             String
   conversationId String        @db.Uuid
   conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   role           MessageRole
@@ -59,5 +61,6 @@ model Message {
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   seq            BigInt        @default(autoincrement()) @unique
 
+  @@id([conversationId, id])
   @@index([conversationId, seq])
 }

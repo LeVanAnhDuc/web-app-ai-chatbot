@@ -94,7 +94,13 @@ export class ChatService {
     const regenerate = body.trigger === 'regenerate-message';
     const message = regenerate ? undefined : body.message!;
 
-    await this.ensureOwned(userId, id, body.isNew && !regenerate, message);
+    const text = message ? messageText(message) : '';
+    // A conversation created here already holds its first user message.
+    const userSaved = await this.ensureOwned(
+      userId,
+      id,
+      body.isNew && message ? { id: message.id, text } : undefined,
+    );
 
     if (!this.lock.tryAcquire(id)) {
       throw new ApiException(409, { code: 'CHAT_BUSY' });
@@ -109,7 +115,7 @@ export class ChatService {
     try {
       let replaceId: string | undefined;
       if (message) {
-        await this.saveUserTurn(id, message.id, messageText(message));
+        if (!userSaved) await this.saveUserTurn(id, message.id, text);
       } else {
         const last = await this.conversations.lastMessage(id);
         if (!last) throw new ApiException(400, { code: 'VALIDATION_FAILED' });
@@ -139,22 +145,27 @@ export class ChatService {
     }
   }
 
-  /** Creates the conversation for `isNew`; every other absent case is a 404. */
+  /**
+   * Creates the conversation together with its first message when `first` is
+   * given (`isNew` submit) - one transaction, so a failure leaves no empty
+   * conversation. Every other absent case is a 404. Returns true when the
+   * first message was stored here.
+   */
   private async ensureOwned(
     userId: string,
     id: string,
-    mayCreate: boolean,
-    message: { parts: { text: string }[] } | undefined,
-  ): Promise<void> {
-    if (await this.conversations.findOwned(userId, id)) return;
-    if (!mayCreate || !message)
-      throw new ApiException(404, { code: 'NOT_FOUND' });
+    first: { id: string; text: string } | undefined,
+  ): Promise<boolean> {
+    if (await this.conversations.findOwned(userId, id)) return false;
+    if (!first) throw new ApiException(404, { code: 'NOT_FOUND' });
     try {
-      await this.conversations.createIfNew(
+      await this.conversations.createWithFirstMessage(
         userId,
         id,
-        makeTitle(message.parts.map((p) => p.text).join('')),
+        makeTitle(first.text),
+        first,
       );
+      return true;
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
       // The id exists: ours when a parallel first send just created it, else
@@ -162,6 +173,7 @@ export class ChatService {
       if (!(await this.conversations.findOwned(userId, id))) {
         throw new ApiException(404, { code: 'NOT_FOUND' });
       }
+      return false;
     }
   }
 
@@ -171,14 +183,16 @@ export class ChatService {
     messageId: string,
     text: string,
   ): Promise<void> {
-    const existing = await this.conversations.findMessage(messageId);
+    // Ids are scoped to the conversation, so this can only ever see our own.
+    const existing = await this.conversations.findMessage(
+      conversationId,
+      messageId,
+    );
     if (existing) {
-      const answered =
-        existing.conversationId !== conversationId ||
-        (await this.conversations.hasAssistantAfter(
-          conversationId,
-          existing.seq,
-        ));
+      const answered = await this.conversations.hasAssistantAfter(
+        conversationId,
+        existing.seq,
+      );
       if (answered) throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
       return; // stored, but never answered: answer it, do not store it twice
     }
@@ -207,13 +221,9 @@ export class ChatService {
     let finished = false;
     let clientGone = false;
 
-    const onClose = () => {
-      if (!finished) abort.abort(CLIENT_STOP);
-    };
-    res.on('close', onClose);
-    const timeoutAbort = () => abort.abort(PROVIDER_TIMEOUT_REASON);
-    const firstTextTimer = setTimeout(timeoutAbort, this.timeouts.firstTextMs);
-    const totalTimer = setTimeout(timeoutAbort, this.timeouts.totalMs);
+    // The client may have hung up while we were saving / loading: 'close' has
+    // already fired and will not fire again, so treat it as a stop right here.
+    if (res.destroyed || res.writableEnded) abort.abort(CLIENT_STOP);
 
     const result = streamText({
       model: turn.model,
@@ -225,6 +235,16 @@ export class ChatService {
       // The default handler prints the raw provider error (NFR-SEC-02).
       onError: () => undefined,
     });
+
+    // Armed only after streamText, with no await in between, so no hang-up
+    // can slip between the check above and the listener.
+    const onClose = () => {
+      if (!finished) abort.abort(CLIENT_STOP);
+    };
+    res.on('close', onClose);
+    const timeoutAbort = () => abort.abort(PROVIDER_TIMEOUT_REASON);
+    const firstTextTimer = setTimeout(timeoutAbort, this.timeouts.firstTextMs);
+    const totalTimer = setTimeout(timeoutAbort, this.timeouts.totalMs);
 
     let out!: ReadableStreamDefaultController<Part>;
     const parts = new ReadableStream<Part>({

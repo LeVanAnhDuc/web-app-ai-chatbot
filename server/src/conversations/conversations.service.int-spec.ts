@@ -125,7 +125,36 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     });
     const loaded = await svc.load(userA, CONV);
     expect(loaded!.messages.map((m) => m.id)).toEqual(['u1', 'a2']);
-    expect(await svc.findMessage('a1')).toBeNull();
+    expect(await svc.findMessage(CONV, 'a1')).toBeNull();
+  });
+
+  it('the same message id may live in two conversations; findMessage is scoped', async () => {
+    const other = '33333333-3333-4333-8333-333333333333';
+    await svc.createIfNew(userA, CONV, 't');
+    await svc.createIfNew(userB, other, 't');
+    await svc.saveUserMessage(CONV, { id: 'same', text: 'a' });
+    expect(await svc.findMessage(other, 'same')).toBeNull();
+    await svc.saveUserMessage(other, { id: 'same', text: 'b' });
+    expect(await svc.findMessage(other, 'same')).not.toBeNull();
+    expect(await prisma.message.count({ where: { id: 'same' } })).toBe(2);
+  });
+
+  it('createWithFirstMessage is all or nothing', async () => {
+    await svc.createWithFirstMessage(userA, CONV, 't', {
+      id: 'u1',
+      text: 'ok',
+    });
+    expect(await svc.findMessage(CONV, 'u1')).not.toBeNull();
+
+    const other = '44444444-4444-4444-8444-444444444444';
+    // jsonb rejects \u0000, so the message insert fails after the conversation insert.
+    await expect(
+      svc.createWithFirstMessage(userA, other, 't', {
+        id: 'u2',
+        text: 'a\u0000b',
+      }),
+    ).rejects.toBeDefined();
+    expect(await svc.findOwned(userA, other)).toBeNull();
   });
 
   it('saving updates lastMessageAt', async () => {
@@ -158,7 +187,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     await svc.createIfNew(userA, CONV, 't');
     expect(await svc.lastMessage(CONV)).toBeNull();
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'q' });
-    const u1 = (await svc.findMessage('u1'))!;
+    const u1 = (await svc.findMessage(CONV, 'u1'))!;
     expect(u1.conversationId).toBe(CONV);
     expect(typeof u1.seq).toBe('bigint');
     expect(await svc.hasAssistantAfter(CONV, u1.seq)).toBe(false);
@@ -179,6 +208,6 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
       role: 'assistant',
       status: 'stopped',
     });
-    expect(await svc.findMessage('nope')).toBeNull();
+    expect(await svc.findMessage(CONV, 'nope')).toBeNull();
   });
 });

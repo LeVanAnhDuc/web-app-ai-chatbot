@@ -10,7 +10,7 @@ export interface StoredAssistant {
   text: string;
   modelId: string;
   status: 'complete' | 'stopped' | 'error';
-  errorCode?: string;
+  errorCode?: ErrorCode;
 }
 
 export interface ConversationSummary {
@@ -80,13 +80,37 @@ export class ConversationsService {
     return { conversation, messages };
   }
 
+  /** Message ids are only unique inside their conversation. */
   async findMessage(
+    conversationId: string,
     id: string,
   ): Promise<{ conversationId: string; seq: bigint } | null> {
     return this.prisma.message.findUnique({
-      where: { id },
+      where: { conversationId_id: { conversationId, id } },
       select: { conversationId: true, seq: true },
     });
+  }
+
+  /** A new conversation and its first message, all or nothing: no empty shell on failure. */
+  async createWithFirstMessage(
+    userId: string,
+    id: string,
+    title: string,
+    msg: { id: string; text: string },
+  ): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.conversation.create({
+        data: { id, userId, title, lastMessageAt: new Date() },
+      }),
+      this.prisma.message.create({
+        data: {
+          id: msg.id,
+          conversationId: id,
+          role: 'user',
+          parts: textParts(msg.text),
+        },
+      }),
+    ]);
   }
 
   async hasAssistantAfter(
@@ -142,9 +166,7 @@ export class ConversationsService {
     ]);
   }
 
-  async lastMessage(
-    conversationId: string,
-  ): Promise<{
+  async lastMessage(conversationId: string): Promise<{
     id: string;
     role: 'user' | 'assistant';
     status: string;

@@ -65,7 +65,10 @@ export class ChatRequestDto {
   message?: ChatMessageInput;
 }
 
-/** The text of a validated message. */
+/** The text of a validated message: trimmed, exactly what was validated. */
 export function messageText(message: ChatMessageInput): string {
-  return message.parts.map((p) => p.text).join('');
+  return message.parts
+    .map((p) => p.text)
+    .join('')
+    .trim();
 }

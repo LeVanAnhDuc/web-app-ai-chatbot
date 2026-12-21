@@ -262,7 +262,8 @@ describe.skipIf(!hasDb)('POST /api/chat (e2e)', () => {
         id: start.messageId,
       });
       expect(textOfRow(stored[1]!)).toBe('Xin chào');
-      expect(textOfRow(stored[0]!)).toBe('  Hỏi   gì  đó  ');
+      // The trimmed text is what is validated and what is stored.
+      expect(textOfRow(stored[0]!)).toBe('Hỏi   gì  đó');
 
       const conversation = await prisma.conversation.findUniqueOrThrow({
         where: { id: conv },
@@ -346,13 +347,35 @@ describe.skipIf(!hasDb)('POST /api/chat (e2e)', () => {
       expect(await rows()).toHaveLength(2);
     });
 
-    it('409 CHAT_DUPLICATE (not 500) for a message id that lives in another conversation', async () => {
-      const message = userMessage();
+    it("is not affected by the same message id in another user's conversation (no existence oracle)", async () => {
+      const message = userMessage('của A');
       await send({ message }).expect(200);
-      const other = randomUUID();
-      const res = await send({ conversationId: other, message });
-      expect(res.status).toBe(409);
-      expect(res.body).toEqual({ code: 'CHAT_DUPLICATE' });
+      const otherConv = randomUUID();
+      const res = await send(
+        {
+          conversationId: otherConv,
+          message: { ...message, parts: [{ type: 'text', text: 'của B' }] },
+        },
+        cookieB,
+      );
+      expect(res.status).toBe(200);
+      expect(streamedText(res.text)).toBe('Xin chào');
+      const theirs = await prisma.message.findMany({
+        where: { conversationId: otherConv },
+        orderBy: { seq: 'asc' },
+      });
+      expect(theirs.map((r) => r.role)).toEqual(['user', 'assistant']);
+      expect(textOfRow(theirs[0]!)).toBe('của B');
+      // A's conversation is untouched.
+      expect(await rows()).toHaveLength(2);
+    });
+
+    it('leaves no empty conversation behind when the first message cannot be stored', async () => {
+      // jsonb rejects \u0000: the message insert fails after the conversation insert.
+      const res = await send({ message: userMessage('a\u0000b') });
+      expect(res.status).toBe(500);
+      expect(await prisma.conversation.count()).toBe(0);
+      expect(await prisma.message.count()).toBe(0);
     });
 
     it('answers a stored user message that has no answer yet without saving it twice', async () => {
