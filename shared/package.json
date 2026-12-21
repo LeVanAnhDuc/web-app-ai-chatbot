@@ -1,6 +1,7 @@
 {
   "name": "@ai-chatbot/shared",
   "version": "0.0.0",
+  "packageManager": "pnpm@10.32.1",
   "private": true,
   "type": "module",
   "main": "./dist/index.cjs",
@@ -20,8 +21,8 @@
     "type-check": "tsc --noEmit"
   },
   "devDependencies": {
-    "tsup": "^8.5.0",
-    "typescript": "^5.9.0",
-    "vitest": "^3.2.0"
+    "tsup": "8.5.1",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
   }
 }
