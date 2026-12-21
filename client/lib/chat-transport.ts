@@ -2,8 +2,12 @@ import { DefaultChatTransport, type UIMessage } from 'ai';
 import type { AssistantMetadata, ChatRequestBody } from '@ai-chatbot/shared';
 import { API_URL, redirectToLogin, refreshOnce } from '@/lib/api';
 
-/** A chat message as the server stores and streams it (assistant messages carry metadata). */
-export type ChatMessage = UIMessage<AssistantMetadata>;
+/**
+ * A chat message as the server stores and streams it (assistant messages carry metadata).
+ * A live stream only announces `modelId` (at `start`); `status` is known for stored messages
+ * and for the ones the client builds itself, so here it is optional.
+ */
+export type ChatMessage = UIMessage<Omit<AssistantMetadata, 'status'> & Partial<Pick<AssistantMetadata, 'status'>>>;
 
 /**
  * fetch with the same 401 handling as `apiFetch`: refresh the session once and retry

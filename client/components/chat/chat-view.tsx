@@ -2,10 +2,12 @@
 
 import { useChat } from '@ai-sdk/react';
 import { useTranslations } from 'next-intl';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { makeTitle } from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
+import { Button } from '@/components/ui/button';
+import { apiFetch } from '@/lib/api';
 import { chatErrorCode } from '@/lib/chat-errors';
 import { chatErrorStatus, createChatTransport, type ChatMessage } from '@/lib/chat-transport';
 import { messageText } from '@/lib/message-text';
@@ -38,6 +40,7 @@ class LiveState {
   private snapshot: ChatMessage[] | null = null;
   private urlSynced = false;
   private accepted = false;
+  private pendingActivity: { id: string; title: string; isNew: boolean } | null = null;
 
   constructor(
     public isNew: boolean,
@@ -59,12 +62,21 @@ class LiveState {
   markAccepted(id: string): void {
     this.isNew = false;
     this.accepted = true;
+    // Part 3 hears about a send only now: a rejected one never reaches the history list.
+    const activity = this.pendingActivity;
+    this.pendingActivity = null;
+    if (activity) this.hooks.onConversationActivity?.(activity);
     if (this.startedNew && !this.urlSynced) {
       this.urlSynced = true;
       // Not a navigation: the App Router follows the native history call and this
       // component stays mounted, so useChat keeps its state and the stream.
       window.history.replaceState(null, '', `/c/${id}`);
     }
+  }
+
+  /** A send waiting for the server to accept it; replaced by the next send. */
+  queueActivity(activity: { id: string; title: string; isNew: boolean }): void {
+    this.pendingActivity = activity;
   }
 
   /** Messages as they were before a regenerate started, to restore if it fails. */
@@ -96,12 +108,15 @@ export function ChatView({
   const tApp = useTranslations('app');
   const tProviders = useTranslations('providers');
   const topBarSlot = useContext(TopBarSlotContext);
-  const { models } = useModels();
+  const { models, status: modelsStatus, retry: retryModels } = useModels();
   const [selected, selectModel] = useSelectedModel(models);
   const [title, setTitle] = useConversationTitle(id, initialTitle);
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState<'composer' | 'topbar' | null>(null);
+  // Set when the error panel opened the picker: the model that failed. Picking another
+  // one then resends (FR-07); closing the picker with no change drops it.
+  const resendFrom = useRef<string | null>(null);
 
   // The transport is built once and reads the latest values from this mutable box, so a
   // model change or the end of the first exchange never rebuilds it (that would reset
@@ -119,7 +134,7 @@ export function ChatView({
     }),
   );
 
-  const { messages, sendMessage, regenerate, stop, setMessages, status, error } =
+  const { messages, sendMessage, regenerate, stop, setMessages, clearError, status, error } =
     useChat<ChatMessage>({
       id,
       messages: initialMessages,
@@ -152,6 +167,24 @@ export function ChatView({
     if (kept) setMessages(kept);
   }, [error, live, setMessages]);
 
+  // CHAT_DUPLICATE: this message already has its stored answer (another tab, or a retry
+  // that did reach the server). Nothing to retry; show what is stored instead (design 5.3).
+  const duplicate = error !== undefined && chatErrorCode(error) === 'CHAT_DUPLICATE';
+  useEffect(() => {
+    if (!duplicate) return;
+    let cancelled = false;
+    apiFetch<{ messages: ChatMessage[] }>(`/conversations/${encodeURIComponent(id)}`)
+      .then((res) => {
+        if (cancelled) return;
+        setMessages(res.messages);
+        clearError();
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [duplicate, id, setMessages, clearError]);
+
   // Announce completion once instead of per token (the reply text is not a live region).
   const busy = status === 'submitted' || status === 'streaming';
   const [wasBusy, setWasBusy] = useState(false);
@@ -160,8 +193,6 @@ export function ChatView({
     setWasBusy(busy);
     setAnnouncement(busy ? t('answering') : error || stopped ? '' : t('answered'));
   }
-
-  if (chatErrorStatus(error) === 404) return <ConversationGone />;
 
   const canSend = !busy && selected !== null;
 
@@ -174,7 +205,7 @@ export function ChatView({
     live.keepSnapshot(null);
     setStopped(false);
     setFailedModelId(null);
-    live.hooks.onConversationActivity?.({ id, title: chatTitle, isNew: wasNew });
+    live.queueActivity({ id, title: chatTitle, isNew: wasNew });
     void sendMessage({ text: clean });
   }
 
@@ -219,18 +250,50 @@ export function ChatView({
     setPickerOpen(desktop ? 'composer' : 'topbar');
   }
 
-  const picker = (place: 'composer' | 'topbar') => (
-    <ModelPicker
-      models={models}
-      value={selected}
-      onChange={selectModel}
-      open={pickerOpen === place}
-      onOpenChange={(open) => setPickerOpen(open ? place : null)}
-    />
-  );
+  /** "Gửi bằng model khác": open the picker, and resend once another model is picked. */
+  function switchModelAndResend() {
+    resendFrom.current = selected?.id ?? null;
+    openPicker();
+  }
+
+  // `live.modelId` is synced by an effect declared above, so by the time this one runs
+  // the request already carries the picked model.
+  const selectedId = selected?.id ?? null;
+  useEffect(() => {
+    const from = resendFrom.current;
+    if (from === null) return;
+    if (selectedId !== null && selectedId !== from) {
+      resendFrom.current = null;
+      retry();
+    } else if (pickerOpen === null) {
+      resendFrom.current = null;
+    }
+    // retry() reads the render's messages/status; it is deliberately not a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, pickerOpen]);
+
+  const picker = (place: 'composer' | 'topbar') =>
+    modelsStatus === 'error' ? (
+      <span className="flex items-center gap-2 text-sm">
+        <span className="text-destructive">{t('modelsError')}</span>
+        <Button type="button" variant="ghost" onClick={retryModels}>
+          {t('retry')}
+        </Button>
+      </span>
+    ) : (
+      <ModelPicker
+        models={models}
+        value={selected}
+        onChange={selectModel}
+        open={pickerOpen === place}
+        onOpenChange={(open) => setPickerOpen(open ? place : null)}
+      />
+    );
+
+  if (chatErrorStatus(error) === 404) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
-  const failure = error
+  const failure = error && !duplicate
     ? {
         code: chatErrorCode(error),
         provider: failedModel ? tProviders(failedModel.provider) : '',
@@ -275,7 +338,7 @@ export function ChatView({
           failure={failure}
           onRegenerate={regenerateLast}
           onRetry={retry}
-          onSwitchModel={openPicker}
+          onSwitchModel={switchModelAndResend}
         />
       )}
       <div className="shrink-0 px-2 pb-2">

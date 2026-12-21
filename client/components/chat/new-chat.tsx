@@ -28,12 +28,19 @@ export function NewChat() {
       if (pathname.startsWith('/c/')) router.replace(pathname + search);
     }
     handOver();
+    // A fragment link (a footnote `#`) fires popstate too, but it moves within the page
+    // that is already shown: only a step onto another entry may hand over. The pathname
+    // alone cannot tell (our own replaceState already moved it), so the hash is compared.
+    let lastHash = window.location.hash;
     // Back/forward onto a rewritten entry while this page is already mounted: Next
     // restores the `/` tree onto the same instance, so no remount happens. Defer so
     // Next's own popstate handling has run before the URL is read.
     let timer: ReturnType<typeof setTimeout> | undefined;
     function onPopState() {
       clearTimeout(timer);
+      const hashOnly = window.location.hash !== lastHash;
+      lastHash = window.location.hash;
+      if (hashOnly) return;
       timer = setTimeout(handOver, 0);
     }
     window.addEventListener('popstate', onPopState);

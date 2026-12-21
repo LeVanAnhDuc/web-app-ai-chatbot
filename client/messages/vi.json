@@ -131,6 +131,7 @@
   },
   "chat": {
     "noModels": "Chưa có model nào khả dụng",
+    "modelsError": "Không tải được danh sách model.",
     "chooseModel": "Chọn model",
     "rateLimitedBadge": "Hết hạn mức",
     "composerLabel": "Tin nhắn",

@@ -15,10 +15,30 @@ const MODEL: ModelInfo = {
   descriptionKey: 'models.gemini-flash-lite.description',
 };
 
-vi.mock('@/lib/models', () => ({
-  useModels: () => ({ models: [MODEL], status: 'ready', retry: vi.fn() }),
-  useSelectedModel: () => [MODEL, vi.fn()],
+const MODEL_B: ModelInfo = {
+  id: 'llama-fast',
+  provider: 'groq',
+  label: 'Llama Fast',
+  descriptionKey: 'models.llama-fast.description',
+};
+
+const modelsState = vi.hoisted(() => ({
+  models: [] as ModelInfo[],
+  status: 'ready' as 'loading' | 'ready' | 'error',
+  retry: vi.fn(),
 }));
+
+vi.mock('@/lib/models', async () => {
+  const { useState } = await import('react');
+  return {
+    useModels: () => modelsState,
+    // Same contract as the real hook: the picked id wins, else the first model.
+    useSelectedModel: (models: ModelInfo[]) => {
+      const [id, setId] = useState<string | null>(null);
+      return [models.find((m) => m.id === id) ?? models[0] ?? null, setId];
+    },
+  };
+});
 
 import { ChatView } from './chat-view';
 
@@ -40,6 +60,9 @@ function streamResponse(text: string): Response {
 }
 
 beforeEach(() => {
+  modelsState.models = [MODEL, MODEL_B];
+  modelsState.status = 'ready';
+  modelsState.retry.mockReset();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -317,10 +340,11 @@ describe('ChatView', () => {
     expect(screen.getByText('Câu cũ')).toBeInTheDocument();
     expect(screen.getByText('Đáp cũ')).toBeInTheDocument();
     await sendText(user, 'Mới');
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Tiêu đề', isNew: false }),
+    );
 
     expect(replaceState).not.toHaveBeenCalled();
-    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Tiêu đề', isNew: false });
     expect(bodyOf(0).isNew).toBe(false);
   });
 
@@ -330,6 +354,103 @@ describe('ChatView', () => {
     expect(screen.getByRole('button', { name: messages.chat.send })).toBeDisabled();
     expect(onConversationActivity).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe('send with another model (FR-07)', () => {
+    const failed: ChatMessage[] = [
+      { id: 'a', role: 'user', parts: [{ type: 'text', text: 'Hỏi' }] },
+      {
+        id: 'b',
+        role: 'assistant',
+        parts: [],
+        metadata: { modelId: MODEL.id, status: 'error', errorCode: 'PROVIDER_RATE_LIMITED' },
+      },
+    ];
+    const openFromPanel = async (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole('button', { name: messages.chat.switchModel }));
+
+    it('opens the picker and, once another model is picked, resends once with it', async () => {
+      fetchMock.mockImplementation(async () => streamResponse('Đã trả lời'));
+      const { user } = setup({ isNew: false, initialMessages: failed, initialTitle: 'T' });
+
+      await openFromPanel(user);
+      expect(fetchMock).not.toHaveBeenCalled();
+      await user.click(await screen.findByRole('menuitemradio', { name: new RegExp(MODEL_B.label) }));
+
+      expect(await screen.findByText('Đã trả lời')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(bodyOf(0)).toMatchObject({ trigger: 'regenerate-message', modelId: MODEL_B.id });
+    });
+
+    it('sends nothing when the picker closes without a change, nor later when a model is picked from the composer', async () => {
+      fetchMock.mockImplementation(async () => streamResponse('x'));
+      const { user } = setup({ isNew: false, initialMessages: failed, initialTitle: 'T' });
+
+      await openFromPanel(user);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('menuitemradio')).toBeNull());
+      await user.click(screen.getByRole('button', { name: new RegExp(MODEL.label) }));
+      await user.click(await screen.findByRole('menuitemradio', { name: new RegExp(MODEL_B.label) }));
+      await new Promise((r) => setTimeout(r, 30));
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it('waits for the server to accept the message before reporting activity', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{"code":"INTERNAL"}', { status: 500 }));
+    fetchMock.mockImplementation(async () => streamResponse('ok'));
+    const { id, onConversationActivity, user } = setup();
+
+    await sendText(user, 'Một');
+    await screen.findByRole('alert');
+    expect(onConversationActivity).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: messages.chat.retry }));
+    await waitFor(() => expect(onConversationActivity).toHaveBeenCalledTimes(1));
+    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Một', isNew: true });
+  });
+
+  it('shows no panel for CHAT_DUPLICATE and loads the stored answer instead', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('{"code":"CHAT_DUPLICATE"}', { status: 409 }))
+      .mockImplementation(async (url: string) =>
+        String(url).includes('/conversations/')
+          ? new Response(
+              JSON.stringify({
+                conversation: { id: 'x', title: 'T', lastMessageAt: new Date().toISOString() },
+                messages: [
+                  { id: 'u0', role: 'user', parts: [{ type: 'text', text: 'Hỏi' }] },
+                  {
+                    id: 'a0',
+                    role: 'assistant',
+                    parts: [{ type: 'text', text: 'Đáp án đã lưu' }],
+                    metadata: { modelId: MODEL.id, status: 'complete' },
+                  },
+                ],
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            )
+          : streamResponse('không được gọi'),
+      );
+    const { id, user } = setup({ isNew: false, initialTitle: 'T' });
+
+    await sendText(user, 'Hỏi');
+
+    expect(await screen.findByText('Đáp án đã lưu')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fetchMock.mock.calls[1][0]).toBe(`${API_URL}/conversations/${id}`);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows an error line with a retry when the model list fails to load', async () => {
+    modelsState.models = [];
+    modelsState.status = 'error';
+    const { user } = setup();
+
+    expect(screen.getByText(messages.chat.modelsError)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: messages.chat.retry }));
+    expect(modelsState.retry).toHaveBeenCalledTimes(1);
   });
 
   it('shows the "conversation gone" screen when POST /chat answers 404', async () => {

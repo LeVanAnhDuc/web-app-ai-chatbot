@@ -63,6 +63,16 @@ describe('NewChat', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/c/x'));
   });
 
+  it('does not hand over for a hash-only change (a footnote link) under a /c/<id> URL', async () => {
+    setup();
+    // A first send already moved the URL with replaceState; the mount never saw it.
+    window.history.replaceState(null, '', '/c/x');
+    window.history.replaceState(null, '', '/c/x#fn1');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it('ignores popstate while the URL is /', async () => {
     setup();
     window.dispatchEvent(new PopStateEvent('popstate'));
