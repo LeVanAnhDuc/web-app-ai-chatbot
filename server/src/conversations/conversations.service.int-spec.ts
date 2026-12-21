@@ -147,7 +147,8 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     expect(await svc.findMessage(CONV, 'u1')).not.toBeNull();
 
     const other = '44444444-4444-4444-8444-444444444444';
-    // jsonb rejects \u0000, so the message insert fails after the conversation insert.
+    // Called directly (the API strips NUL first): jsonb rejects \u0000, so the
+    // message insert fails after the conversation insert and must roll it back.
     await expect(
       svc.createWithFirstMessage(userA, other, 't', {
         id: 'u2',

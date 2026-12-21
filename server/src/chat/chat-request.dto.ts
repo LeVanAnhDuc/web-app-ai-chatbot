@@ -6,6 +6,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MESSAGE_ID_MAX = 128;
 const MODEL_ID_MAX = 100;
 
+const NUL = '\u0000';
+
+/** User text as stored: U+0000 stripped (Postgres text/jsonb cannot hold it), then trimmed. */
+function cleanText(text: string): string {
+  return text.replaceAll(NUL, '').trim();
+}
+
 export const TRIGGERS = ['submit-message', 'regenerate-message'] as const;
 
 export interface ChatMessageInput {
@@ -23,6 +30,8 @@ function messageError(value: unknown): string | null {
   const m = value as Record<string, unknown>;
   if (typeof m.id !== 'string' || m.id.length === 0) return 'REQUIRED';
   if (m.id.length > MESSAGE_ID_MAX || m.role !== 'user') return 'REQUIRED';
+  // Postgres rejects NUL in text: refuse it here, never let it reach the DB.
+  if (m.id.includes(NUL)) return 'REQUIRED';
   if (!Array.isArray(m.parts) || m.parts.length === 0) return 'REQUIRED';
   let text = '';
   for (const part of m.parts as unknown[]) {
@@ -30,7 +39,7 @@ function messageError(value: unknown): string | null {
     if (p?.type !== 'text' || typeof p.text !== 'string') return 'REQUIRED';
     text += p.text;
   }
-  const trimmed = text.trim();
+  const trimmed = cleanText(text);
   if (trimmed.length === 0) return 'MESSAGE_EMPTY';
   if (trimmed.length > MESSAGE_MAX) return 'MESSAGE_TOO_LONG';
   return null;
@@ -67,8 +76,5 @@ export class ChatRequestDto {
 
 /** The text of a validated message: trimmed, exactly what was validated. */
 export function messageText(message: ChatMessageInput): string {
-  return message.parts
-    .map((p) => p.text)
-    .join('')
-    .trim();
+  return cleanText(message.parts.map((p) => p.text).join(''));
 }

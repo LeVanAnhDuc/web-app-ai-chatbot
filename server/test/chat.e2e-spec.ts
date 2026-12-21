@@ -182,7 +182,7 @@ describe.skipIf(!hasDb)('POST /api/chat (e2e)', () => {
   const useModels = (a: MockLanguageModelV4, b = okModel()) =>
     app.get(ModelCatalog).overrideForTests({ [MODEL_A]: a, [MODEL_B]: b });
 
-  const userMessage = (text = 'Xin chào bạn', id = randomUUID()) => ({
+  const userMessage = (text = 'Xin chào bạn', id: string = randomUUID()) => ({
     id,
     role: 'user' as const,
     parts: [{ type: 'text' as const, text }],
@@ -370,12 +370,26 @@ describe.skipIf(!hasDb)('POST /api/chat (e2e)', () => {
       expect(await rows()).toHaveLength(2);
     });
 
-    it('leaves no empty conversation behind when the first message cannot be stored', async () => {
-      // jsonb rejects \u0000: the message insert fails after the conversation insert.
-      const res = await send({ message: userMessage('a\u0000b') });
-      expect(res.status).toBe(500);
+    it('strips NUL characters from the text instead of failing with a 500', async () => {
+      await send({ message: userMessage('a\u0000b') }).expect(200);
+      const stored = await rows();
+      expect(textOfRow(stored[0]!)).toBe('ab');
+      const conversation = await prisma.conversation.findUniqueOrThrow({
+        where: { id: conv },
+      });
+      expect(conversation.title).toBe('ab');
+    });
+
+    it('MESSAGE_EMPTY when nothing is left after stripping NUL, 400 for a NUL in the id', async () => {
+      const empty = await send({ message: userMessage(' \u0000 \u0000') });
+      expect(empty.status).toBe(400);
+      expect(empty.body).toEqual({
+        code: 'VALIDATION_FAILED',
+        fields: { message: 'MESSAGE_EMPTY' },
+      });
+      const badId = await send({ message: userMessage('hi', 'a\u0000b') });
+      expect(badId.status).toBe(400);
       expect(await prisma.conversation.count()).toBe(0);
-      expect(await prisma.message.count()).toBe(0);
     });
 
     it('answers a stored user message that has no answer yet without saving it twice', async () => {
