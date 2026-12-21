@@ -37,13 +37,24 @@ function mapPages(
   );
 }
 
-/** A send was accepted: put the conversation first (insert if new, move if it was further down). */
+/**
+ * A send was accepted: put the conversation first. A row the cache already holds keeps its
+ * title (a rename must survive the next send); only a row it does not hold takes `e.title`.
+ */
 export function bumpConversation(
   qc: QueryClient,
-  e: { id: string; title: string; isNew: boolean },
+  e: { id: string; title: string },
   now: Date = new Date(),
 ): void {
-  const row: ConversationSummary = { id: e.id, title: e.title, lastMessageAt: now.toISOString() };
+  const known = qc
+    .getQueryData<ListData>(conversationsKey)
+    ?.pages.flatMap((p) => p.items)
+    .find((item) => item.id === e.id);
+  const row: ConversationSummary = {
+    id: e.id,
+    title: known?.title ?? e.title,
+    lastMessageAt: now.toISOString(),
+  };
   mapPages(qc, (items, i) => {
     const rest = items.filter((item) => item.id !== e.id);
     return i === 0 ? [row, ...rest] : rest;

@@ -30,9 +30,10 @@ export function LogoutButton() {
       setFailed(true);
       return;
     }
-    // Only once the server confirmed: drop every cached conversation so the next account
-    // on this tab never sees this one's history.
-    queryClient.clear();
+    // Only once the server confirmed. Do not clear the cache here: the list is still
+    // mounted, and a re-render would rebuild the query and call the API with the dead
+    // session. Stop in-flight requests; QueryProvider clears the cache when it unmounts.
+    await queryClient.cancelQueries();
     // Stay busy: the page is navigating away.
     router.replace('/login');
   }

@@ -111,6 +111,24 @@ describe('ConversationList', () => {
     expect(screen.getByRole('heading', { name: messages.app.groupOlder })).toBeInTheDocument();
   });
 
+  it('shows a row once when two pages carry the same id, and has a hidden history heading', async () => {
+    apiFetch
+      .mockResolvedValueOnce({ items: [row('a', 'Một')], nextCursor: 'cur-1' })
+      .mockResolvedValueOnce({
+        items: [row('a', 'Một (bản cũ)'), row('b', 'Hai')],
+        nextCursor: null,
+      });
+    setup();
+    await screen.findByText('Một');
+    expect(
+      screen.getByRole('heading', { level: 2, name: messages.app.historyTitle }),
+    ).toBeInTheDocument();
+    intersect();
+    await screen.findByText('Hai');
+    expect(screen.getAllByRole('link', { name: /^Một/ })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Một' })).toBeInTheDocument();
+  });
+
   it('marks the open conversation with aria-current and links rows to /c/<id>', async () => {
     pathname.value = '/c/b';
     apiFetch.mockResolvedValue({ items: [row('a', 'Một'), row('b', 'Hai')], nextCursor: null });

@@ -57,10 +57,14 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
     return () => clearInterval(timer);
   }, []);
 
-  const groups = useMemo(
-    () => groupByDay(data?.pages.flatMap((p) => p.items) ?? [], now),
-    [data, now],
-  );
+  const groups = useMemo(() => {
+    // A bump or a page shifting under paging can yield the same id twice: first one wins.
+    const seen = new Set<string>();
+    const items = (data?.pages.flatMap((p) => p.items) ?? []).filter(
+      (item) => !seen.has(item.id) && seen.add(item.id),
+    );
+    return groupByDay(items, now);
+  }, [data, now]);
 
   const sentinel = useRef<HTMLDivElement>(null);
   const canLoadMore = hasNextPage && !isFetchingNextPage && !isFetchNextPageError;
@@ -83,6 +87,7 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
   const headings = { today: t('groupToday'), last7: t('groupLast7'), older: t('groupOlder') };
   return (
     <div className="flex flex-col gap-2">
+      <h2 className="sr-only">{t('historyTitle')}</h2>
       {groups.map(({ group, items }) => (
         <section key={group} aria-labelledby={`history-${group}`}>
           <h3 id={`history-${group}`} className="text-muted-foreground px-3 pt-2 pb-1 text-xs">

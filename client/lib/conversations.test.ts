@@ -37,7 +37,7 @@ const NOW = new Date('2026-12-21T10:00:00.000Z');
 describe('bumpConversation', () => {
   it('inserts a new conversation as the first row of page 1', () => {
     const qc = seed([[c('a'), c('b')], [c('z')]]);
-    bumpConversation(qc, { id: 'n', title: 'Mới', isNew: true }, NOW);
+    bumpConversation(qc, { id: 'n', title: 'Mới' }, NOW);
     expect(ids(qc)).toEqual([['n', 'a', 'b'], ['z']]);
     const first =
       qc.getQueryData<InfiniteData<ConversationPage>>(conversationsKey)!.pages[0].items[0];
@@ -49,19 +49,30 @@ describe('bumpConversation', () => {
       [c('a'), c('b')],
       [c('z'), c('y')],
     ]);
-    bumpConversation(qc, { id: 'y', title: 'y', isNew: false }, NOW);
+    bumpConversation(qc, { id: 'y', title: 'y' }, NOW);
     expect(ids(qc)).toEqual([['y', 'a', 'b'], ['z']]);
   });
 
   it('does not duplicate a row that is already on page 1', () => {
     const qc = seed([[c('a'), c('b')]]);
-    bumpConversation(qc, { id: 'b', title: 'b', isNew: false }, NOW);
+    bumpConversation(qc, { id: 'b', title: 'b' }, NOW);
     expect(ids(qc)).toEqual([['b', 'a']]);
+  });
+
+  it('keeps the cached title of an existing row (a rename survives the next send)', () => {
+    const qc = seed([[c('a', 'Tên đã đổi')]]);
+    bumpConversation(qc, { id: 'a', title: 'Tên từ tin nhắn đầu' }, NOW);
+    const data = qc.getQueryData<InfiniteData<ConversationPage>>(conversationsKey)!;
+    expect(data.pages[0].items[0]).toEqual({
+      id: 'a',
+      title: 'Tên đã đổi',
+      lastMessageAt: NOW.toISOString(),
+    });
   });
 
   it('does nothing when the list was never loaded', () => {
     const qc = new QueryClient();
-    bumpConversation(qc, { id: 'n', title: 'x', isNew: true }, NOW);
+    bumpConversation(qc, { id: 'n', title: 'x' }, NOW);
     expect(qc.getQueryData(conversationsKey)).toBeUndefined();
   });
 });

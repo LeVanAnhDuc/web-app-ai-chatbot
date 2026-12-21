@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -103,14 +103,28 @@ describe('AppShell', () => {
     await screen.findByText(messages.app.emptyHistory);
   });
 
-  it('clears the query cache before replacing to /login on logout (no history leaks to the next user)', async () => {
+  it('does not touch the API for history after the logout POST (the list is still mounted)', async () => {
     const clear = vi.spyOn(QueryClient.prototype, 'clear');
     const u = setup();
     await screen.findByText(messages.app.emptyHistory);
     await u.click(screen.getByRole('button', { name: messages.app.logout }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
+    await new Promise((r) => setTimeout(r, 50));
+    const paths = apiFetch.mock.calls.map(([path]) => path as string);
+    const logoutAt = paths.indexOf('/auth/logout');
+    expect(logoutAt).toBeGreaterThan(-1);
+    expect(paths.slice(logoutAt + 1).filter((p) => p.startsWith('/conversations'))).toEqual([]);
+    // Not cleared while observers are live; replace is not preceded by a clear.
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it('drops the cache when the provider unmounts (a new login mounts a fresh one)', async () => {
+    const clear = vi.spyOn(QueryClient.prototype, 'clear');
+    setup();
+    await screen.findByText(messages.app.emptyHistory);
+    expect(clear).not.toHaveBeenCalled();
+    cleanup();
     expect(clear).toHaveBeenCalledTimes(1);
-    expect(clear.mock.invocationCallOrder[0]).toBeLessThan(replace.mock.invocationCallOrder[0]);
   });
 
   it('keeps the cache when logout fails', async () => {
