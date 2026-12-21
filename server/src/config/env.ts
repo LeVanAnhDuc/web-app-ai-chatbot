@@ -1,0 +1,74 @@
+export interface Env {
+  NODE_ENV: 'development' | 'test' | 'production';
+  PORT: number;
+  DATABASE_URL: string;
+  CLIENT_ORIGIN: string;
+  JWT_ACCESS_SECRET: string;
+  JWT_REFRESH_SECRET: string;
+  COOKIE_DOMAIN?: string;
+}
+
+const NODE_ENVS = ['development', 'test', 'production'] as const;
+const MIN_SECRET_LENGTH = 32;
+
+/**
+ * Validates the environment once at boot. Throws a single Error that lists
+ * every missing/invalid key (never the values - they may be secrets).
+ */
+export function loadEnv(source: Record<string, string | undefined>): Env {
+  const problems: string[] = [];
+
+  const required = (key: string): string => {
+    const value = source[key]?.trim();
+    if (!value) {
+      problems.push(`${key} is required`);
+      return '';
+    }
+    return value;
+  };
+
+  const nodeEnvRaw = source.NODE_ENV?.trim() || 'development';
+  if (!(NODE_ENVS as readonly string[]).includes(nodeEnvRaw)) {
+    problems.push(`NODE_ENV must be one of ${NODE_ENVS.join(', ')}`);
+  }
+
+  const portRaw = source.PORT?.trim() || '5400';
+  const port = Number(portRaw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    problems.push('PORT must be an integer between 1 and 65535');
+  }
+
+  const databaseUrl = required('DATABASE_URL');
+  const clientOrigin = required('CLIENT_ORIGIN');
+  const access = required('JWT_ACCESS_SECRET');
+  const refresh = required('JWT_REFRESH_SECRET');
+
+  if (access && access.length < MIN_SECRET_LENGTH) {
+    problems.push(
+      `JWT_ACCESS_SECRET must be at least ${MIN_SECRET_LENGTH} characters`,
+    );
+  }
+  if (refresh && refresh.length < MIN_SECRET_LENGTH) {
+    problems.push(
+      `JWT_REFRESH_SECRET must be at least ${MIN_SECRET_LENGTH} characters`,
+    );
+  }
+  if (access && refresh && access === refresh) {
+    problems.push('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
+  }
+
+  if (problems.length > 0) {
+    throw new Error(`Invalid environment:\n- ${problems.join('\n- ')}`);
+  }
+
+  const cookieDomain = source.COOKIE_DOMAIN?.trim();
+  return {
+    NODE_ENV: nodeEnvRaw as Env['NODE_ENV'],
+    PORT: port,
+    DATABASE_URL: databaseUrl,
+    CLIENT_ORIGIN: clientOrigin,
+    JWT_ACCESS_SECRET: access,
+    JWT_REFRESH_SECRET: refresh,
+    ...(cookieDomain ? { COOKIE_DOMAIN: cookieDomain } : {}),
+  };
+}

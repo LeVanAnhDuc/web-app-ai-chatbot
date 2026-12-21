@@ -4,3 +4,5 @@ packages:
   - client
 onlyBuiltDependencies:
   - esbuild
+  - '@prisma/engines'
+  - prisma
