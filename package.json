@@ -4,10 +4,11 @@
   "packageManager": "pnpm@10.32.1",
   "engines": { "node": ">=22" },
   "scripts": {
-    "build": "pnpm -r build",
-    "test": "pnpm -r test",
+    "build:shared": "pnpm --filter @ai-chatbot/shared build",
+    "build": "pnpm build:shared && pnpm -r build",
+    "test": "pnpm build:shared && pnpm -r test",
     "lint": "pnpm -r --if-present lint",
-    "type-check": "pnpm -r --if-present type-check",
+    "type-check": "pnpm build:shared && pnpm -r --if-present type-check",
     "prepare": "husky"
   },
   "devDependencies": {

@@ -9,5 +9,7 @@ export default defineConfig({
     globalSetup: ['./test/global-setup.ts'],
     setupFiles: ['dotenv/config'],
     fileParallelism: false,
+    // Register/login hash with argon2, which is slow by design.
+    testTimeout: 30_000,
   },
 });

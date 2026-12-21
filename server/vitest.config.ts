@@ -8,5 +8,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    // argon2 is deliberately slow; under a parallel `pnpm -r test` the 5s default is not enough.
+    testTimeout: 30_000,
   },
 });

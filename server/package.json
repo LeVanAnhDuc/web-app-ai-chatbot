@@ -6,7 +6,6 @@
   "scripts": {
     "build:shared": "pnpm --filter @ai-chatbot/shared build",
     "postinstall": "prisma generate",
-    "prebuild": "pnpm build:shared",
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "prestart": "pnpm build:shared",
@@ -15,7 +14,6 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
     "lint": "oxlint --type-aware src/ test/",
-    "pretype-check": "pnpm build:shared",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
