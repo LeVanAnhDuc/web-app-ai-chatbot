@@ -1,12 +1,32 @@
-// Commit-hook type-check. Builds `shared` only when its output is missing, so a
-// commit never runs `tsup --clean` underneath a running `shared dev` watcher.
+// Commit-hook type-check. Builds `shared` only when its output is missing or
+// older than its sources, so a commit never runs `tsup --clean` underneath a
+// running `shared dev` watcher (the watcher keeps dist fresh).
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 function run(args) {
   const res = spawnSync('pnpm', args, { stdio: 'inherit', shell: true });
   if (res.status !== 0) process.exit(res.status ?? 1);
 }
 
-if (!existsSync('shared/dist/index.d.ts')) run(['build:shared']);
+function newestMtime(dir) {
+  let newest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    const mtime = entry.isDirectory()
+      ? newestMtime(path)
+      : statSync(path).mtimeMs;
+    if (mtime > newest) newest = mtime;
+  }
+  return newest;
+}
+
+const DIST = 'shared/dist/index.d.ts';
+if (
+  !existsSync(DIST) ||
+  newestMtime('shared/src') > statSync(DIST).mtimeMs
+) {
+  run(['build:shared']);
+}
 run(['-r', '--if-present', 'type-check']);
