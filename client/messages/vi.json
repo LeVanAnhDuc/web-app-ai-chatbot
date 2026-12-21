@@ -5,6 +5,7 @@
     "login": "Đăng nhập",
     "register": "Tạo tài khoản",
     "newChat": "Cuộc chat mới",
+    "chat": "Cuộc chat",
     "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản."
   },
   "brand": {
@@ -129,7 +130,13 @@
   "chat": {
     "noModels": "Chưa có model nào khả dụng",
     "chooseModel": "Chọn model",
-    "rateLimitedBadge": "Hết hạn mức"
+    "rateLimitedBadge": "Hết hạn mức",
+    "composerLabel": "Tin nhắn",
+    "composerPlaceholder": "Hỏi bất cứ điều gì…",
+    "send": "Gửi",
+    "goneTitle": "Cuộc chat này không còn",
+    "goneBody": "Cuộc chat có thể đã bị xoá hoặc không thuộc tài khoản của bạn.",
+    "goneAction": "Cuộc chat mới"
   },
   "models": {
     "gemini-flash-lite": {

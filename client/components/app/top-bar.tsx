@@ -3,21 +3,28 @@ import { useTranslations } from 'next-intl';
 import { BrandMark } from '@/components/brand-mark';
 import { SheetTrigger } from '@/components/ui/sheet';
 
-/** Below 1024px: replaces the fixed sidebar. Must render inside a <Sheet>. */
-export function TopBar() {
+/**
+ * Always visible. Below 1024px it also holds the history button (the fixed sidebar is
+ * gone); `slotRef` receives the element the page fills with its title / model picker.
+ * Must render inside a <Sheet>.
+ */
+export function TopBar({ slotRef }: { slotRef?: (el: HTMLElement | null) => void }) {
   const t = useTranslations('app');
   return (
-    <header className="border-border bg-background flex h-14 shrink-0 items-center gap-1 border-b px-2 lg:hidden">
+    <header className="border-border bg-background flex h-14 shrink-0 items-center gap-1 border-b px-2">
       <SheetTrigger asChild>
         <button
           type="button"
           aria-label={t('openHistory')}
-          className="hover:bg-accent focus-visible:outline-ring inline-flex size-11 items-center justify-center rounded-sm transition-colors duration-150 focus-visible:outline-2"
+          className="hover:bg-accent focus-visible:outline-ring inline-flex size-11 items-center justify-center rounded-sm transition-colors duration-150 focus-visible:outline-2 lg:hidden"
         >
           <Menu aria-hidden="true" className="size-5" />
         </button>
       </SheetTrigger>
-      <BrandMark />
+      <div className="hidden min-[700px]:block lg:hidden">
+        <BrandMark />
+      </div>
+      <div ref={slotRef} className="flex min-w-0 flex-1 items-center gap-2 lg:px-4" />
     </header>
   );
 }
