@@ -1,9 +1,8 @@
 import type { CookieOptions, Response } from 'express';
+import { ACCESS_COOKIE, REFRESH_COOKIE } from '@ai-chatbot/shared';
 import type { Env } from '../config/env.js';
 import { ACCESS_TTL_SECONDS, REFRESH_TTL_SECONDS } from './token.service.js';
 
-export const ACCESS_COOKIE = 'access_token';
-export const REFRESH_COOKIE = 'refresh_token';
 /** The refresh cookie is only sent to auth endpoints. */
 export const REFRESH_COOKIE_PATH = '/api/auth';
 

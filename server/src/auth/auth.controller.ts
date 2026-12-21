@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
+import { REFRESH_COOKIE } from '@ai-chatbot/shared';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { ApiException } from '../common/api-exception.js';
 import { ENV } from '../config/env.token.js';
@@ -18,11 +19,7 @@ import type { Env } from '../config/env.js';
 import { AccessGuard } from './access.guard.js';
 import { AuthService } from './auth.service.js';
 import type { Session } from './auth.service.js';
-import {
-  clearAuthCookies,
-  REFRESH_COOKIE,
-  setAuthCookies,
-} from './auth-cookies.js';
+import { clearAuthCookies, setAuthCookies } from './auth-cookies.js';
 import { CurrentUserId } from './current-user.decorator.js';
 import { LoginDto, RegisterDto } from './dto/credentials.dto.js';
 

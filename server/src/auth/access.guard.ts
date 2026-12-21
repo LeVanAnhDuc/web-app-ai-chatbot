@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
+import { ACCESS_COOKIE } from '@ai-chatbot/shared';
 import { ApiException } from '../common/api-exception.js';
-import { ACCESS_COOKIE } from './auth-cookies.js';
 import { TokenService } from './token.service.js';
 
 declare module 'express' {
