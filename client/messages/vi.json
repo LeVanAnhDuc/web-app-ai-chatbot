@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "title": "AI Chatbot",
+    "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản."
+  },
+  "errors": {
+    "VALIDATION_FAILED": "Thông tin chưa hợp lệ. Hãy kiểm tra lại các trường bên dưới.",
+    "AUTH_EMAIL_TAKEN": "Email này đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.",
+    "AUTH_INVALID_CREDENTIALS": "Email hoặc mật khẩu không đúng.",
+    "AUTH_REFRESH_INVALID": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
+    "UNAUTHENTICATED": "Bạn cần đăng nhập để tiếp tục.",
+    "RATE_LIMITED": "Bạn thao tác quá nhanh. Hãy thử lại sau ít phút.",
+    "FORBIDDEN_ORIGIN": "Yêu cầu bị chặn vì không đến từ trang của ứng dụng.",
+    "NOT_FOUND": "Không tìm thấy nội dung bạn yêu cầu.",
+    "INTERNAL": "Đã có lỗi ở phía máy chủ. Hãy thử lại sau.",
+    "NETWORK": "Không kết nối được tới máy chủ. Hãy kiểm tra mạng rồi thử lại.",
+    "REQUIRED": "Trường này là bắt buộc.",
+    "EMAIL_INVALID": "Email chưa đúng định dạng.",
+    "EMAIL_TOO_LONG": "Email quá dài.",
+    "PASSWORD_TOO_SHORT": "Mật khẩu quá ngắn.",
+    "PASSWORD_TOO_LONG": "Mật khẩu quá dài.",
+    "PASSWORD_NEEDS_LETTER_AND_DIGIT": "Mật khẩu cần có cả chữ cái và chữ số.",
+    "PASSWORD_SAME_AS_EMAIL": "Mật khẩu không được trùng với email."
+  }
+}
