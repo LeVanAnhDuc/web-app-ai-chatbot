@@ -92,7 +92,7 @@ client/                 Next.js App Router
 - Mọi route đổi trạng thái (`POST/PATCH/PUT/DELETE`) còn qua `requestGuard` (ADR-0005): `403 FORBIDDEN_ORIGIN` khi header `Origin` có mặt mà khác `CLIENT_ORIGIN` · `400 VALIDATION_FAILED` khi có body không phải `application/json`.
 - `user` = `{ id, email }`. Không bao giờ trả `passwordHash`.
 - Thân lỗi thống nhất: `{ code, fields?: { email?: code, password?: code }, retryAfterSeconds? }`. Không có stack trace, tên bảng, SQL (NFR-SEC-06).
-- Rate limit `register` + `login`: 10 req/phút/IP (NFR-SEC-03).
+- Rate limit `register` + `login` + `refresh`: 10 req/phút/IP, tính riêng từng route (NFR-SEC-03).
 - Thứ tự: guard xác thực → validate → handler (invariant #8). Controller không gọi Prisma (invariant #3).
 
 ### 5.4 Quy tắc dữ liệu vào

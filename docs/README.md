@@ -19,7 +19,7 @@
 
 🔴 chưa điền · 🟡 một phần · 🟢 đủ · ⚪ chưa áp dụng
 
-Bảng trên được sinh lại từ dòng `**Trạng thái:**` trong header của từng file, ở đầu mỗi phiên và cuối mỗi phiên. **File là nguồn đúng** — muốn đổi trạng thái thì sửa header của file đó, đừng sửa bảng.
+Bảng trên được duy trì bằng tay: đổi header của file nào thì cập nhật dòng của file đó ở đây. **File là nguồn đúng** — khi bảng và header lệch nhau, header thắng.
 
 ## Quy ước ID — truy vết bằng `grep`, không bằng trí nhớ
 
