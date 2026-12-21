@@ -219,10 +219,11 @@ describe.skipIf(!hasDb)('me (e2e)', () => {
 
   it('401 when the refresh token is placed in access_token', async () => {
     const { refresh } = await register(http);
-    await http()
+    const res = await http()
       .get('/api/auth/me')
       .set('Cookie', cookieHeader({ access_token: refresh }))
       .expect(401);
+    expect(res.body).toEqual({ code: 'UNAUTHENTICATED' });
   });
 
   it('401 for a still-valid access token of a deleted user', async () => {
@@ -245,10 +246,11 @@ describe.skipIf(!hasDb)('refresh (e2e)', () => {
       { sub: id, exp: nowSec() - 10 },
       { secret: env!.JWT_ACCESS_SECRET, algorithm: 'HS256' },
     );
-    await http()
+    const expiredRes = await http()
       .get('/api/auth/me')
       .set('Cookie', cookieHeader({ access_token: expiredAccess }))
       .expect(401);
+    expect(expiredRes.body).toEqual({ code: 'UNAUTHENTICATED' });
 
     const res = await http()
       .post('/api/auth/refresh')
@@ -333,6 +335,58 @@ describe.skipIf(!hasDb)('logout (e2e)', () => {
     const res = await http().post('/api/auth/logout').expect(204);
     expectCleared(setCookies(res).access_token, '/');
     expectCleared(setCookies(res).refresh_token, '/api/auth');
+  });
+});
+
+describe.skipIf(!hasDb)('request guard / login CSRF (e2e)', () => {
+  const { http } = useApp();
+  const login = () => http().post('/api/auth/login');
+
+  it('rejects a form-urlencoded login with 400 and no Set-Cookie', async () => {
+    await register(http, 'csrf@example.com');
+    const res = await http()
+      .post('/api/auth/login')
+      .type('form')
+      .send({ email: 'csrf@example.com', password: PASSWORD })
+      .expect(400);
+    expect(res.body).toEqual({ code: 'VALIDATION_FAILED' });
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('rejects a text/plain login with 400', async () => {
+    await register(http, 'csrf2@example.com');
+    const res = await login()
+      .set('Content-Type', 'text/plain')
+      .send(JSON.stringify({ email: 'csrf2@example.com', password: PASSWORD }))
+      .expect(400);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('403 FORBIDDEN_ORIGIN for a foreign Origin, even with a JSON body', async () => {
+    const res = await login()
+      .set('Origin', 'https://evil.com')
+      .send({ email: 'x@example.com', password: PASSWORD })
+      .expect(403);
+    expect(res.body).toEqual({ code: 'FORBIDDEN_ORIGIN' });
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('allows the client Origin and requests without Origin', async () => {
+    await register(http, 'ok@example.com');
+    await login()
+      .set('Origin', env!.CLIENT_ORIGIN)
+      .send({ email: 'ok@example.com', password: PASSWORD })
+      .expect(200);
+    await login()
+      .send({ email: 'ok@example.com', password: PASSWORD })
+      .expect(200);
+  });
+
+  it('does not check Origin on GET (server-side /me calls)', async () => {
+    await http()
+      .get('/api/auth/me')
+      .set('Origin', 'https://evil.com')
+      .expect(401);
   });
 });
 

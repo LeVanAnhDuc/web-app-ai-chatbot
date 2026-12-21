@@ -1,0 +1,39 @@
+import type { NextFunction, Request, Response } from 'express';
+import type { ApiErrorBody } from '@ai-chatbot/shared';
+
+const STATE_CHANGING = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+
+function hasBody(req: Request): boolean {
+  const length = Number(req.headers['content-length'] ?? 0);
+  return length > 0 || req.headers['transfer-encoding'] !== undefined;
+}
+
+function isJson(contentType: string | undefined): boolean {
+  return /^application\/json\s*(;|$)/i.test(contentType ?? '');
+}
+
+/**
+ * Login-CSRF defence (runs before any body parser, so it covers every route):
+ * 1. a state-changing request whose `Origin` is present and is not exactly the
+ *    client origin is refused (403 FORBIDDEN_ORIGIN). No Origin (curl, Next
+ *    server-side calls) is allowed;
+ * 2. a request body is only accepted as application/json, so cross-site HTML
+ *    forms (urlencoded / text/plain / multipart "simple requests") never parse.
+ */
+export function requestGuard(clientOrigin: string) {
+  const send = (res: Response, status: number, body: ApiErrorBody) => {
+    res.status(status).json(body);
+  };
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (!STATE_CHANGING.has(req.method)) return next();
+
+    const origin = req.headers.origin;
+    if (origin !== undefined && origin !== clientOrigin) {
+      return send(res, 403, { code: 'FORBIDDEN_ORIGIN' });
+    }
+    if (hasBody(req) && !isJson(req.headers['content-type'])) {
+      return send(res, 400, { code: 'VALIDATION_FAILED' });
+    }
+    next();
+  };
+}

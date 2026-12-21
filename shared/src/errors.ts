@@ -5,6 +5,7 @@ export const ERROR_CODES = [
   'AUTH_REFRESH_INVALID',
   'UNAUTHENTICATED',
   'RATE_LIMITED',
+  'FORBIDDEN_ORIGIN',
   'NOT_FOUND',
   'INTERNAL',
 ] as const;

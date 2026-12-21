@@ -7,7 +7,7 @@ import { ApiException } from './api-exception.js';
 
 /**
  * Global filter. The response body is always `{ code, fields?, retryAfterSeconds? }`
- * - never a stack, message or SQL (NFR-SEC-04).
+ * - never a stack, message or SQL (NFR-SEC-06).
  */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
@@ -73,11 +73,17 @@ export class ApiExceptionFilter implements ExceptionFilter {
       status?: unknown;
       statusCode?: unknown;
       type?: unknown;
+      expose?: unknown;
     };
-    // body-parser's payload-too-large error is not an HttpException.
+    // Only body-parser errors (not HttpExceptions) are trusted by shape; any
+    // other object with a `statusCode` (e.g. a provider SDK error) is a 500.
     if (err.type === 'entity.too.large') return 413;
-    const status = err.status ?? err.statusCode;
-    return typeof status === 'number' ? status : undefined;
+    if (err.type === 'entity.parse.failed') return 400;
+    if (typeof err.type === 'string' && err.expose === true) {
+      const status = err.status ?? err.statusCode;
+      return typeof status === 'number' ? status : undefined;
+    }
+    return undefined;
   }
 
   /**

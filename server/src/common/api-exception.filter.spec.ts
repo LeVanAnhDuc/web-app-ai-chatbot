@@ -47,7 +47,11 @@ describe('ApiExceptionFilter generic mapping', () => {
   });
 
   it('maps body-parser 413 errors (not HttpExceptions) to 400', () => {
-    const byStatus = Object.assign(new Error('too large'), { status: 413 });
+    const byStatus = Object.assign(new Error('too large'), {
+      status: 413,
+      type: 'request.size.invalid',
+      expose: true,
+    });
     const byType = Object.assign(new Error('too large'), {
       type: 'entity.too.large',
     });
@@ -62,8 +66,22 @@ describe('ApiExceptionFilter generic mapping', () => {
   });
 
   it('keeps mapping malformed JSON (status 400) to 400', () => {
-    const err = Object.assign(new Error('bad json'), { statusCode: 400 });
+    const err = Object.assign(new Error('bad json'), {
+      statusCode: 400,
+      type: 'entity.parse.failed',
+      expose: true,
+    });
     expect(run(err).status).toBe(400);
+  });
+
+  it('does not trust other duck-typed statusCode errors (e.g. SDK errors)', () => {
+    expect(run({ statusCode: 401, message: 'bad key' })).toEqual({
+      status: 500,
+      body: { code: 'INTERNAL' },
+    });
+    expect(run(Object.assign(new Error('x'), { status: 404 })).status).toBe(
+      500,
+    );
   });
 });
 
