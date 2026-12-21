@@ -169,7 +169,10 @@ export function ChatView({
 
   // CHAT_DUPLICATE: this message already has its stored answer (another tab, or a retry
   // that did reach the server). Nothing to retry; show what is stored instead (design 5.3).
-  const duplicate = error !== undefined && chatErrorCode(error) === 'CHAT_DUPLICATE';
+  // If loading the stored answer fails, the normal error panel (with retry) takes over.
+  const [reloadFailedFor, setReloadFailedFor] = useState<unknown>(null);
+  const duplicate =
+    error !== undefined && chatErrorCode(error) === 'CHAT_DUPLICATE' && reloadFailedFor !== error;
   useEffect(() => {
     if (!duplicate) return;
     let cancelled = false;
@@ -179,11 +182,13 @@ export function ChatView({
         setMessages(res.messages);
         clearError();
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setReloadFailedFor(error);
+      });
     return () => {
       cancelled = true;
     };
-  }, [duplicate, id, setMessages, clearError]);
+  }, [duplicate, error, id, setMessages, clearError]);
 
   // Announce completion once instead of per token (the reply text is not a live region).
   const busy = status === 'submitted' || status === 'streaming';

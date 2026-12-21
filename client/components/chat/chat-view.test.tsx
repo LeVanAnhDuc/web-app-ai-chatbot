@@ -443,6 +443,18 @@ describe('ChatView', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('falls back to the normal error panel when reloading the stored answer fails', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('{"code":"CHAT_DUPLICATE"}', { status: 409 }))
+      .mockResolvedValueOnce(new Response('{"code":"INTERNAL"}', { status: 500 }));
+    const { user } = setup({ isNew: false, initialTitle: 'T' });
+
+    await sendText(user, 'Hỏi');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(messages.errors.CHAT_DUPLICATE);
+    expect(screen.getByRole('button', { name: messages.chat.retry })).toBeInTheDocument();
+  });
+
   it('shows an error line with a retry when the model list fails to load', async () => {
     modelsState.models = [];
     modelsState.status = 'error';

@@ -65,12 +65,27 @@ describe('NewChat', () => {
 
   it('does not hand over for a hash-only change (a footnote link) under a /c/<id> URL', async () => {
     setup();
-    // A first send already moved the URL with replaceState; the mount never saw it.
     window.history.replaceState(null, '', '/c/x');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/c/x'));
+    replace.mockReset();
+
     window.history.replaceState(null, '', '/c/x#fn1');
     window.dispatchEvent(new PopStateEvent('popstate'));
     await new Promise((r) => setTimeout(r, 20));
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('hands over when Back lands on /c/x#fn1 from a different path (same hash is not enough to skip)', async () => {
+    setup();
+    window.history.replaceState(null, '', '/settings');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await new Promise((r) => setTimeout(r, 20));
+    replace.mockReset();
+
+    window.history.replaceState(null, '', '/c/x#fn1');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/c/x'));
   });
 
   it('ignores popstate while the URL is /', async () => {
