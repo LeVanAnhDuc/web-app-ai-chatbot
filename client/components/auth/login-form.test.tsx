@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PASSWORD_MAX } from '@ai-chatbot/shared';
 import messages from '@/messages/vi.json';
 
 const { apiFetch, replace, refresh } = vi.hoisted(() => ({
@@ -97,6 +98,34 @@ describe('LoginForm', () => {
     expect(email).toHaveFocus();
     expect(email.getAttribute('aria-describedby')).toBeTruthy();
     expect(screen.getAllByText(messages.errors.REQUIRED)).toHaveLength(2);
+  });
+
+  it('rejects a password over the shared maximum without sending a request', async () => {
+    const user = setup();
+    await user.type(screen.getByLabelText(messages.auth.email), 'a@b.co');
+    await user.click(screen.getByLabelText(messages.auth.password));
+    await user.paste('x'.repeat(PASSWORD_MAX + 1));
+    await user.click(screen.getByRole('button', { name: messages.auth.login.submit }));
+    expect(apiFetch).not.toHaveBeenCalled();
+    const password = screen.getByLabelText(messages.auth.password);
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    expect(password).toHaveFocus();
+    expect(screen.getByText(messages.errors.PASSWORD_TOO_LONG)).toBeInTheDocument();
+  });
+
+  it('maps a server VALIDATION_FAILED onto the fields', async () => {
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { email: 'EMAIL_INVALID', password: 'PASSWORD_TOO_LONG' },
+      }),
+    );
+    const user = setup();
+    await fillAndSubmit(user);
+    expect(await screen.findByText(messages.errors.EMAIL_INVALID)).toBeInTheDocument();
+    expect(screen.getByText(messages.errors.PASSWORD_TOO_LONG)).toBeInTheDocument();
+    expect(screen.getByLabelText(messages.auth.email)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(messages.auth.email)).toHaveFocus();
   });
 
   it('does not submit twice on a double click and marks the button busy', async () => {

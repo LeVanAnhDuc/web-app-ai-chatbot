@@ -74,6 +74,16 @@
       "switchLink": "Đăng nhập"
     }
   },
+  "app": {
+    "sessionChecking": "Đang kiểm tra phiên đăng nhập",
+    "openHistory": "Mở lịch sử chat",
+    "closeHistory": "Đóng lịch sử chat",
+    "historyTitle": "Lịch sử chat",
+    "newChat": "Cuộc chat mới",
+    "emptyHistory": "Chưa có cuộc chat nào",
+    "logout": "Đăng xuất",
+    "greeting": "Hôm nay bạn cần gì?"
+  },
   "errors": {
     "VALIDATION_FAILED": "Thông tin chưa hợp lệ. Hãy kiểm tra lại các trường bên dưới.",
     "AUTH_EMAIL_TAKEN": "Email này đã được đăng ký.",

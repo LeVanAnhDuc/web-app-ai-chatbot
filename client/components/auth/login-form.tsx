@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
-import { normalizeEmail, type FieldErrorCode } from '@ai-chatbot/shared';
+import { normalizeEmail, PASSWORD_MAX, type FieldErrorCode } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import { ApiError, apiFetch } from '@/lib/api';
 import { apiErrorKey, errorKey, retryAfterSeconds } from '@/lib/error-message';
@@ -33,9 +33,11 @@ export function LoginForm({ next }: { next?: string }) {
     if (submitting.current) return;
 
     // Login only needs non-empty fields: old passwords must never lock anyone out.
+    // The upper bound is the server's request limit, not a strength rule.
     const errors: FieldErrors = {};
     if (normalizeEmail(email).length === 0) errors.email = 'REQUIRED';
     if (password.length === 0) errors.password = 'REQUIRED';
+    else if (password.length > PASSWORD_MAX) errors.password = 'PASSWORD_TOO_LONG';
     setFieldErrors(errors);
     setAlert(null);
     if (errors.email || errors.password) {
@@ -64,6 +66,17 @@ export function LoginForm({ next }: { next?: string }) {
         setPassword('');
         // Focus after the emptied value has rendered.
         queueMicrotask(() => passwordRef.current?.focus());
+      } else if (err instanceof ApiError && err.body?.code === 'VALIDATION_FAILED' && err.body.fields) {
+        const server: FieldErrors = {
+          email: err.body.fields.email,
+          password: err.body.fields.password,
+        };
+        setFieldErrors(server);
+        if (server.email || server.password) {
+          (server.email ? emailRef : passwordRef).current?.focus();
+        } else {
+          setAlert(t(apiErrorKey(err)));
+        }
       } else {
         setAlert(t(apiErrorKey(err)));
       }
@@ -99,7 +112,7 @@ export function LoginForm({ next }: { next?: string }) {
           inputRef={passwordRef}
         />
         <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
-          {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+          {pending ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : null}
           {pending ? t('auth.login.submitting') : t('auth.login.submit')}
         </Button>
       </form>

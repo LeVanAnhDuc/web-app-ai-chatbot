@@ -169,7 +169,7 @@ export function RegisterForm({ next }: { next?: string }) {
           inputRef={confirmRef}
         />
         <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
-          {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+          {pending ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : null}
           {pending ? t('auth.register.submitting') : t('auth.register.submit')}
         </Button>
       </form>
