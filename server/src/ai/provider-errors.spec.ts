@@ -42,6 +42,26 @@ describe('mapProviderError', () => {
     );
   });
 
+  it('finds 429 evidence only present in a RetryError-shaped lastError', () => {
+    const retry = Object.assign(new Error('Failed after 3 attempts'), {
+      name: 'AI_RetryError',
+      reason: 'maxRetriesExceeded',
+      lastError: apiError(429),
+      errors: [apiError(429)],
+    });
+    expect(mapProviderError(retry)).toBe('PROVIDER_RATE_LIMITED');
+  });
+
+  it('does not trust a "quota" message when the error has a 5xx status', () => {
+    const err = new APICallError({
+      message: 'quota service temporarily down',
+      url: 'https://example.test',
+      requestBodyValues: {},
+      statusCode: 500,
+    });
+    expect(mapProviderError(err)).toBe('PROVIDER_UNAVAILABLE');
+  });
+
   it('maps a 503 to PROVIDER_UNAVAILABLE', () => {
     expect(mapProviderError(apiError(503))).toBe('PROVIDER_UNAVAILABLE');
   });

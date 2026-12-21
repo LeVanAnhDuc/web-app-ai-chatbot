@@ -36,7 +36,12 @@ function isRateLimited(node: unknown): boolean {
   if (typeof node !== 'object' || node === null) return false;
   const e = node as Record<string, unknown>;
   if (e.statusCode === 429 || e.status === 429) return true;
-  return [e.message, e.responseBody, e.statusText, e.code, e.status].some(
+  // A message is free text: trust it only when there is no HTTP status to
+  // go by (a 5xx that merely mentions "quota" stays UNAVAILABLE). The
+  // structured fields still count (e.g. 400 + RESOURCE_EXHAUSTED body).
+  const fields = [e.responseBody, e.statusText, e.code, e.status];
+  if (typeof e.statusCode !== 'number') fields.push(e.message);
+  return fields.some(
     (v) => typeof v === 'string' && RATE_LIMIT_MARKER.test(v),
   );
 }
