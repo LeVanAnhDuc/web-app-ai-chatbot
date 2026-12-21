@@ -93,7 +93,7 @@
     "emptyHistory": "Chưa có cuộc chat nào",
     "logout": "Đăng xuất",
     "errorTitle": "Không tải được trang này",
-    "errorBody": "Máy chủ chưa phản hồi. Kiểm tra kết nối rồi thử lại.",
+    "errorBody": "Đã có lỗi khi hiển thị trang này. Thử lại, hoặc tải lại trang nếu lỗi vẫn còn.",
     "greeting": "Hôm nay bạn cần gì?"
   },
   "errors": {
@@ -136,6 +136,44 @@
     "composerLabel": "Tin nhắn",
     "composerPlaceholder": "Hỏi bất cứ điều gì…",
     "send": "Gửi",
+    "stop": "Dừng",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "copyReply": "Sao chép câu trả lời",
+    "regenerate": "Tạo lại câu trả lời",
+    "stopped": "Đã dừng",
+    "answering": "Đang trả lời…",
+    "answeringBy": "{model} đang trả lời…",
+    "answered": "Đã trả lời xong",
+    "retry": "Thử lại",
+    "switchModel": "Gửi bằng model khác",
+    "scrollToBottom": "Xuống cuối",
+    "codeNoLanguage": "Mã",
+    "usingModel": "Đang dùng {model}",
+    "messages": "Cuộc trò chuyện",
+    "suggestionsLabel": "Gợi ý",
+    "suggestions": [
+      {
+        "title": "Giải thích một đoạn code",
+        "hint": "Dán code vào, mình giải thích từng dòng",
+        "prompt": "Giải thích giúp mình một đoạn code. Mình sẽ dán code ở tin nhắn tiếp theo."
+      },
+      {
+        "title": "Viết email xin nghỉ phép",
+        "hint": "Lịch sự, ngắn gọn, bằng tiếng Anh",
+        "prompt": "Viết giúp mình một email xin nghỉ phép bằng tiếng Anh, lịch sự và ngắn gọn."
+      },
+      {
+        "title": "Lên lịch học trong 4 tuần",
+        "hint": "Cho một chủ đề bạn đang muốn học",
+        "prompt": "Lên giúp mình lịch học trong 4 tuần cho một chủ đề mình đang muốn học. Hãy hỏi mình chủ đề trước."
+      },
+      {
+        "title": "Tóm tắt một bài viết dài",
+        "hint": "Dán nội dung, nhận 5 ý chính",
+        "prompt": "Tóm tắt giúp mình một bài viết dài thành 5 ý chính. Mình sẽ dán nội dung ở tin nhắn tiếp theo."
+      }
+    ],
     "goneTitle": "Cuộc chat này không còn",
     "goneBody": "Cuộc chat có thể đã bị xoá hoặc không thuộc tài khoản của bạn.",
     "goneAction": "Cuộc chat mới"

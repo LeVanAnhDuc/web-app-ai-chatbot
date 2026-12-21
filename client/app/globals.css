@@ -125,7 +125,75 @@
   }
 }
 
+/* The provider rail draws downward when a reply starts (MASTER "Signature element"). */
+@keyframes rail-draw {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.rail-draw {
+  animation: rail-draw 600ms ease-out both;
+}
+
+/*
+ * Code highlighting (rehype-highlight / highlight.js class names) in MASTER tokens only.
+ * Every colour is >= 4.5:1 on the code block background (--color-background).
+ */
+.hljs-comment,
+.hljs-quote {
+  color: var(--color-muted-foreground);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag,
+.hljs-meta .hljs-keyword {
+  color: var(--color-provider-openrouter);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: var(--color-primary);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-attr,
+.hljs-attribute {
+  color: var(--color-provider-groq);
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-built_in,
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--color-provider-gemini);
+}
+.hljs-deletion {
+  color: var(--color-destructive);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .rail-draw {
+    animation: none;
+  }
+
   *,
   *::before,
   *::after {

@@ -1,18 +1,23 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
-import { SendHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useContext, useEffect, useState, type KeyboardEvent } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { makeTitle } from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
-import { Button } from '@/components/ui/button';
+import { chatErrorCode } from '@/lib/chat-errors';
 import { chatErrorStatus, createChatTransport, type ChatMessage } from '@/lib/chat-transport';
+import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
+import { markRateLimited } from '@/lib/rate-limited-models';
 import { useConversationTitle } from '@/lib/use-conversation-title';
+import { Composer } from './composer';
 import { ConversationGone } from './conversation-gone';
+import { MessageList } from './message-list';
 import { ModelPicker } from './model-picker';
+import { ProviderDot } from './provider-dot';
+import { Suggestions } from './suggestions';
 
 export interface ChatViewProps {
   id: string;
@@ -30,42 +35,53 @@ export interface ChatViewProps {
 class LiveState {
   modelId = '';
   hooks: Pick<ChatViewProps, 'onConversationActivity' | 'onStreamEnd'> = {};
+  private snapshot: ChatMessage[] | null = null;
   private urlSynced = false;
+  private accepted = false;
 
-  constructor(public isNew: boolean) {}
+  constructor(
+    public isNew: boolean,
+    private readonly startedNew: boolean = isNew,
+  ) {}
 
   sync(modelId: string, hooks: LiveState['hooks']): void {
     this.modelId = modelId;
     this.hooks = hooks;
   }
 
-  private accepted = false;
-
   /**
    * The server answered 200 and started the stream, so the conversation exists. Never
    * called for a failed request: a first send that failed before the server stored
    * anything must be retried as new (isNew:false would 404). Staying `isNew` too long
    * is safe, the server accepts isNew:true for a conversation the user already owns.
+   * Also the moment a new chat's URL becomes /c/<id>: a failed first send leaves it at /.
    */
-  markAccepted(): void {
+  markAccepted(id: string): void {
     this.isNew = false;
     this.accepted = true;
+    if (this.startedNew && !this.urlSynced) {
+      this.urlSynced = true;
+      // Not a navigation: the App Router follows the native history call and this
+      // component stays mounted, so useChat keeps its state and the stream.
+      window.history.replaceState(null, '', `/c/${id}`);
+    }
+  }
+
+  /** Messages as they were before a regenerate started, to restore if it fails. */
+  keepSnapshot(messages: ChatMessage[] | null): void {
+    this.snapshot = messages;
+  }
+
+  /** The kept messages, once; null when there is nothing to restore. */
+  takeSnapshot(): ChatMessage[] | null {
+    const kept = this.snapshot;
+    this.snapshot = null;
+    return kept;
   }
 
   get hasBeenAccepted(): boolean {
     return this.accepted;
   }
-
-  /** True exactly once: the URL is moved to /c/<id> a single time. */
-  claimUrlSync(): boolean {
-    if (this.urlSynced) return false;
-    this.urlSynced = true;
-    return true;
-  }
-}
-
-function textOf(message: ChatMessage): string {
-  return message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('');
 }
 
 export function ChatView({
@@ -78,11 +94,14 @@ export function ChatView({
 }: ChatViewProps) {
   const t = useTranslations('chat');
   const tApp = useTranslations('app');
+  const tProviders = useTranslations('providers');
   const topBarSlot = useContext(TopBarSlotContext);
   const { models } = useModels();
   const [selected, selectModel] = useSelectedModel(models);
   const [title, setTitle] = useConversationTitle(id, initialTitle);
-  const [draft, setDraft] = useState('');
+  const [stopped, setStopped] = useState(false);
+  const [failedModelId, setFailedModelId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState<'composer' | 'topbar' | null>(null);
 
   // The transport is built once and reads the latest values from this mutable box, so a
   // model change or the end of the first exchange never rebuilds it (that would reset
@@ -100,55 +119,110 @@ export function ChatView({
     }),
   );
 
-  const { messages, sendMessage, status, error } = useChat<ChatMessage>({
-    id,
-    messages: initialMessages,
-    transport,
-    // ai 7 also calls onFinish for failed requests and aborts (flags say which).
-    onFinish: ({ isError, isAbort }) => {
-      if (!isError && !isAbort) live.markAccepted();
-      // A request that failed before streaming changed nothing on the server.
-      if (live.hasBeenAccepted || isAbort) live.hooks.onStreamEnd?.(id);
-    },
-  });
+  const { messages, sendMessage, regenerate, stop, setMessages, status, error } =
+    useChat<ChatMessage>({
+      id,
+      messages: initialMessages,
+      transport,
+      onError: (e) => {
+        setFailedModelId(live.modelId);
+        // The model is flagged so the picker can warn about it for a minute (FR-05).
+        if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(live.modelId);
+      },
+      // ai 7 also calls onFinish for failed requests and aborts (flags say which).
+      onFinish: ({ isError, isAbort }) => {
+        if (!isError && !isAbort) live.markAccepted(id);
+        if (!isError) live.keepSnapshot(null);
+        // A request that failed before streaming changed nothing on the server.
+        if (live.hasBeenAccepted || isAbort) live.hooks.onStreamEnd?.(id);
+      },
+    });
 
   // First chunk received: the server accepted the request (covers a stream that is
   // later stopped or errors, so a stopped chat is no longer new).
   useEffect(() => {
-    if (status === 'streaming') live.markAccepted();
-  }, [status, live]);
+    if (status === 'streaming') live.markAccepted(id);
+  }, [status, live, id]);
+
+  // A failed regenerate must not cost the reader the answer they had: the server keeps the
+  // old row, so put it back on screen; the error panel then shows under it.
+  useEffect(() => {
+    if (!error) return;
+    const kept = live.takeSnapshot();
+    if (kept) setMessages(kept);
+  }, [error, live, setMessages]);
+
+  // Announce completion once instead of per token (the reply text is not a live region).
+  const busy = status === 'submitted' || status === 'streaming';
+  const [wasBusy, setWasBusy] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  if (busy !== wasBusy) {
+    setWasBusy(busy);
+    setAnnouncement(busy ? t('answering') : error || stopped ? '' : t('answered'));
+  }
 
   if (chatErrorStatus(error) === 404) return <ConversationGone />;
 
-  const busy = status === 'submitted' || status === 'streaming';
-  const canSend = !busy && selected !== null && draft.trim() !== '';
+  const canSend = !busy && selected !== null;
 
-  function send() {
-    const text = draft.trim();
-    if (!canSend) return;
+  function send(text: string) {
+    const clean = text.trim();
+    if (!canSend || clean === '') return;
     const wasNew = live.isNew;
-    const chatTitle = title ?? makeTitle(text);
+    const chatTitle = title ?? makeTitle(clean);
     if (title === null) setTitle(chatTitle);
-    if (wasNew && live.claimUrlSync()) {
-      // Not a navigation: the App Router follows the native history call and this
-      // component stays mounted, so useChat keeps its state and the stream.
-      window.history.replaceState(null, '', `/c/${id}`);
-    }
+    live.keepSnapshot(null);
+    setStopped(false);
+    setFailedModelId(null);
     live.hooks.onConversationActivity?.({ id, title: chatTitle, isNew: wasNew });
-    void sendMessage({ text });
-    setDraft('');
+    void sendMessage({ text: clean });
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      send();
+  function regenerateLast() {
+    if (!canSend) return;
+    const last = messages.at(-1);
+    live.keepSnapshot(messages);
+    setStopped(false);
+    setFailedModelId(null);
+    void regenerate(last?.role === 'assistant' ? { messageId: last.id } : undefined);
+  }
+
+  function retry() {
+    const last = messages.at(-1);
+    if (!canSend || !last) return;
+    if (last.role === 'user') {
+      // The server may not have stored it (failed first send): send the same message
+      // again under the same id, so a stored copy is reused instead of duplicated.
+      setStopped(false);
+      setFailedModelId(null);
+      void sendMessage({ text: messageText(last), messageId: last.id });
+    } else {
+      regenerateLast();
     }
   }
 
-  const picker = (
-    <ModelPicker models={models} value={selected} onChange={selectModel} />
+  function openPicker() {
+    const desktop = window.matchMedia?.('(min-width: 700px)').matches ?? true;
+    setPickerOpen(desktop ? 'composer' : 'topbar');
+  }
+
+  const picker = (place: 'composer' | 'topbar') => (
+    <ModelPicker
+      models={models}
+      value={selected}
+      onChange={selectModel}
+      open={pickerOpen === place}
+      onOpenChange={(open) => setPickerOpen(open ? place : null)}
+    />
   );
+
+  const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
+  const failure = error
+    ? {
+        code: chatErrorCode(error),
+        provider: failedModel ? tProviders(failedModel.provider) : '',
+      }
+    : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -156,54 +230,52 @@ export function ChatView({
         createPortal(
           <>
             <span className="truncate text-sm font-medium max-[699px]:hidden">{title}</span>
-            <div className="mx-auto min-[700px]:hidden">{picker}</div>
+            <div className="mx-auto min-[700px]:hidden">{picker('topbar')}</div>
           </>,
           topBarSlot,
         )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[760px] flex-col gap-4 px-4 py-4">
-          {messages.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center">
-              <h1 className="text-xl font-semibold">{tApp('greeting')}</h1>
-            </div>
-          ) : (
-            messages.map((m) => (
-              <div
-                key={m.id}
-                data-role={m.role}
-                className={m.role === 'user' ? 'bg-primary-tint ml-auto max-w-[80%] rounded-lg px-4 py-2' : ''}
-              >
-                {textOf(m)}
-              </div>
-            ))
-          )}
-        </div>
+      <div role="status" className="sr-only">
+        {announcement}
       </div>
-      <div className="shrink-0 px-2 pb-2">
-        <div className="border-input bg-surface mx-auto flex max-w-[760px] flex-col rounded-xl border py-2 pr-2 pl-4">
-          <textarea
-            aria-label={t('composerLabel')}
-            placeholder={t('composerPlaceholder')}
-            rows={1}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKeyDown}
-            className="max-h-48 min-h-[26px] resize-none bg-transparent leading-[26px] outline-none"
-          />
-          <div className="mt-1 flex items-center justify-between">
-            <div className="hidden min-[700px]:block">{picker}</div>
-            <Button
-              type="button"
-              size="icon"
-              aria-label={t('send')}
-              disabled={!canSend}
-              onClick={send}
-              className="ml-auto rounded-full"
-            >
-              <SendHorizontal aria-hidden="true" />
-            </Button>
+      {messages.length === 0 ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex min-h-full max-w-[760px] flex-col items-center justify-center gap-6 px-4 py-6">
+            <div className="flex flex-col items-center gap-2 text-center">
+              <h1 className="text-xl font-semibold">{tApp('greeting')}</h1>
+              {selected && (
+                <p className="text-muted-foreground flex items-center gap-2 text-sm">
+                  <ProviderDot provider={selected.provider} />
+                  {t('usingModel', { model: selected.label })}
+                </p>
+              )}
+            </div>
+            <Suggestions onPick={send} />
           </div>
         </div>
+      ) : (
+        <MessageList
+          messages={messages}
+          models={models}
+          selected={selected}
+          status={status}
+          stopped={stopped}
+          failure={failure}
+          onRegenerate={regenerateLast}
+          onRetry={retry}
+          onSwitchModel={openPicker}
+        />
+      )}
+      <div className="shrink-0 px-2 pb-2">
+        <Composer
+          onSend={send}
+          onStop={() => {
+            setStopped(true);
+            void stop();
+          }}
+          streaming={busy}
+          disabled={selected === null}
+          pickerSlot={picker('composer')}
+        />
       </div>
     </div>
   );

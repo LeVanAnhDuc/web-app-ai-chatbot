@@ -8,6 +8,7 @@ import AppError from './error';
 describe('(app) error boundary', () => {
   it('says the page failed and retries on click', async () => {
     const reset = vi.fn();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(
       <NextIntlClientProvider locale="vi" messages={messages}>
         <AppError error={new Error('boom')} reset={reset} />
@@ -16,5 +17,9 @@ describe('(app) error boundary', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(messages.app.errorTitle);
     await userEvent.click(screen.getByRole('button', { name: messages.app.sessionRetry }));
     expect(reset).toHaveBeenCalledTimes(1);
+    // Logged for diagnosis, and the copy does not blame the server.
+    expect(logged).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }));
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/máy chủ/i);
+    logged.mockRestore();
   });
 });

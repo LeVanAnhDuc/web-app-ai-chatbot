@@ -5,6 +5,7 @@ import type { ModelInfo } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import { API_URL } from '@/lib/api';
+import { clearRateLimited, isRateLimited } from '@/lib/rate-limited-models';
 import type { ChatMessage } from '@/lib/chat-transport';
 
 const MODEL: ModelInfo = {
@@ -53,7 +54,7 @@ function setup(props: Partial<React.ComponentProps<typeof ChatView>> = {}) {
   const onStreamEnd = vi.fn();
   // A fresh id per test: titles live in a module-level store keyed by id.
   const id = props.id ?? crypto.randomUUID();
-  render(
+  const { container } = render(
     <NextIntlClientProvider locale="vi" messages={messages}>
       <ChatView
         id={id}
@@ -66,7 +67,7 @@ function setup(props: Partial<React.ComponentProps<typeof ChatView>> = {}) {
       />
     </NextIntlClientProvider>,
   );
-  return { id, onConversationActivity, onStreamEnd, user: userEvent.setup({ delay: null }) };
+  return { id, container, onConversationActivity, onStreamEnd, user: userEvent.setup({ delay: null }) };
 }
 
 async function sendText(user: ReturnType<typeof userEvent.setup>, text: string) {
@@ -86,7 +87,8 @@ describe('ChatView', () => {
 
     await sendText(user, 'Xin   chào');
 
-    expect(replaceState).toHaveBeenCalledTimes(1);
+    // The URL moves once the server accepted the request, not at click time.
+    await waitFor(() => expect(replaceState).toHaveBeenCalledTimes(1));
     expect(replaceState).toHaveBeenCalledWith(null, '', `/c/${id}`);
     expect(onConversationActivity).toHaveBeenCalledTimes(1);
     expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Xin chào', isNew: true });
@@ -142,6 +144,126 @@ describe('ChatView', () => {
       expect(bodyOf(1).isNew).toBe(true);
     },
   );
+
+  it('leaves the URL at / when the first send fails, then moves it on the successful retry', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('{"code":"INTERNAL"}', { status: 500 }))
+      .mockImplementation(async () => streamResponse('ok'));
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    const { id, user } = setup();
+
+    await sendText(user, 'Một');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(messages.errors.INTERNAL);
+    expect(replaceState).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: messages.chat.retry }));
+    await waitFor(() => expect(replaceState).toHaveBeenCalledTimes(1));
+    expect(replaceState).toHaveBeenCalledWith(null, '', `/c/${id}`);
+    // The retry re-sends the same user message (same id) as a new chat.
+    expect(bodyOf(1).isNew).toBe(true);
+    expect(bodyOf(1).message.id).toBe(bodyOf(0).message.id);
+    expect(await screen.findByText('ok')).toBeInTheDocument();
+    expect(screen.getAllByText('Một')).toHaveLength(1);
+  });
+
+  it('sends the suggestion text when a suggestion is clicked', async () => {
+    fetchMock.mockImplementation(async () => streamResponse('ok'));
+    const { user } = setup();
+    const first = messages.chat.suggestions[0];
+    await user.click(screen.getByRole('button', { name: new RegExp(first.title) }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).message.parts).toEqual([{ type: 'text', text: first.prompt }]);
+  });
+
+  it('renders the user message and the markdown answer with the provider rail', async () => {
+    fetchMock.mockImplementation(async () => streamResponse('Đây là **đậm**'));
+    const { container, user } = setup();
+    await sendText(user, 'Hỏi');
+    expect(await screen.findByText('đậm')).toBeInTheDocument();
+    expect(container.querySelector('strong')?.textContent).toBe('đậm');
+    expect(container.querySelector('[data-rail][data-provider="gemini"]')).not.toBeNull();
+    expect(screen.getByText('Hỏi')).toBeInTheDocument();
+  });
+
+  it('stops a running answer from the same button and shows "Đã dừng" with regenerate', async () => {
+    // A stream that never ends until aborted.
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const enc = new TextEncoder();
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(enc.encode('data: {"type":"start"}\n\n'));
+          init.signal?.addEventListener('abort', () => controller.error(new DOMException('x', 'AbortError')));
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+      });
+    });
+    const { user } = setup();
+    await sendText(user, 'Dài');
+    await user.click(await screen.findByRole('button', { name: messages.chat.stop }));
+    expect(await screen.findByText(messages.chat.stopped)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: messages.chat.regenerate })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: messages.chat.stop })).toBeNull();
+  });
+
+  it('restores the old answer and shows the error panel under it when a regenerate is rate limited (Review Focus 5)', async () => {
+    clearRateLimited();
+    const errorStream = new Response(
+      [
+        { type: 'start' },
+        { type: 'error', errorText: 'PROVIDER_RATE_LIMITED' },
+      ]
+        .map((c) => `data: ${JSON.stringify(c)}\n\n`)
+        .join('') + 'data: [DONE]\n\n',
+      {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+      },
+    );
+    fetchMock.mockResolvedValueOnce(errorStream);
+    const initial: ChatMessage[] = [
+      { id: 'a', role: 'user', parts: [{ type: 'text', text: 'Câu hỏi' }] },
+      {
+        id: 'b',
+        role: 'assistant',
+        parts: [{ type: 'text', text: 'Đáp án cũ' }],
+        metadata: { modelId: MODEL.id, status: 'complete' },
+      },
+    ];
+    const { user } = setup({ isNew: false, initialMessages: initial, initialTitle: 'T' });
+
+    await user.click(screen.getByRole('button', { name: messages.chat.regenerate }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(`${messages.providers.gemini} đã hết hạn mức miễn phí`);
+    // Old answer is back on screen, above the panel, and is the only assistant message.
+    expect(await screen.findByText('Đáp án cũ')).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(isRateLimited(MODEL.id)).toBe(true);
+    expect(bodyOf(0)).toMatchObject({ trigger: 'regenerate-message', isNew: false });
+    expect(bodyOf(0)).not.toHaveProperty('message');
+  });
+
+  it('retries a failed regenerate with another regenerate request', async () => {
+    fetchMock.mockImplementation(async () => streamResponse('Mới'));
+    const initial: ChatMessage[] = [
+      { id: 'a', role: 'user', parts: [{ type: 'text', text: 'Hỏi' }] },
+      {
+        id: 'b',
+        role: 'assistant',
+        parts: [],
+        metadata: { modelId: MODEL.id, status: 'error', errorCode: 'PROVIDER_TIMEOUT' },
+      },
+    ];
+    const { user } = setup({ isNew: false, initialMessages: initial, initialTitle: 'T' });
+    await user.click(screen.getByRole('button', { name: messages.chat.retry }));
+    expect(await screen.findByText('Mới')).toBeInTheDocument();
+    expect(bodyOf(0).trigger).toBe('regenerate-message');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 
   it('does not rewrite the URL for an existing conversation', async () => {
     fetchMock.mockImplementation(async () => streamResponse('ok'));
