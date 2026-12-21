@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { isValidElement, memo, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
@@ -36,6 +36,8 @@ const SAFE_HREF = /^(https?:|mailto:)/i;
 
 const components: Components = {
   a({ href, children }) {
+    // In-page anchors (GFM footnotes) stay plain links in the same tab.
+    if (href?.startsWith('#')) return <a href={href}>{children}</a>;
     if (!href || !SAFE_HREF.test(href)) return <span>{children}</span>;
     return (
       <a
@@ -54,23 +56,23 @@ const components: Components = {
   pre({ node, children }) {
     const root = node as HastNode | undefined;
     const code = root?.children?.find((c) => c.tagName === 'code');
+    // The code inside a <pre> is a block, whatever its classes: render it here, so the
+    // inline-code chip below never applies to a fence (e.g. one without a language).
+    const inner = isValidElement<{ className?: string; children?: ReactNode }>(children)
+      ? children.props
+      : null;
     return (
       <CodeBlock language={languageOf(code)} code={code ? hastText(code) : ''}>
-        {children}
+        <code className={inner?.className}>{inner?.children}</code>
       </CodeBlock>
     );
   },
-  code({ className, children }) {
-    // Fenced code keeps the highlight classes; inline code gets the chip style.
-    const block = typeof className === 'string' && /(^|\s)(hljs|language-)/.test(className);
-    return block ? (
-      <code className={className}>{children}</code>
-    ) : (
-      <code className="bg-background rounded-sm px-1.5 py-0.5 font-mono text-[0.875em]">
-        {children}
-      </code>
-    );
-  },
+  // Only reached for inline code: fences are rendered by `pre` above.
+  code: ({ children }) => (
+    <code className="bg-background rounded-sm px-1.5 py-0.5 font-mono text-[0.875em]">
+      {children}
+    </code>
+  ),
   p: ({ children }) => <p className="my-3 first:mt-0 last:mb-0">{children}</p>,
   ul: ({ children }) => <ul className="my-3 list-disc space-y-1 pl-6">{children}</ul>,
   ol: ({ children }) => <ol className="my-3 list-decimal space-y-1 pl-6">{children}</ol>,
@@ -97,7 +99,8 @@ const components: Components = {
 
 const REMARK_PLUGINS = [remarkGfm];
 const REHYPE_PLUGINS: React.ComponentProps<typeof ReactMarkdown>['rehypePlugins'] = [
-  [rehypeHighlight, { detect: false, ignoreMissing: true }],
+  // Unknown languages are not errors here (rehype-highlight only reports a message).
+  [rehypeHighlight, { detect: false }],
 ];
 
 /** Markdown for assistant replies. Memoised: a stream re-renders it once per token. */

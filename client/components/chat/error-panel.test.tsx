@@ -36,6 +36,15 @@ describe('ErrorPanel', () => {
     expect(onSwitchModel).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['MESSAGE_EMPTY', 'MESSAGE_TOO_LONG', 'MODEL_UNAVAILABLE', 'VALIDATION_FAILED'] as const)(
+    '%s has no retry button',
+    (code) => {
+      setup(code);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: messages.chat.retry })).toBeNull();
+    },
+  );
+
   it('does not offer a model switch for a non-provider error', () => {
     setup('NETWORK');
     expect(screen.getByRole('alert')).toHaveTextContent(messages.errors.NETWORK);

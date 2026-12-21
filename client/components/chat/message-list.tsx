@@ -41,7 +41,10 @@ export function MessageList({
   onSwitchModel,
 }: MessageListProps) {
   const t = useTranslations('chat');
-  const { ref, atBottom, scrollToBottom } = useStickToBottom(messages);
+  const { ref, atBottom, scrollToBottom } = useStickToBottom(
+    messages,
+    `${status}|${failure?.code ?? ''}|${stopped}`,
+  );
 
   const last = messages.at(-1);
   // Sending always brings the new message into view, even if the reader had scrolled up.
@@ -123,7 +126,6 @@ export function MessageList({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           onClick={scrollToBottom}
           className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full"
         >

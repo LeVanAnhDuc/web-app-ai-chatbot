@@ -2,7 +2,8 @@
 
 import { SendHorizontalIcon, SquareIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { MESSAGE_MAX } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 
 // 8 lines of the 26px message line height (MASTER "Composer"), then the box scrolls.
@@ -30,7 +31,9 @@ export function Composer({ onSend, onStop, streaming, disabled, pickerSlot }: Co
   }, [draft]);
 
   const text = draft.trim();
-  const canSend = !streaming && !disabled && text !== '';
+  const tooLong = text.length > MESSAGE_MAX;
+  const canSend = !streaming && !disabled && text !== '' && !tooLong;
+  const hintId = useId();
 
   function submit() {
     if (!canSend) return;
@@ -57,9 +60,15 @@ export function Composer({ onSend, onStop, streaming, disabled, pickerSlot }: Co
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={onKeyDown}
+        aria-describedby={tooLong ? hintId : undefined}
         style={{ maxHeight: MAX_HEIGHT_PX }}
         className="min-h-[26px] resize-none overflow-y-auto bg-transparent leading-[26px] outline-none"
       />
+      {tooLong && (
+        <p id={hintId} className="text-destructive text-xs">
+          {t('tooLong', { max: String(MESSAGE_MAX).replace(/\B(?=(\d{3})+(?!\d))/g, '.') })}
+        </p>
+      )}
       <div className="mt-1 flex items-center justify-between">
         <div className="hidden min-[700px]:block">{pickerSlot}</div>
         {streaming ? (

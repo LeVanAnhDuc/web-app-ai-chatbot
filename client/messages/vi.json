@@ -137,6 +137,7 @@
     "composerPlaceholder": "Hỏi bất cứ điều gì…",
     "send": "Gửi",
     "stop": "Dừng",
+    "tooLong": "Tin nhắn quá dài, tối đa {max} ký tự. Hãy rút gọn trước khi gửi.",
     "copy": "Sao chép",
     "copied": "Đã sao chép",
     "copyReply": "Sao chép câu trả lời",

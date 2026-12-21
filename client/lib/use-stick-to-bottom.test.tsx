@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useStickToBottom } from './use-stick-to-bottom';
 
-function Harness({ dep }: { dep: number }) {
-  const { ref, atBottom, scrollToBottom } = useStickToBottom(dep);
+function Harness({ dep, extra }: { dep: number; extra?: string }) {
+  const { ref, atBottom, scrollToBottom } = useStickToBottom(dep, extra);
   return (
     <div>
       <div ref={ref} data-testid="scroller" />
@@ -25,6 +25,14 @@ describe('useStickToBottom', () => {
     layout(el, { scrollHeight: 1000, clientHeight: 400 });
     rerender(<Harness dep={1} />);
     expect(el.scrollTop).toBe(1000);
+  });
+
+  it('re-pins when only the extra dependency (status / error panel) changes', () => {
+    const { rerender } = render(<Harness dep={0} extra="a" />);
+    const el = screen.getByTestId('scroller');
+    layout(el, { scrollHeight: 1200, clientHeight: 400 });
+    rerender(<Harness dep={0} extra="b" />);
+    expect(el.scrollTop).toBe(1200);
   });
 
   it('stops following once the user scrolls up and reports it', () => {

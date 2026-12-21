@@ -201,6 +201,19 @@ export function ChatView({
     }
   }
 
+  async function stopAnswer() {
+    const last = messages.at(-1);
+    const kept = live.takeSnapshot();
+    // Nothing of the new reply was received yet: the server keeps the old answer (it only
+    // replaces it with a stopped reply that has text), so put it back instead of showing
+    // an empty reply labelled "Đã dừng".
+    const nothingReceived = last === undefined || last.role === 'user' || messageText(last) === '';
+    const restorable = kept !== null && kept.at(-1)?.role === 'assistant' && nothingReceived;
+    if (!restorable) setStopped(true);
+    await stop();
+    if (restorable) setMessages(kept);
+  }
+
   function openPicker() {
     const desktop = window.matchMedia?.('(min-width: 700px)').matches ?? true;
     setPickerOpen(desktop ? 'composer' : 'topbar');
@@ -268,10 +281,7 @@ export function ChatView({
       <div className="shrink-0 px-2 pb-2">
         <Composer
           onSend={send}
-          onStop={() => {
-            setStopped(true);
-            void stop();
-          }}
+          onStop={() => void stopAnswer()}
           streaming={busy}
           disabled={selected === null}
           pickerSlot={picker('composer')}

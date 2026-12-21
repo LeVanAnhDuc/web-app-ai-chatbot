@@ -209,6 +209,42 @@ describe('ChatView', () => {
     expect(screen.queryByRole('button', { name: messages.chat.stop })).toBeNull();
   });
 
+  it('keeps the old answer, not labelled stopped, when a regenerate is stopped before its first token', async () => {
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const enc = new TextEncoder();
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(enc.encode('data: {"type":"start"}\n\n'));
+          init.signal?.addEventListener('abort', () =>
+            controller.error(new DOMException('x', 'AbortError')),
+          );
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+      });
+    });
+    const initial: ChatMessage[] = [
+      { id: 'a', role: 'user', parts: [{ type: 'text', text: 'Câu hỏi' }] },
+      {
+        id: 'b',
+        role: 'assistant',
+        parts: [{ type: 'text', text: 'Đáp án cũ' }],
+        metadata: { modelId: MODEL.id, status: 'complete' },
+      },
+    ];
+    const { user } = setup({ isNew: false, initialMessages: initial, initialTitle: 'T' });
+
+    await user.click(screen.getByRole('button', { name: messages.chat.regenerate }));
+    await user.click(await screen.findByRole('button', { name: messages.chat.stop }));
+
+    expect(await screen.findByText('Đáp án cũ')).toBeInTheDocument();
+    expect(screen.queryByText(messages.chat.stopped)).toBeNull();
+    expect(screen.getByRole('button', { name: messages.chat.regenerate })).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+
   it('restores the old answer and shows the error panel under it when a regenerate is rate limited (Review Focus 5)', async () => {
     clearRateLimited();
     const errorStream = new Response(

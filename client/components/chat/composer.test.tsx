@@ -65,6 +65,19 @@ describe('Composer', () => {
     expect(screen.getByRole('button', { name: messages.chat.send })).toBeDisabled();
   });
 
+  it('blocks a message over 20 000 characters and says why', () => {
+    const { onSend, textbox } = setup();
+    fireEvent.change(textbox, { target: { value: 'a'.repeat(20_001) } });
+    expect(screen.getByRole('button', { name: messages.chat.send })).toBeDisabled();
+    expect(screen.getByText(/tối đa 20\.000 ký tự/)).toBeInTheDocument();
+    fireEvent.keyDown(textbox, { key: 'Enter', keyCode: 13 });
+    expect(onSend).not.toHaveBeenCalled();
+
+    fireEvent.change(textbox, { target: { value: 'a'.repeat(20_000) } });
+    expect(screen.getByRole('button', { name: messages.chat.send })).toBeEnabled();
+    expect(screen.queryByText(/tối đa/)).toBeNull();
+  });
+
   it('does not send when disabled (no model)', async () => {
     const { onSend, textbox, user } = setup({ disabled: true });
     await user.type(textbox, 'hi{Enter}');

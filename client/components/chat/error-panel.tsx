@@ -13,6 +13,14 @@ export interface ErrorPanelProps {
   onSwitchModel(): void;
 }
 
+/** Sending the same thing again cannot succeed: the reader has to change the message or model. */
+const NOT_RETRYABLE: ReadonlySet<ChatErrorCode> = new Set([
+  'MESSAGE_EMPTY',
+  'MESSAGE_TOO_LONG',
+  'MODEL_UNAVAILABLE',
+  'VALIDATION_FAILED',
+]);
+
 /** Inline, under the failed reply (MASTER "Error panel"): what happened, what to do. */
 export function ErrorPanel({ code, provider, onRetry, onSwitchModel }: ErrorPanelProps) {
   const t = useTranslations();
@@ -30,10 +38,12 @@ export function ErrorPanel({ code, provider, onRetry, onSwitchModel }: ErrorPane
       </p>
       {hasBody && <p className="mt-1 text-sm">{t(`errorBodies.${code}`)}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="button" variant="ghost" onClick={onRetry}>
-          <RotateCcwIcon aria-hidden="true" />
-          {t('chat.retry')}
-        </Button>
+        {!NOT_RETRYABLE.has(code) && (
+          <Button type="button" variant="ghost" onClick={onRetry}>
+            <RotateCcwIcon aria-hidden="true" />
+            {t('chat.retry')}
+          </Button>
+        )}
         {providerError && (
           <Button type="button" variant="ghost" onClick={onSwitchModel}>
             <ArrowLeftRightIcon aria-hidden="true" />

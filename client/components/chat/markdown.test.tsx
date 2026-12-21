@@ -61,6 +61,22 @@ describe('Markdown', () => {
     expect(await screen.findByText(messages.chat.copied)).toBeInTheDocument();
   });
 
+  it('renders a fence without a language as a block, not as an inline-code chip', () => {
+    const { container } = renderMd('```\nplain text\n```');
+    const code = container.querySelector('pre code');
+    expect(code?.textContent).toBe('plain text\n');
+    expect(code?.className ?? '').not.toContain('rounded-sm');
+    expect(screen.getByText(messages.chat.codeNoLanguage)).toBeInTheDocument();
+  });
+
+  it('keeps in-page anchors as plain links and survives an unknown language', () => {
+    const { container } = renderMd('Note[^1]\n\n[^1]: text\n\n```nonexistentlang\nx\n```');
+    const anchors = [...container.querySelectorAll('a[href^="#"]')];
+    expect(anchors.length).toBeGreaterThan(0);
+    for (const a of anchors) expect(a).not.toHaveAttribute('target');
+    expect(container.querySelector('pre code')?.textContent).toBe('x\n');
+  });
+
   it('renders inline code, lists and GFM tables', () => {
     const { container } = renderMd('Dùng `pnpm` nhé\n\n- một\n- hai\n\n| a | b |\n|---|---|\n| 1 | 2 |');
     expect(container.querySelector('code')?.textContent).toBe('pnpm');
