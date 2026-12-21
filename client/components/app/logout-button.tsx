@@ -2,6 +2,7 @@
 
 import { LogOut } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api';
@@ -14,6 +15,7 @@ import { apiFetch } from '@/lib/api';
 export function LogoutButton() {
   const t = useTranslations('app');
   const router = useRouter();
+  const queryClient = useQueryClient();
   const busy = useRef(false);
   const [failed, setFailed] = useState(false);
 
@@ -28,6 +30,9 @@ export function LogoutButton() {
       setFailed(true);
       return;
     }
+    // Only once the server confirmed: drop every cached conversation so the next account
+    // on this tab never sees this one's history.
+    queryClient.clear();
     // Stay busy: the page is navigating away.
     router.replace('/login');
   }

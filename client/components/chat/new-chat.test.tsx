@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
@@ -21,7 +22,9 @@ import { NewChat } from './new-chat';
 function setup() {
   render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <NewChat />
+      <QueryClientProvider client={new QueryClient()}>
+        <NewChat />
+      </QueryClientProvider>
     </NextIntlClientProvider>,
   );
 }

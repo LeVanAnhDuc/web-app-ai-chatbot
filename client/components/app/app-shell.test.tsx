@@ -1,14 +1,22 @@
+import { QueryClient } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import messages from '@/messages/vi.json';
 import { getNewChatNonce } from '@/lib/new-chat';
 
-const { apiFetch, replace } = vi.hoisted(() => ({ apiFetch: vi.fn(), replace: vi.fn() }));
+const { apiFetch, replace, pathname } = vi.hoisted(() => ({
+  apiFetch: vi.fn(),
+  replace: vi.fn(),
+  pathname: { value: '/' },
+}));
 
 vi.mock('@/lib/api', () => ({ apiFetch }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace }),
+  usePathname: () => pathname.value,
+}));
 
 import { AppShell } from './app-shell';
 
@@ -25,18 +33,94 @@ function setup() {
   return userEvent.setup({ delay: null });
 }
 
+let conversations: { id: string; title: string; lastMessageAt: string }[];
+let auth: Mock<(path: string, init?: RequestInit) => Promise<unknown>>;
+
 beforeEach(() => {
-  apiFetch.mockReset();
+  conversations = [];
+  auth = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>();
+  auth.mockResolvedValue(undefined);
   replace.mockReset();
+  pathname.value = '/';
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  // The list fetches on mount; auth calls go to `auth` so tests can queue results for them.
+  apiFetch.mockReset();
+  apiFetch.mockImplementation((path: string, init?: RequestInit) =>
+    path.startsWith('/conversations')
+      ? Promise.resolve({ items: conversations, nextCursor: null })
+      : auth(path, init),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('AppShell', () => {
-  it('shows the email, the uppercase avatar letter and the page content', () => {
+  it('shows the email, the uppercase avatar letter and the page content', async () => {
     setup();
     expect(screen.getByText('minh.tran@outlook.com')).toBeInTheDocument();
     expect(screen.getByText('M')).toBeInTheDocument();
     expect(screen.getByText('page content')).toBeInTheDocument();
-    expect(screen.getByText(messages.app.emptyHistory)).toBeInTheDocument();
+    expect(await screen.findByText(messages.app.emptyHistory)).toBeInTheDocument();
+  });
+
+  it('lists conversations in the sidebar and in the drawer, and a drawer row closes it', async () => {
+    conversations = [{ id: 'a', title: 'Câu hỏi A', lastMessageAt: new Date().toISOString() }];
+    const u = setup();
+    expect(await screen.findByRole('link', { name: 'Câu hỏi A' })).toHaveAttribute('href', '/c/a');
+    await u.click(screen.getByRole('button', { name: messages.app.openHistory }));
+    const dialog = await screen.findByRole('dialog');
+    await u.click(await within(dialog).findByRole('link', { name: 'Câu hỏi A' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('selects "new chat" only on / and the open conversation on /c/<id>', async () => {
+    conversations = [{ id: 'a', title: 'Câu hỏi A', lastMessageAt: new Date().toISOString() }];
+    pathname.value = '/c/a';
+    setup();
+    const open = await screen.findByRole('link', { name: 'Câu hỏi A' });
+    expect(open).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: messages.app.newChat })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('marks "new chat" as the current page on /', async () => {
+    setup();
+    expect(screen.getByRole('link', { name: messages.app.newChat })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await screen.findByText(messages.app.emptyHistory);
+  });
+
+  it('clears the query cache before replacing to /login on logout (no history leaks to the next user)', async () => {
+    const clear = vi.spyOn(QueryClient.prototype, 'clear');
+    const u = setup();
+    await screen.findByText(messages.app.emptyHistory);
+    await u.click(screen.getByRole('button', { name: messages.app.logout }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(clear.mock.invocationCallOrder[0]).toBeLessThan(replace.mock.invocationCallOrder[0]);
+  });
+
+  it('keeps the cache when logout fails', async () => {
+    const clear = vi.spyOn(QueryClient.prototype, 'clear');
+    auth.mockRejectedValueOnce(new Error('network'));
+    const u = setup();
+    await screen.findByText(messages.app.emptyHistory);
+    await u.click(screen.getByRole('button', { name: messages.app.logout }));
+    await screen.findByRole('alert');
+    expect(clear).not.toHaveBeenCalled();
   });
 
   it('opens the history drawer from the menu button and returns focus to it on Escape', async () => {
@@ -59,7 +143,6 @@ describe('AppShell', () => {
   });
 
   it('logs out with POST /auth/logout and then replaces to /login', async () => {
-    apiFetch.mockResolvedValueOnce(undefined);
     const u = setup();
     await u.click(screen.getByRole('button', { name: messages.app.logout }));
     expect(apiFetch).toHaveBeenCalledWith('/auth/logout', { method: 'POST' });
@@ -67,16 +150,15 @@ describe('AppShell', () => {
   });
 
   it('fails closed: stays, shows an alert and allows a retry when logout fails', async () => {
-    apiFetch.mockRejectedValueOnce(new Error('network'));
+    auth.mockRejectedValueOnce(new Error('network'));
     const u = setup();
     await u.click(screen.getByRole('button', { name: messages.app.logout }));
     expect(await screen.findByRole('alert')).toHaveTextContent(messages.app.logoutFailed);
     expect(replace).not.toHaveBeenCalled();
 
-    apiFetch.mockResolvedValueOnce(undefined);
     await u.click(screen.getByRole('button', { name: messages.app.logout }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
-    expect(apiFetch).toHaveBeenCalledTimes(2);
+    expect(auth).toHaveBeenCalledTimes(2);
   });
 
   it('closes the drawer when a link inside it is activated', async () => {

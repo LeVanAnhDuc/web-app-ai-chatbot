@@ -1,0 +1,74 @@
+'use client';
+
+import {
+  useInfiniteQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { LIST_DEFAULT, type ConversationPage, type ConversationSummary } from '@ai-chatbot/shared';
+import { apiFetch } from './api';
+
+export const conversationsKey = ['conversations'] as const;
+
+type ListData = InfiniteData<ConversationPage, string | null>;
+
+export function useConversations() {
+  return useInfiniteQuery({
+    queryKey: conversationsKey,
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams({ limit: String(LIST_DEFAULT) });
+      if (pageParam) qs.set('cursor', pageParam);
+      return apiFetch<ConversationPage>(`/conversations?${qs.toString()}`);
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+function mapPages(
+  qc: QueryClient,
+  fn: (items: ConversationSummary[], index: number) => ConversationSummary[],
+): void {
+  // A list that was never loaded stays untouched: its first fetch will see the change.
+  qc.setQueryData<ListData>(conversationsKey, (old) =>
+    old ? { ...old, pages: old.pages.map((p, i) => ({ ...p, items: fn(p.items, i) })) } : old,
+  );
+}
+
+/** A send was accepted: put the conversation first (insert if new, move if it was further down). */
+export function bumpConversation(
+  qc: QueryClient,
+  e: { id: string; title: string; isNew: boolean },
+  now: Date = new Date(),
+): void {
+  const row: ConversationSummary = { id: e.id, title: e.title, lastMessageAt: now.toISOString() };
+  mapPages(qc, (items, i) => {
+    const rest = items.filter((item) => item.id !== e.id);
+    return i === 0 ? [row, ...rest] : rest;
+  });
+}
+
+export function removeConversation(qc: QueryClient, id: string): void {
+  mapPages(qc, (items) => items.filter((item) => item.id !== id));
+}
+
+export function renameInCache(qc: QueryClient, id: string, title: string): void {
+  mapPages(qc, (items) => items.map((item) => (item.id === id ? { ...item, title } : item)));
+}
+
+/** The two ChatView seams: bump on an accepted send, reconcile with the server once a stream ends. */
+export function useConversationSync() {
+  const qc = useQueryClient();
+  return useMemo(
+    () => ({
+      onConversationActivity: (e: { id: string; title: string; isNew: boolean }) =>
+        bumpConversation(qc, e),
+      onStreamEnd: () => {
+        void qc.invalidateQueries({ queryKey: conversationsKey });
+      },
+    }),
+    [qc],
+  );
+}
