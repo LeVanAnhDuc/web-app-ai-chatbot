@@ -59,7 +59,11 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Unmount now and let the provider's deferred cache clear run, so it cannot fire inside
+  // the next test's `clear` spy.
+  cleanup();
+  await new Promise((r) => setTimeout(r, 0));
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -124,7 +128,7 @@ describe('AppShell', () => {
     await screen.findByText(messages.app.emptyHistory);
     expect(clear).not.toHaveBeenCalled();
     cleanup();
-    expect(clear).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(clear).toHaveBeenCalledTimes(1));
   });
 
   it('keeps the cache when logout fails', async () => {

@@ -11,7 +11,10 @@ const { apiFetch, pathname } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api', () => ({ apiFetch }));
-vi.mock('next/navigation', () => ({ usePathname: () => pathname.value }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => pathname.value,
+  useRouter: () => ({ replace: vi.fn() }),
+}));
 
 import { ConversationList } from './conversation-list';
 
@@ -111,7 +114,7 @@ describe('ConversationList', () => {
     expect(screen.getByRole('heading', { name: messages.app.groupOlder })).toBeInTheDocument();
   });
 
-  it('shows a row once when two pages carry the same id, and has a hidden history heading', async () => {
+  it('shows a row once when two pages carry the same id, and adds no second history name', async () => {
     apiFetch
       .mockResolvedValueOnce({ items: [row('a', 'Một')], nextCursor: 'cur-1' })
       .mockResolvedValueOnce({
@@ -120,9 +123,8 @@ describe('ConversationList', () => {
       });
     setup();
     await screen.findByText('Một');
-    expect(
-      screen.getByRole('heading', { level: 2, name: messages.app.historyTitle }),
-    ).toBeInTheDocument();
+    // The sidebar nav already carries the "Lịch sử chat" name; the list must not repeat it.
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
     intersect();
     await screen.findByText('Hai');
     expect(screen.getAllByRole('link', { name: /^Một/ })).toHaveLength(1);

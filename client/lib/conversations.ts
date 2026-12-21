@@ -69,15 +69,25 @@ export function renameInCache(qc: QueryClient, id: string, title: string): void 
   mapPages(qc, (items) => items.map((item) => (item.id === id ? { ...item, title } : item)));
 }
 
+// Clients whose session ended (the logout POST succeeded). Keyed by client, not a global
+// flag: the next login mounts a fresh QueryClient and so starts with the flag off.
+const signingOut = new WeakSet<QueryClient>();
+
+/** After the logout POST succeeded: no more list refetches, they would carry a dead session. */
+export function markSigningOut(qc: QueryClient): void {
+  signingOut.add(qc);
+}
+
 /** The two ChatView seams: bump on an accepted send, reconcile with the server once a stream ends. */
 export function useConversationSync() {
   const qc = useQueryClient();
   return useMemo(
     () => ({
-      onConversationActivity: (e: { id: string; title: string; isNew: boolean }) =>
-        bumpConversation(qc, e),
+      onConversationActivity: (e: { id: string; title: string }) => {
+        if (!signingOut.has(qc)) bumpConversation(qc, e);
+      },
       onStreamEnd: () => {
-        void qc.invalidateQueries({ queryKey: conversationsKey });
+        if (!signingOut.has(qc)) void qc.invalidateQueries({ queryKey: conversationsKey });
       },
     }),
     [qc],

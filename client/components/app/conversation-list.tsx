@@ -87,7 +87,6 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
   const headings = { today: t('groupToday'), last7: t('groupLast7'), older: t('groupOlder') };
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="sr-only">{t('historyTitle')}</h2>
       {groups.map(({ group, items }) => (
         <section key={group} aria-labelledby={`history-${group}`}>
           <h3 id={`history-${group}`} className="text-muted-foreground px-3 pt-2 pb-1 text-xs">

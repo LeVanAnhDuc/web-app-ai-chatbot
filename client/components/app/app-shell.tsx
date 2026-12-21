@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { Toaster } from '@/components/ui/sonner';
 import { QueryProvider } from './query-provider';
 import { Sidebar } from './sidebar';
 import { TopBar } from './top-bar';
@@ -33,6 +34,7 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
           <Sidebar user={user} onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
+      <Toaster containerAriaLabel={t('notifications')} />
     </QueryProvider>
   );
 }

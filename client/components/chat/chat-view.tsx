@@ -9,6 +9,7 @@ import { TopBarSlotContext } from '@/components/app/top-bar-slot';
 import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api';
 import { chatErrorCode } from '@/lib/chat-errors';
+import { registerChatStop } from '@/lib/chat-stops';
 import { chatErrorStatus, createChatTransport, type ChatMessage } from '@/lib/chat-transport';
 import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
@@ -152,6 +153,9 @@ export function ChatView({
         if (live.hasBeenAccepted || isAbort) live.hooks.onStreamEnd?.(id);
       },
     });
+
+  // The sidebar's delete dialog stops this conversation's stream before deleting it.
+  useEffect(() => registerChatStop(id, () => stop()), [id, stop]);
 
   // First chunk received: the server accepted the request (covers a stream that is
   // later stopped or errors, so a stopped chat is no longer new).

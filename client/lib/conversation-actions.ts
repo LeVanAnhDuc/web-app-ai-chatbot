@@ -1,0 +1,97 @@
+'use client';
+
+import { useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import { usePathname, useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import {
+  normalizeTitle,
+  TITLE_EDIT_MAX,
+  titleLength,
+  type ConversationSummary,
+} from '@ai-chatbot/shared';
+import { ApiError, apiFetch } from './api';
+import { stopChat } from './chat-stops';
+import { conversationsKey, removeConversation, renameInCache } from './conversations';
+import { apiErrorKey, errorKey } from './error-message';
+import { startNewChat } from './new-chat';
+import { useConversationTitle } from './use-conversation-title';
+
+/** The server also caps code points (VARCHAR(100)), a different count from graphemes. */
+function codePoints(s: string): number {
+  return Array.from(s).length;
+}
+
+/** Rename in place: optimistic in the list and the top bar, rolled back with a toast on failure. */
+export function useRenameConversation(item: ConversationSummary): (raw: string) => Promise<void> {
+  const t = useTranslations();
+  const qc = useQueryClient();
+  const [, setTopBarTitle] = useConversationTitle(item.id, item.title);
+
+  return async (raw) => {
+    const next = normalizeTitle(raw);
+    if (next === '' || next === item.title) return;
+    // Mirror the server's two limits so an over-long title never leaves the client.
+    if (titleLength(next) > TITLE_EDIT_MAX || codePoints(next) > TITLE_EDIT_MAX) {
+      toast.error(t(errorKey('TITLE_TOO_LONG')));
+      return;
+    }
+    const old = item.title;
+    renameInCache(qc, item.id, next);
+    setTopBarTitle(next);
+    try {
+      const res = await apiFetch<{ conversation: ConversationSummary }>(
+        `/conversations/${item.id}`,
+        { method: 'PATCH', body: JSON.stringify({ title: next }) },
+      );
+      // The server is the authority on the stored text.
+      const stored = res?.conversation?.title;
+      if (stored && stored !== next) {
+        renameInCache(qc, item.id, stored);
+        setTopBarTitle(stored);
+      }
+    } catch (err) {
+      renameInCache(qc, item.id, old);
+      setTopBarTitle(old);
+      if (err instanceof ApiError && err.status === 404) removeConversation(qc, item.id);
+      const field = err instanceof ApiError ? err.body?.fields?.title : undefined;
+      toast.error(t(field ? errorKey(field) : apiErrorKey(err)));
+    }
+  };
+}
+
+/**
+ * Delete after the user confirmed. Resolves true when the conversation is gone (a 404 means
+ * it already was), false when it failed and a toast says why.
+ */
+export function useDeleteConversation(): (item: ConversationSummary) => Promise<boolean> {
+  const t = useTranslations();
+  const qc = useQueryClient();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  return async (item) => {
+    const isOpen = pathname === `/c/${item.id}`;
+    try {
+      // Stop the open, streaming conversation first: its abort is then expected, and no
+      // late error can appear after the conversation is gone.
+      if (isOpen) await stopChat(item.id).catch(() => undefined);
+      try {
+        await apiFetch(`/conversations/${item.id}`, { method: 'DELETE' });
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) throw err;
+      }
+    } catch (err) {
+      toast.error(t(apiErrorKey(err)));
+      return false;
+    }
+    // A list refetch started by the stream ending could still land and bring the row back.
+    await qc.cancelQueries({ queryKey: conversationsKey });
+    removeConversation(qc, item.id);
+    if (isOpen) {
+      startNewChat();
+      router.replace('/');
+    }
+    return true;
+  };
+}

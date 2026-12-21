@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ModelInfo } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import { API_URL } from '@/lib/api';
+import { stopChat } from '@/lib/chat-stops';
 import { clearRateLimited, isRateLimited } from '@/lib/rate-limited-models';
 import type { ChatMessage } from '@/lib/chat-transport';
 
@@ -230,6 +231,31 @@ describe('ChatView', () => {
     expect(await screen.findByText(messages.chat.stopped)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: messages.chat.regenerate })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: messages.chat.stop })).toBeNull();
+  });
+
+  it('can be stopped from outside through the stop registry (the sidebar delete dialog)', async () => {
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const enc = new TextEncoder();
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(enc.encode('data: {"type":"start"}\n\n'));
+          init.signal?.addEventListener('abort', () => controller.error(new DOMException('x', 'AbortError')));
+        },
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+      });
+    });
+    const { user, id } = setup();
+    await sendText(user, 'Dài');
+    await screen.findByRole('button', { name: messages.chat.stop });
+    await act(async () => {
+      await stopChat(id);
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: messages.chat.stop })).toBeNull(),
+    );
   });
 
   it('keeps the old answer, not labelled stopped, when a regenerate is stopped before its first token', async () => {
