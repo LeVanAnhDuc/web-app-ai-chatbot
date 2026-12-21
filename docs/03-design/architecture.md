@@ -1,7 +1,7 @@
 # Kiến trúc
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
-> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) đã có, chưa có code `chat`/`conversations`; module `chat`/`conversations` chi tiết khi làm phần 2–3
+> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) đã có; phần liệt kê/đổi tên/xoá của `conversations` chi tiết khi làm phần 3
 > **Cập nhật:** 2026-12-21 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 
@@ -52,9 +52,9 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | `prisma` | Cung cấp PrismaClient dùng chung | — | — |
 | `users` | Tạo / tìm người dùng, băm và kiểm mật khẩu | `prisma` | `auth`, `chat` |
 | `auth` | Đăng ký, đăng nhập, đăng xuất, refresh, phát/kiểm JWT, guard xác thực, cookie | `users` | `chat`, `conversations` |
-| `ai` (phần 2) | Danh mục model, tạo model AI SDK từ cấu hình + key trong env, chuẩn hoá lỗi nhà cung cấp | — | `prisma` |
-| `chat` (phần 2) | Nhận tin nhắn, gọi `ai`, stream về client, lưu tin khi xong | `ai`, `conversations` | `users` trực tiếp |
-| `conversations` (phần 3) | CRUD cuộc chat + tin nhắn của người sở hữu | `prisma` | `ai` |
+| `ai` (phần 2, đã có) | Danh mục model (`models.config.ts`), tạo model AI SDK từ cấu hình + key trong env, chuẩn hoá lỗi nhà cung cấp | — | `prisma` |
+| `chat` (phần 2, đã có) | Nhận tin nhắn, gọi `ai`, stream về client, lưu tin khi xong | `ai`, `conversations` | `users` trực tiếp |
+| `conversations` (phần 2 đọc một cuộc chat, đã có · phần 3 liệt kê/đổi tên/xoá) | Cuộc chat + tin nhắn của người sở hữu | `prisma` | `ai` |
 
 **client/** — `app/(auth)/` trang đăng nhập/đăng ký · `app/(app)/` khung app cần đăng nhập · `lib/api` gọi server · `components/ui` (shadcn) · `messages/vi.json` chuỗi hiển thị.
 

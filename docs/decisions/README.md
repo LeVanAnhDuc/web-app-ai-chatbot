@@ -13,6 +13,7 @@
 | [ADR-0003](0003-auth-email-password-db-session-cookie.md) | Đăng nhập email + mật khẩu tự làm, session lưu DB, token trong cookie httpOnly | 2026-12-21 | superseded by ADR-0004 |
 | [ADR-0004](0004-auth-jwt-access-refresh-cookies.md) | Giữ phiên bằng JWT: access 15 phút + refresh 30 ngày trong cookie httpOnly, chưa lưu refresh token | 2026-12-21 | accepted |
 | [ADR-0005](0005-csrf-json-only-and-origin-check.md) | Chặn CSRF bằng "chỉ nhận JSON" + kiểm tra header Origin ở mọi request đổi trạng thái | 2026-12-21 | accepted |
+| [ADR-0006](0006-message-id-scoped-per-conversation.md) | Khoá chính của Message là (conversationId, id): id tin nhắn chỉ duy nhất trong một cuộc chat | 2026-12-21 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`
