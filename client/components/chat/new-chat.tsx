@@ -23,8 +23,24 @@ export function NewChat() {
   const router = useRouter();
 
   useEffect(() => {
-    const { pathname, search } = window.location;
-    if (pathname.startsWith('/c/')) router.replace(pathname + search);
+    function handOver() {
+      const { pathname, search } = window.location;
+      if (pathname.startsWith('/c/')) router.replace(pathname + search);
+    }
+    handOver();
+    // Back/forward onto a rewritten entry while this page is already mounted: Next
+    // restores the `/` tree onto the same instance, so no remount happens. Defer so
+    // Next's own popstate handling has run before the URL is read.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function onPopState() {
+      clearTimeout(timer);
+      timer = setTimeout(handOver, 0);
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      clearTimeout(timer);
+    };
   }, [router]);
 
   return <FreshChat key={nonce} />;

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,6 +53,21 @@ describe('NewChat', () => {
     window.history.replaceState(null, '', '/c/22222222-2222-4222-8222-222222222222');
     setup();
     expect(replace).toHaveBeenCalledWith('/c/22222222-2222-4222-8222-222222222222');
+  });
+
+  it('hands over to /c/<id> on popstate while already mounted (Back onto a rewritten entry)', async () => {
+    setup();
+    expect(replace).not.toHaveBeenCalled();
+    window.history.replaceState(null, '', '/c/x');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/c/x'));
+  });
+
+  it('ignores popstate while the URL is /', async () => {
+    setup();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it('does not redirect on a plain / mount, nor when the nonce is bumped under /c/<id>', () => {
