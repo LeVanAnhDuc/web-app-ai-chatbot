@@ -152,6 +152,23 @@ describe('AppShell', () => {
     expect(menu).toHaveFocus();
   });
 
+  it('Escape in a rename input inside the drawer cancels the rename and keeps the drawer open', async () => {
+    conversations = [{ id: 'a', title: 'Câu hỏi A', lastMessageAt: new Date().toISOString() }];
+    const u = setup();
+    await u.click(screen.getByRole('button', { name: messages.app.openHistory }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('link', { name: 'Câu hỏi A' });
+    await u.click(within(dialog).getByRole('button', { name: messages.app.rowMenu }));
+    await u.click(await screen.findByRole('menuitem', { name: messages.app.rename }));
+    const input = await within(dialog).findByRole('textbox', { name: messages.app.renameLabel });
+    await u.keyboard('{Escape}');
+    expect(input).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // With no rename open, Escape closes the drawer as before.
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('closes the drawer with the close button', async () => {
     const u = setup();
     await u.click(screen.getByRole('button', { name: messages.app.openHistory }));

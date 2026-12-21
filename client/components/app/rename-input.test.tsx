@@ -19,12 +19,21 @@ function setup(initial = 'Tên cũ') {
 }
 
 describe('RenameInput', () => {
-  it('is focused with its text selected, and capped at 100', () => {
+  it('is focused with its text selected, and does not truncate input', () => {
     const { input } = setup('Tên cũ');
     expect(input).toHaveFocus();
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe('Tên cũ'.length);
-    expect(input).toHaveAttribute('maxlength', '100');
+    expect(input).not.toHaveAttribute('maxlength');
+  });
+
+  it('a 101-character paste is submitted whole, never truncated', async () => {
+    const { input, user, onSubmit } = setup();
+    await user.clear(input);
+    await user.click(input);
+    await user.paste('x'.repeat(101));
+    await user.keyboard('{Enter}');
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('x'.repeat(101));
   });
 
   it('Enter submits the normalized title once (the unmount blur does not resubmit)', async () => {

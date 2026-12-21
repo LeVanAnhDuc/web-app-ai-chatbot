@@ -32,13 +32,25 @@ export function ConversationRow({
     }
   }, [renaming]);
 
+  // The row is gone after a delete: focus goes to "Cuộc chat mới" of the same sidebar. After
+  // Cancel it returns to the row's ⋯ button.
+  const li = useRef<HTMLLIElement>(null);
+  const afterDelete = useRef<HTMLElement | null>(null);
+  function closeFocus(event: Event) {
+    event.preventDefault();
+    const target =
+      afterDelete.current ??
+      li.current?.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]');
+    target?.focus();
+  }
+
   function endRename() {
     refocus.current = true;
     setRenaming(false);
   }
 
   return (
-    <li className="group relative">
+    <li ref={li} className="group relative">
       {renaming ? (
         <RenameInput
           initial={item.title}
@@ -69,7 +81,20 @@ export function ConversationRow({
           />
         </>
       )}
-      <DeleteConversationDialog conversation={item} open={deleting} onOpenChange={setDeleting} />
+      <DeleteConversationDialog
+        conversation={item}
+        open={deleting}
+        onOpenChange={setDeleting}
+        onDeleted={() => {
+          const next = li.current
+            ?.closest('nav')
+            ?.querySelector<HTMLElement>('a[data-new-chat]') ?? null;
+          afterDelete.current = next;
+          // The row unmounts with the cache update; do not rely on the dialog's close hook.
+          setTimeout(() => next?.focus(), 0);
+        }}
+        onCloseAutoFocus={closeFocus}
+      />
     </li>
   );
 }

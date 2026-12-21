@@ -22,11 +22,16 @@ function codePoints(s: string): number {
   return Array.from(s).length;
 }
 
+/** Latest rename request number per conversation id. */
+const renameSeq = new Map<string, number>();
+
 /** Rename in place: optimistic in the list and the top bar, rolled back with a toast on failure. */
 export function useRenameConversation(item: ConversationSummary): (raw: string) => Promise<void> {
   const t = useTranslations();
   const qc = useQueryClient();
   const [, setTopBarTitle] = useConversationTitle(item.id, item.title);
+  const router = useRouter();
+  const pathname = usePathname();
 
   return async (raw) => {
     const next = normalizeTitle(raw);
@@ -37,6 +42,14 @@ export function useRenameConversation(item: ConversationSummary): (raw: string) 
       return;
     }
     const old = item.title;
+    // Numbered before any await: the latest user action wins, whatever order answers arrive in.
+    const seq = (renameSeq.get(item.id) ?? 0) + 1;
+    renameSeq.set(item.id, seq);
+    const isLatest = () => renameSeq.get(item.id) === seq;
+    // A list fetch already in flight would land after the write below with the old title
+    // and nothing would repair it: cancel it first (the write then goes on top of the
+    // restored state).
+    await qc.cancelQueries({ queryKey: conversationsKey });
     renameInCache(qc, item.id, next);
     setTopBarTitle(next);
     try {
@@ -44,16 +57,27 @@ export function useRenameConversation(item: ConversationSummary): (raw: string) 
         `/conversations/${item.id}`,
         { method: 'PATCH', body: JSON.stringify({ title: next }) },
       );
-      // The server is the authority on the stored text.
-      const stored = res?.conversation?.title;
-      if (stored && stored !== next) {
+      // The server is the authority on the stored text; written again even when equal, in
+      // case a refetch overwrote the optimistic title meanwhile.
+      if (isLatest()) {
+        const stored = res?.conversation?.title ?? next;
         renameInCache(qc, item.id, stored);
         setTopBarTitle(stored);
       }
     } catch (err) {
-      renameInCache(qc, item.id, old);
-      setTopBarTitle(old);
-      if (err instanceof ApiError && err.status === 404) removeConversation(qc, item.id);
+      const gone = err instanceof ApiError && err.status === 404;
+      // A stale failure must not overwrite a newer title.
+      if (isLatest()) {
+        renameInCache(qc, item.id, old);
+        setTopBarTitle(old);
+      }
+      if (gone) {
+        removeConversation(qc, item.id);
+        if (pathname === `/c/${item.id}`) {
+          startNewChat();
+          router.replace('/');
+        }
+      }
       const field = err instanceof ApiError ? err.body?.fields?.title : undefined;
       toast.error(t(field ? errorKey(field) : apiErrorKey(err)));
     }

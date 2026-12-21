@@ -27,7 +27,9 @@ export function ConversationMenu({
 }) {
   const t = useTranslations('app');
   return (
-    <DropdownMenu>
+    // Not modal: a modal menu and the confirm dialog opened from its item both set and later
+    // restore `pointer-events` on <body>, and they race, which can leave the page unclickable.
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         aria-label={t('rowMenu')}
         className={cn(

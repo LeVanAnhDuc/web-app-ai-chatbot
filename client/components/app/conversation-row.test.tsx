@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import Link from 'next/link';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ConversationPage } from '@ai-chatbot/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,12 +10,17 @@ import { ApiError } from '@/lib/api';
 import { conversationsKey } from '@/lib/conversations';
 import { useConversationTitle } from '@/lib/use-conversation-title';
 
-const { apiFetch, toast } = vi.hoisted(() => ({ apiFetch: vi.fn(), toast: { error: vi.fn() } }));
+const { apiFetch, toast, replace, pathname } = vi.hoisted(() => ({
+  apiFetch: vi.fn(),
+  toast: { error: vi.fn() },
+  replace: vi.fn(),
+  pathname: { value: '/' },
+}));
 
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig<typeof import('@/lib/api')>()), apiFetch }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn() }),
-  usePathname: () => '/',
+  useRouter: () => ({ replace }),
+  usePathname: () => pathname.value,
 }));
 vi.mock('sonner', () => ({ toast }));
 
@@ -39,9 +45,12 @@ function setup() {
   render(
     <QueryClientProvider client={qc}>
       <NextIntlClientProvider locale="vi" messages={messages}>
-        <ul>
-          <ConversationRow item={A} active={false} />
-        </ul>
+        <nav>
+          <Link href="/" data-new-chat="">Mới</Link>
+          <ul>
+            <ConversationRow item={A} active={false} />
+          </ul>
+        </nav>
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
@@ -57,6 +66,8 @@ async function startRename(u: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   apiFetch.mockReset();
   toast.error.mockReset();
+  replace.mockReset();
+  pathname.value = '/';
 });
 
 describe('ConversationRow rename', () => {
@@ -152,9 +163,96 @@ describe('ConversationRow rename', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.errors.NETWORK));
     expect(titleInCache()).toBe('Tên cũ');
   });
+
+  it('keeps the new title when a list refetch already in flight lands with the old one', async () => {
+    let finishRefetch!: () => void;
+    apiFetch.mockResolvedValue({ conversation: { ...A, title: 'Tên mới' } });
+    const u = setup();
+    // A refetch started before the rename, answering with the old title after it.
+    const refetch = qc
+      .fetchInfiniteQuery({
+        queryKey: conversationsKey,
+        initialPageParam: null as string | null,
+        queryFn: () =>
+          new Promise<ConversationPage>((r) => {
+            finishRefetch = () => r({ items: [A], nextCursor: null });
+          }),
+        getNextPageParam: () => undefined,
+        staleTime: 0,
+      })
+      .catch(() => undefined);
+    const input = await startRename(u);
+    await u.clear(input);
+    await u.type(input, 'Tên mới{Enter}');
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1));
+    finishRefetch?.();
+    await refetch;
+    await waitFor(() => expect(titleInCache()).toBe('Tên mới'));
+  });
+
+  it('a stale failure does not overwrite a newer rename', async () => {
+    let failFirst!: () => void;
+    apiFetch
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          failFirst = () => reject(new ApiError(500, { code: 'INTERNAL' }));
+        }),
+      )
+      .mockResolvedValueOnce({ conversation: { ...A, title: 'Hai' } });
+    const u = setup();
+    let input = await startRename(u);
+    await u.clear(input);
+    await u.type(input, 'Một{Enter}');
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1));
+    input = await startRename(u);
+    await u.clear(input);
+    await u.type(input, 'Hai{Enter}');
+    await waitFor(() => expect(titleInCache()).toBe('Hai'));
+    await act(async () => failFirst());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(titleInCache()).toBe('Hai');
+  });
+
+  it('a 404 on the open conversation goes to /, and the row leaves the list', async () => {
+    pathname.value = `/c/a${n}`; // the id setup() is about to give the row
+    apiFetch.mockRejectedValue(new ApiError(404, { code: 'NOT_FOUND' }));
+    const u = setup();
+    const input = await startRename(u);
+    await u.clear(input);
+    await u.type(input, 'Mới{Enter}');
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    expect(
+      qc.getQueryData<InfiniteData<ConversationPage>>(conversationsKey)?.pages[0]?.items,
+    ).toEqual([]);
+  });
 });
 
 describe('ConversationRow delete', () => {
+  it('Cancel returns focus to the ⋯ button and leaves body clickable', async () => {
+    const u = setup();
+    await u.click(screen.getByRole('button', { name: 'Tuỳ chọn cuộc chat' }));
+    await u.click(await screen.findByRole('menuitem', { name: 'Xoá cuộc chat' }));
+    await screen.findByRole('alertdialog');
+    expect(screen.getByRole('button', { name: 'Huỷ' })).toHaveFocus();
+    await u.click(screen.getByRole('button', { name: 'Huỷ' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Tuỳ chọn cuộc chat' })).toHaveFocus(),
+    );
+    expect(document.body.style.pointerEvents).not.toBe('none');
+  });
+
+  it('after a delete, focus moves to "Cuộc chat mới"', async () => {
+    apiFetch.mockResolvedValue(undefined);
+    const u = setup();
+    await u.click(screen.getByRole('button', { name: 'Tuỳ chọn cuộc chat' }));
+    await u.click(await screen.findByRole('menuitem', { name: 'Xoá cuộc chat' }));
+    await u.click(await screen.findByRole('button', { name: 'Xoá cuộc chat' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Mới' })).toHaveFocus());
+    expect(document.body.style.pointerEvents).not.toBe('none');
+  });
+
   it('the menu item opens the confirmation dialog with the title', async () => {
     const u = setup();
     await u.click(screen.getByRole('button', { name: 'Tuỳ chọn cuộc chat' }));

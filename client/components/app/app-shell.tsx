@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
+import { isRenameActive } from '@/lib/rename-active';
 import { QueryProvider } from './query-provider';
 import { Sidebar } from './sidebar';
 import { TopBar } from './top-bar';
@@ -28,7 +29,15 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
             </TopBarSlotContext.Provider>
           </div>
         </div>
-        <SheetContent side="left" closeLabel={t('closeHistory')} className="w-[300px] gap-0 p-0">
+        <SheetContent
+          side="left"
+          closeLabel={t('closeHistory')}
+          className="w-[300px] gap-0 p-0"
+          // Esc in an open rename input only cancels the rename; the drawer stays.
+          onEscapeKeyDown={(e) => {
+            if (isRenameActive()) e.preventDefault();
+          }}
+        >
           <SheetTitle className="sr-only">{t('historyTitle')}</SheetTitle>
           <SheetDescription className="sr-only">{t('historyTitle')}</SheetDescription>
           <Sidebar user={user} onNavigate={() => setOpen(false)} />

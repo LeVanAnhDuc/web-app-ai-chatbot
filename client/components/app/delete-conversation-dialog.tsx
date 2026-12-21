@@ -19,10 +19,16 @@ export function DeleteConversationDialog({
   conversation,
   open,
   onOpenChange,
+  onDeleted,
+  onCloseAutoFocus,
 }: {
   conversation: ConversationSummary;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Called once the conversation is gone, before the dialog closes. */
+  onDeleted?: () => void;
+  /** Where focus goes when the dialog closes (default: Radix restores it). */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const t = useTranslations('app');
   const deleteConversation = useDeleteConversation();
@@ -34,12 +40,15 @@ export function DeleteConversationDialog({
     const gone = await deleteConversation(conversation);
     setBusy(false);
     // On failure the dialog stays so the user can retry or cancel; a toast said why.
-    if (gone) onOpenChange(false);
+    if (gone) {
+      onDeleted?.();
+      onOpenChange(false);
+    }
   }
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogTitle>{t('deleteTitle')}</AlertDialogTitle>
         <AlertDialogDescription>{t('deleteBody', { title: conversation.title })}</AlertDialogDescription>
         <AlertDialogFooter>

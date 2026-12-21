@@ -2,11 +2,13 @@
 
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
-import { normalizeTitle, TITLE_EDIT_MAX } from '@ai-chatbot/shared';
+import { normalizeTitle } from '@ai-chatbot/shared';
+import { beginRename } from '@/lib/rename-active';
 
 /**
  * In-place rename. Enter or leaving the field saves; Esc cancels; an empty or unchanged title
- * cancels without a request. Exactly one of onSubmit / onCancel fires, once.
+ * cancels without a request. Exactly one of onSubmit / onCancel fires, once. No `maxLength`:
+ * the length rule is applied on submit (toast), so a long paste is refused, not truncated.
  */
 export function RenameInput({
   initial,
@@ -25,6 +27,7 @@ export function RenameInput({
   useEffect(() => {
     ref.current?.focus();
     ref.current?.select();
+    return beginRename();
   }, []);
 
   function finish(save: boolean) {
@@ -40,7 +43,6 @@ export function RenameInput({
       ref={ref}
       type="text"
       defaultValue={initial}
-      maxLength={TITLE_EDIT_MAX}
       aria-label={t('renameLabel')}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {

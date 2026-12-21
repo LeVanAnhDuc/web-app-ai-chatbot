@@ -31,6 +31,7 @@ export function Sidebar({ user, onNavigate }: { user: PublicUser; onNavigate?: (
             onNavigate?.();
           }}
           aria-current={onNewChat ? 'page' : undefined}
+          data-new-chat=""
           className={cn(
             'hover:bg-ghost-hover focus-visible:outline-ring flex h-11 items-center gap-2.5 rounded-sm px-3 text-sm font-medium focus-visible:outline-2',
             onNewChat && 'bg-primary-tint',
