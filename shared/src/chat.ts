@@ -29,6 +29,8 @@ export interface ChatRequestBody {
 
 export const MESSAGE_MAX = 20_000;
 export const TITLE_MAX = 60;
+/** Conversation.title is VARCHAR(100); Postgres counts code points. */
+const TITLE_DB_MAX = 100;
 export const CONTEXT_CHARS_DEFAULT = 24_000;
 export const CONVERSATION_LOAD_LIMIT = 500;
 
@@ -39,6 +41,19 @@ export function makeTitle(firstMessage: string): string {
     new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text),
     (s) => s.segment,
   );
-  if (graphemes.length <= TITLE_MAX) return text;
-  return `${graphemes.slice(0, TITLE_MAX).join('')}…`;
+  const codePoints = (s: string) => Array.from(s).length;
+  if (graphemes.length <= TITLE_MAX && codePoints(text) <= TITLE_DB_MAX) {
+    return text;
+  }
+  // Cut on grapheme boundaries: at most TITLE_MAX graphemes and, because the
+  // column is VARCHAR(100) (code points), room left for the ellipsis.
+  const kept: string[] = [];
+  let used = 0;
+  for (const g of graphemes.slice(0, TITLE_MAX)) {
+    const n = codePoints(g);
+    if (used + n > TITLE_DB_MAX - 1) break;
+    kept.push(g);
+    used += n;
+  }
+  return `${kept.join('')}…`;
 }

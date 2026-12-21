@@ -14,6 +14,16 @@ describe('makeTitle', () => {
     expect(makeTitle('a'.repeat(61))).toBe(`${'a'.repeat(60)}…`);
   });
 
+  it('stays within 100 code points for ZWJ emoji, cutting whole graphemes', () => {
+    const family = '👨‍👩‍👧‍👦';
+    const title = makeTitle(family.repeat(60));
+    expect(title.endsWith('…')).toBe(true);
+    expect([...title].length).toBeLessThanOrEqual(100);
+    const body = title.slice(0, -1);
+    expect(body.length).toBeGreaterThan(0);
+    expect(body).toBe(family.repeat(body.length / family.length));
+  });
+
   it('never cuts inside a combined grapheme', () => {
     // 'ệ' decomposed = e + U+0323 + U+0302 (3 code units, 1 grapheme)
     const decomposed = 'e\u0323\u0302';

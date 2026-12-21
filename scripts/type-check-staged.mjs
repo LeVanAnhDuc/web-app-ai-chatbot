@@ -14,6 +14,10 @@ function newestMtime(dir) {
   let newest = 0;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
+    // Test files are not part of dist, so editing them never makes it stale.
+    if (!entry.isDirectory() && /\.test\.[cm]?[jt]sx?$/.test(entry.name)) {
+      continue;
+    }
     const mtime = entry.isDirectory()
       ? newestMtime(path)
       : statSync(path).mtimeMs;
