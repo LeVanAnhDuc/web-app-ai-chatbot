@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — đã cấp FR cho bản đầu, chưa FR nào xong
+> **Trạng thái:** 🟡 một phần — FR-01…03 xong (phần 1), FR-04…11 chưa
 > **Cập nhật:** 2026-12-21 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -22,9 +22,9 @@ Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (
 
 | ID | Chức năng | Thuộc luồng | Trạng thái |
 | --- | --- | --- | --- |
-| FR-01 | Đăng ký bằng email + mật khẩu | US-01 | chưa |
-| FR-02 | Đăng nhập, đăng xuất, giữ phiên đăng nhập | US-01 | chưa |
-| FR-03 | Khung app sau đăng nhập: thanh bên / ngăn kéo, trang chỉ vào được khi đã đăng nhập | US-01 | chưa |
+| FR-01 | Đăng ký bằng email + mật khẩu | US-01 | xong |
+| FR-02 | Đăng nhập, đăng xuất, giữ phiên đăng nhập | US-01 | xong |
+| FR-03 | Khung app sau đăng nhập: thanh bên / ngăn kéo, trang chỉ vào được khi đã đăng nhập | US-01 | xong |
 | FR-04 | Chat với AI, câu trả lời chạy dần, hiển thị markdown + code | US-02 | chưa |
 | FR-05 | Chọn nhà cung cấp / model, đổi giữa cuộc chat | US-02 | chưa |
 | FR-06 | Dừng câu trả lời đang chạy, tạo lại câu trả lời | US-02 | chưa |

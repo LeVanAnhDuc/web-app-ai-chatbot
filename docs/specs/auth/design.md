@@ -89,6 +89,7 @@ client/                 Next.js App Router
 | `GET /auth/me` | — (cookie `access_token`) | `200 { user }` | `401 UNAUTHENTICATED` (thiếu / hết hạn / user không còn) |
 | `GET /health` | — | `200 { status: "ok" }` | — |
 
+- Mọi route đổi trạng thái (`POST/PATCH/PUT/DELETE`) còn qua `requestGuard` (ADR-0005): `403 FORBIDDEN_ORIGIN` khi header `Origin` có mặt mà khác `CLIENT_ORIGIN` · `400 VALIDATION_FAILED` khi có body không phải `application/json`.
 - `user` = `{ id, email }`. Không bao giờ trả `passwordHash`.
 - Thân lỗi thống nhất: `{ code, fields?: { email?: code, password?: code }, retryAfterSeconds? }`. Không có stack trace, tên bảng, SQL (NFR-SEC-06).
 - Rate limit `register` + `login`: 10 req/phút/IP (NFR-SEC-03).
