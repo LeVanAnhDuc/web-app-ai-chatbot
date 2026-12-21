@@ -126,6 +126,11 @@
     "PROVIDER_UNAVAILABLE": "Kiểm tra kết nối rồi thử lại, hoặc gửi lại bằng model khác.",
     "CHAT_BUSY": "Đợi tab kia trả lời xong rồi thử lại."
   },
+  "chat": {
+    "noModels": "Chưa có model nào khả dụng",
+    "chooseModel": "Chọn model",
+    "rateLimitedBadge": "Hết hạn mức"
+  },
   "models": {
     "gemini-flash-lite": {
       "description": "Nhanh và nhẹ, hợp với hỏi đáp hằng ngày."
