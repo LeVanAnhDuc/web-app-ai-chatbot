@@ -40,7 +40,14 @@ describe.skipIf(!hasDb)('GET /api/conversations/:id (e2e)', () => {
       where: { email: 'a@example.com' },
     });
     const svc = app.get(ConversationsService);
-    await svc.createIfNew(owner.id, CONV, 'Tieu de');
+    await prisma.conversation.create({
+      data: {
+        id: CONV,
+        userId: owner.id,
+        title: 'Tieu de',
+        lastMessageAt: new Date(),
+      },
+    });
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'hello' });
     await svc.saveAssistant(CONV, {
       id: 'a1',

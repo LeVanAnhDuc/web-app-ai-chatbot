@@ -23,6 +23,14 @@ export type ChatUIMessage = UIMessage<AssistantMetadata>;
 
 const textParts = (text: string) => [{ type: 'text', text }];
 
+/**
+ * Ownership rule: every public method that starts from a request takes `userId`
+ * (`findOwned`, `load`, `createWithFirstMessage`), and every NEW public method
+ * must too. The methods keyed by `conversationId` alone (`findMessage`,
+ * `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
+ * `replaceLastAssistant`, `lastMessage`) are chat-internal: they trust that the
+ * caller has already proven ownership with `findOwned`.
+ */
 @Injectable()
 export class ConversationsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -35,13 +43,6 @@ export class ConversationsService {
     return this.prisma.conversation.findFirst({
       where: { id, userId },
       select: { id: true, title: true, lastMessageAt: true },
-    });
-  }
-
-  /** INSERT only - the caller has already checked the id is absent. */
-  async createIfNew(userId: string, id: string, title: string): Promise<void> {
-    await this.prisma.conversation.create({
-      data: { id, userId, title, lastMessageAt: new Date() },
     });
   }
 

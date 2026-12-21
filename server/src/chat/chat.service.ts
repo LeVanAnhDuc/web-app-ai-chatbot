@@ -313,6 +313,8 @@ export class ChatService {
       }
     } catch (error) {
       failure = { error };
+      // Same as the error part above: the client must hear about it too.
+      emit({ type: 'error', error });
     } finally {
       void reader.cancel().catch(() => undefined);
     }
@@ -343,7 +345,8 @@ export class ChatService {
 
     await this.persist(turn, {
       id: assistantId,
-      text,
+      // jsonb rejects U+0000 and lone surrogates: without this the answer is lost.
+      text: text.replaceAll('\u0000', '').toWellFormed(),
       modelId: turn.modelId,
       status,
       ...(errorCode ? { errorCode } : {}),

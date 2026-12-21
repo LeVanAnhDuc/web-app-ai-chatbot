@@ -380,6 +380,25 @@ describe.skipIf(!hasDb)('POST /api/chat (e2e)', () => {
       expect(conversation.title).toBe('ab');
     });
 
+    it('keeps an answer whose text holds NUL or a lone surrogate (jsonb would reject them)', async () => {
+      useModels(textModel(['a\u0000b', ' c\ud800d']));
+      await send().expect(200);
+      const stored = await rows();
+      expect(stored.map((r) => r.role)).toEqual(['user', 'assistant']);
+      expect(stored[1]).toMatchObject({ status: 'complete' });
+      expect(textOfRow(stored[1]!)).toBe('ab c\ufffdd');
+    });
+
+    it('400 REQUIRED on message for a lone surrogate in the text, never a 500', async () => {
+      const res = await send({ message: userMessage('hi \ud83d') });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        code: 'VALIDATION_FAILED',
+        fields: { message: 'REQUIRED' },
+      });
+      expect(await prisma.conversation.count()).toBe(0);
+    });
+
     it('MESSAGE_EMPTY when nothing is left after stripping NUL, 400 for a NUL in the id', async () => {
       const empty = await send({ message: userMessage(' \u0000 \u0000') });
       expect(empty.status).toBe(400);
@@ -504,6 +523,28 @@ describe.skipIf(!hasDb)('POST /api/chat (e2e)', () => {
         modelId: MODEL_A,
       });
       expect(textOfRow(stored[1]!)).toBe('');
+    });
+
+    it('tells the client when the provider stream itself throws, not only when it stores the error', async () => {
+      useModels(
+        new MockLanguageModelV4({
+          doStream: async () => ({
+            stream: new ReadableStream({
+              start(controller) {
+                controller.enqueue({ type: 'text-start', id: 't1' });
+                controller.error(new Error('boom secret-project-123'));
+              },
+            }),
+          }),
+        }),
+      );
+      const res = await send().expect(200);
+      const error = sseChunks(res.text).find((c) => c.type === 'error')!;
+      expect(error).toBeDefined();
+      expect(error.errorText).toMatch(/^PROVIDER_/);
+      expect(res.text).not.toContain('secret-project-123');
+      const stored = await rows();
+      expect(stored[1]).toMatchObject({ status: 'error' });
     });
 
     it('PROVIDER_TIMEOUT when no text arrives within the first-text limit', async () => {

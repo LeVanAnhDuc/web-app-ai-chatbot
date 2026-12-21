@@ -27,6 +27,12 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     prisma = app.get(PrismaService);
   });
 
+  /** Fixture: an empty conversation (production always creates it with its first message). */
+  const make = (userId: string, id: string, title = 't') =>
+    prisma.conversation.create({
+      data: { id, userId, title, lastMessageAt: new Date() },
+    });
+
   beforeEach(async () => {
     await resetDb(prisma);
     const users = app.get(UsersService);
@@ -38,8 +44,8 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     await app.close();
   });
 
-  it('createIfNew + findOwned: owner sees it, another user does not', async () => {
-    await svc.createIfNew(userA, CONV, 'Xin chao');
+  it('findOwned: owner sees it, another user does not', async () => {
+    await make(userA, CONV, 'Xin chao');
     expect(await svc.findOwned(userA, CONV)).toMatchObject({
       id: CONV,
       title: 'Xin chao',
@@ -48,7 +54,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
   });
 
   it('load returns null for another user and for an unknown id', async () => {
-    await svc.createIfNew(userA, CONV, 't');
+    await make(userA, CONV);
     expect(await svc.load(userB, CONV)).toBeNull();
     expect(
       await svc.load(userA, '22222222-2222-4222-8222-222222222222'),
@@ -56,7 +62,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
   });
 
   it('load returns messages ascending with assistant metadata and no seq', async () => {
-    await svc.createIfNew(userA, CONV, 't');
+    await make(userA, CONV);
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'hello' });
     await svc.saveAssistant(CONV, {
       id: 'a1',
@@ -93,7 +99,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
   });
 
   it('load returns the 500 newest of 510 messages, ascending', async () => {
-    await svc.createIfNew(userA, CONV, 't');
+    await make(userA, CONV);
     await prisma.message.createMany({
       data: Array.from({ length: 510 }, (_, i) => ({
         id: `m${i}`,
@@ -109,7 +115,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
   });
 
   it('replaceLastAssistant leaves exactly one assistant at the end', async () => {
-    await svc.createIfNew(userA, CONV, 't');
+    await make(userA, CONV);
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'q' });
     await svc.saveAssistant(CONV, {
       id: 'a1',
@@ -130,8 +136,8 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
 
   it('the same message id may live in two conversations; findMessage is scoped', async () => {
     const other = '33333333-3333-4333-8333-333333333333';
-    await svc.createIfNew(userA, CONV, 't');
-    await svc.createIfNew(userB, other, 't');
+    await make(userA, CONV);
+    await make(userB, other);
     await svc.saveUserMessage(CONV, { id: 'same', text: 'a' });
     expect(await svc.findMessage(other, 'same')).toBeNull();
     await svc.saveUserMessage(other, { id: 'same', text: 'b' });
@@ -159,7 +165,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
   });
 
   it('saving updates lastMessageAt', async () => {
-    await svc.createIfNew(userA, CONV, 't');
+    await make(userA, CONV);
     const old = new Date('2020-01-01T00:00:00Z');
     await prisma.conversation.update({
       where: { id: CONV },
@@ -185,7 +191,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
   });
 
   it('findMessage, hasAssistantAfter and lastMessage', async () => {
-    await svc.createIfNew(userA, CONV, 't');
+    await make(userA, CONV);
     expect(await svc.lastMessage(CONV)).toBeNull();
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'q' });
     const u1 = (await svc.findMessage(CONV, 'u1'))!;

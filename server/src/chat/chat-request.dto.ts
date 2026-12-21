@@ -31,7 +31,8 @@ function messageError(value: unknown): string | null {
   if (typeof m.id !== 'string' || m.id.length === 0) return 'REQUIRED';
   if (m.id.length > MESSAGE_ID_MAX || m.role !== 'user') return 'REQUIRED';
   // Postgres rejects NUL in text: refuse it here, never let it reach the DB.
-  if (m.id.includes(NUL)) return 'REQUIRED';
+  // A lone surrogate is not valid UTF-8: jsonb refuses it, so it must not become a 500.
+  if (m.id.includes(NUL) || !m.id.isWellFormed()) return 'REQUIRED';
   if (!Array.isArray(m.parts) || m.parts.length === 0) return 'REQUIRED';
   let text = '';
   for (const part of m.parts as unknown[]) {
@@ -39,6 +40,7 @@ function messageError(value: unknown): string | null {
     if (p?.type !== 'text' || typeof p.text !== 'string') return 'REQUIRED';
     text += p.text;
   }
+  if (!text.isWellFormed()) return 'REQUIRED';
   const trimmed = cleanText(text);
   if (trimmed.length === 0) return 'MESSAGE_EMPTY';
   if (trimmed.length > MESSAGE_MAX) return 'MESSAGE_TOO_LONG';
