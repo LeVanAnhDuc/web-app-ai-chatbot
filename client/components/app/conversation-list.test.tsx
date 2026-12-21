@@ -97,6 +97,23 @@ describe('ConversationList', () => {
     expect(await screen.findByText(messages.app.emptyHistory)).toBeInTheDocument();
   });
 
+  it('gives heading ids that stay unique when two lists are mounted (desktop + drawer)', async () => {
+    apiFetch.mockResolvedValue({ items: [row('a', 'Hôm nay A')], nextCursor: null });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <NextIntlClientProvider locale="vi" messages={messages}>
+        <QueryClientProvider client={client}>
+          <ConversationList />
+          <ConversationList />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+    await screen.findAllByText('Hôm nay A');
+    const ids = screen.getAllByRole('heading').map((h) => h.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+
   it('groups rows by day under headings', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
     apiFetch.mockResolvedValue({

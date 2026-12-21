@@ -31,7 +31,8 @@ export interface StoredAssistant {
   errorCode?: ErrorCode;
 }
 
-export interface ConversationSummary {
+/** Database row shape (Date); the wire type is `ConversationSummary` in shared. */
+export interface ConversationSummaryRow {
   id: string;
   title: string;
   lastMessageAt: Date;
@@ -43,8 +44,8 @@ const textParts = (text: string) => [{ type: 'text', text }];
 
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
- * (`findOwned`, `load`, `createWithFirstMessage`), and every NEW public method
- * must too. The methods keyed by `conversationId` alone (`findMessage`,
+ * (`findOwned`, `list`, `rename`, `remove`, `load`, `createWithFirstMessage`),
+ * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
  * `replaceLastAssistant`, `lastMessage`) are chat-internal: they trust that the
  * caller has already proven ownership with `findOwned`.
@@ -57,7 +58,7 @@ export class ConversationsService {
   async findOwned(
     userId: string,
     id: string,
-  ): Promise<ConversationSummary | null> {
+  ): Promise<ConversationSummaryRow | null> {
     return this.prisma.conversation.findFirst({
       where: { id, userId },
       select: { id: true, title: true, lastMessageAt: true },
@@ -126,7 +127,7 @@ export class ConversationsService {
     userId: string,
     id: string,
   ): Promise<{
-    conversation: ConversationSummary;
+    conversation: ConversationSummaryRow;
     messages: ChatUIMessage[];
   } | null> {
     const conversation = await this.findOwned(userId, id);

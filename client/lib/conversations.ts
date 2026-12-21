@@ -14,8 +14,25 @@ export const conversationsKey = ['conversations'] as const;
 
 type ListData = InfiniteData<ConversationPage, string | null>;
 
+// Clients whose session ended (the logout POST succeeded). Keyed by client, not a global
+// flag: the next login mounts a fresh QueryClient and so starts with the flag off.
+const signingOut = new WeakSet<QueryClient>();
+
+/** After the logout POST succeeded: no more list refetches, they would carry a dead session. */
+export function markSigningOut(qc: QueryClient): void {
+  signingOut.add(qc);
+}
+
+/** True once this client's session ended; list refetches must stop. */
+export function isSigningOut(qc: QueryClient): boolean {
+  return signingOut.has(qc);
+}
+
 export function useConversations() {
+  const qc = useQueryClient();
   return useInfiniteQuery({
+    // Coming back to the tab picks up changes made on another device (design.md).
+    refetchOnWindowFocus: () => !signingOut.has(qc),
     queryKey: conversationsKey,
     queryFn: ({ pageParam }) => {
       const qs = new URLSearchParams({ limit: String(LIST_DEFAULT) });
@@ -67,15 +84,6 @@ export function removeConversation(qc: QueryClient, id: string): void {
 
 export function renameInCache(qc: QueryClient, id: string, title: string): void {
   mapPages(qc, (items) => items.map((item) => (item.id === id ? { ...item, title } : item)));
-}
-
-// Clients whose session ended (the logout POST succeeded). Keyed by client, not a global
-// flag: the next login mounts a fresh QueryClient and so starts with the flag off.
-const signingOut = new WeakSet<QueryClient>();
-
-/** After the logout POST succeeded: no more list refetches, they would carry a dead session. */
-export function markSigningOut(qc: QueryClient): void {
-  signingOut.add(qc);
 }
 
 /** The two ChatView seams: bump on an accepted send, reconcile with the server once a stream ends. */

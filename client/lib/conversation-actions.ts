@@ -1,6 +1,6 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -12,7 +12,12 @@ import {
 } from '@ai-chatbot/shared';
 import { ApiError, apiFetch } from './api';
 import { stopChat } from './chat-stops';
-import { conversationsKey, removeConversation, renameInCache } from './conversations';
+import {
+  conversationsKey,
+  isSigningOut,
+  removeConversation,
+  renameInCache,
+} from './conversations';
 import { apiErrorKey, errorKey } from './error-message';
 import { startNewChat } from './new-chat';
 import { useConversationTitle } from './use-conversation-title';
@@ -80,8 +85,17 @@ export function useRenameConversation(item: ConversationSummary): (raw: string) 
       }
       const field = err instanceof ApiError ? err.body?.fields?.title : undefined;
       toast.error(t(field ? errorKey(field) : apiErrorKey(err)));
+    } finally {
+      // Server truth, fetched after the PATCH settled: a refetch that cancelQueries
+      // cancelled is retried, and one that raced the PATCH with the old title is replaced.
+      // Only the latest rename asks: an older one settling would race the newer PATCH.
+      if (isLatest()) refreshList(qc);
     }
   };
+}
+
+function refreshList(qc: QueryClient): void {
+  if (!isSigningOut(qc)) void qc.invalidateQueries({ queryKey: conversationsKey });
 }
 
 /**
@@ -107,11 +121,13 @@ export function useDeleteConversation(): (item: ConversationSummary) => Promise<
       }
     } catch (err) {
       toast.error(t(apiErrorKey(err)));
+      refreshList(qc);
       return false;
     }
     // A list refetch started by the stream ending could still land and bring the row back.
     await qc.cancelQueries({ queryKey: conversationsKey });
     removeConversation(qc, item.id);
+    refreshList(qc);
     if (isOpen) {
       startNewChat();
       router.replace('/');

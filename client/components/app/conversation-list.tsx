@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { usePathname } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useConversations } from '@/lib/conversations';
 import { groupByDay } from '@/lib/day-groups';
 import { ConversationRow } from './conversation-row';
@@ -44,6 +44,8 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 /** The sidebar history: day-grouped, newest first, loads the next page when the end scrolls into view. */
 export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations('app');
+  // The desktop sidebar and the drawer are both mounted: heading ids must not collide.
+  const uid = useId();
   const pathname = usePathname();
   const openId = pathname.startsWith('/c/') ? pathname.slice(3).split('/')[0] : null;
   const query = useConversations();
@@ -88,8 +90,8 @@ export function ConversationList({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex flex-col gap-2">
       {groups.map(({ group, items }) => (
-        <section key={group} aria-labelledby={`history-${group}`}>
-          <h3 id={`history-${group}`} className="text-muted-foreground px-3 pt-2 pb-1 text-xs">
+        <section key={group} aria-labelledby={`${uid}-${group}`}>
+          <h3 id={`${uid}-${group}`}className="text-muted-foreground px-3 pt-2 pb-1 text-xs">
             {headings[group]}
           </h3>
           <ul className="flex flex-col gap-0.5">

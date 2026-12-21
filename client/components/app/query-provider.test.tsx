@@ -42,6 +42,19 @@ describe('QueryProvider', () => {
     expect(clear).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps refetch-on-focus on (the history list relies on it, design.md)', () => {
+    render(
+      <QueryProvider>
+        <Probe
+          onClient={(c) => {
+            seen = c;
+          }}
+        />
+      </QueryProvider>,
+    );
+    expect(seen!.getDefaultOptions().queries?.refetchOnWindowFocus).not.toBe(false);
+  });
+
   it("does not wipe a live tab's cache on React StrictMode's dev remount", () => {
     const clear = vi.spyOn(QueryClient.prototype, 'clear');
     render(

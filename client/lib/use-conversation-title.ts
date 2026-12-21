@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 // Titles set at runtime (first message of a new chat now, rename in part 3), shared by
 // everything that shows the same conversation: top bar, sidebar, page. Ids without an
@@ -15,10 +15,25 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+// The server title each id was last rendered with. When it changes, the server has a newer
+// title than anything stored here (another device renamed it, a refetch landed): it wins.
+const seenInitial = new Map<string, string | null>();
+
+function notify(): void {
+  listeners.forEach((listener) => listener());
+}
+
 export function useConversationTitle(
   id: string,
   initial: string | null,
 ): [string | null, (title: string) => void] {
+  useEffect(() => {
+    if (seenInitial.has(id) && seenInitial.get(id) !== initial && initial !== null) {
+      titles.set(id, initial);
+      notify();
+    }
+    seenInitial.set(id, initial);
+  }, [id, initial]);
   const title = useSyncExternalStore(
     subscribe,
     () => titles.get(id) ?? initial,
@@ -27,7 +42,7 @@ export function useConversationTitle(
   const setTitle = useCallback(
     (next: string) => {
       titles.set(id, next);
-      listeners.forEach((listener) => listener());
+      notify();
     },
     [id],
   );

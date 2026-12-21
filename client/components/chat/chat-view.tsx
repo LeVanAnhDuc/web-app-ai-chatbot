@@ -29,7 +29,7 @@ export interface ChatViewProps {
   /** True for `/`: the conversation does not exist until the first message is sent. */
   isNew: boolean;
   /** Hook for part 3 (history list). Called when a message is sent. */
-  onConversationActivity?(e: { id: string; title: string; isNew: boolean }): void;
+  onConversationActivity?(e: { id: string; title: string }): void;
   /** Hook for part 3. Called when an assistant response has finished streaming. */
   onStreamEnd?(id: string): void;
 }
@@ -41,7 +41,7 @@ class LiveState {
   private snapshot: ChatMessage[] | null = null;
   private urlSynced = false;
   private accepted = false;
-  private pendingActivity: { id: string; title: string; isNew: boolean } | null = null;
+  private pendingActivity: { id: string; title: string } | null = null;
 
   constructor(
     public isNew: boolean,
@@ -76,7 +76,7 @@ class LiveState {
   }
 
   /** A send waiting for the server to accept it; replaced by the next send. */
-  queueActivity(activity: { id: string; title: string; isNew: boolean }): void {
+  queueActivity(activity: { id: string; title: string }): void {
     this.pendingActivity = activity;
   }
 
@@ -208,13 +208,12 @@ export function ChatView({
   function send(text: string) {
     const clean = text.trim();
     if (!canSend || clean === '') return;
-    const wasNew = live.isNew;
     const chatTitle = title ?? makeTitle(clean);
     if (title === null) setTitle(chatTitle);
     live.keepSnapshot(null);
     setStopped(false);
     setFailedModelId(null);
-    live.queueActivity({ id, title: chatTitle, isNew: wasNew });
+    live.queueActivity({ id, title: chatTitle });
     void sendMessage({ text: clean });
   }
 

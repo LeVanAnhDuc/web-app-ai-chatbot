@@ -115,7 +115,7 @@ describe('ChatView', () => {
     await waitFor(() => expect(replaceState).toHaveBeenCalledTimes(1));
     expect(replaceState).toHaveBeenCalledWith(null, '', `/c/${id}`);
     expect(onConversationActivity).toHaveBeenCalledTimes(1);
-    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Xin chào', isNew: true });
+    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Xin chào' });
     expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
     await waitFor(() => expect(onStreamEnd).toHaveBeenCalledWith(id));
     expect(fetchMock.mock.calls[0][0]).toBe(`${API_URL}/chat`);
@@ -138,8 +138,8 @@ describe('ChatView', () => {
     await waitFor(() => expect(onStreamEnd).toHaveBeenCalledTimes(2));
 
     expect(onConversationActivity).toHaveBeenCalledTimes(2);
-    expect(onConversationActivity.mock.calls[0][0]).toMatchObject({ isNew: true });
-    expect(onConversationActivity.mock.calls[1][0]).toMatchObject({ title: 'Một', isNew: false });
+    expect(onConversationActivity.mock.calls[0][0]).toMatchObject({ title: 'Một' });
+    expect(onConversationActivity.mock.calls[1][0]).toMatchObject({ title: 'Một' });
     expect(replaceState).toHaveBeenCalledTimes(1);
     expect(bodyOf(1).isNew).toBe(false);
     expect(bodyOf(1)).not.toHaveProperty('messages');
@@ -367,7 +367,7 @@ describe('ChatView', () => {
     expect(screen.getByText('Đáp cũ')).toBeInTheDocument();
     await sendText(user, 'Mới');
     await waitFor(() =>
-      expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Tiêu đề', isNew: false }),
+      expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Tiêu đề' }),
     );
 
     expect(replaceState).not.toHaveBeenCalled();
@@ -434,7 +434,7 @@ describe('ChatView', () => {
 
     await user.click(screen.getByRole('button', { name: messages.chat.retry }));
     await waitFor(() => expect(onConversationActivity).toHaveBeenCalledTimes(1));
-    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Một', isNew: true });
+    expect(onConversationActivity).toHaveBeenCalledWith({ id, title: 'Một' });
   });
 
   it('shows no panel for CHAT_DUPLICATE and loads the stored answer instead', async () => {

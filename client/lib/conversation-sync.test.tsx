@@ -1,8 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { conversationsKey, markSigningOut, useConversationSync } from './conversations';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), apiFetch }));
+
+import {
+  conversationsKey,
+  markSigningOut,
+  useConversations,
+  useConversationSync,
+} from './conversations';
+
+beforeEach(() => apiFetch.mockReset());
 
 function setup() {
   const qc = new QueryClient();
@@ -17,6 +28,40 @@ function setup() {
   const { result } = renderHook(() => useConversationSync(), { wrapper });
   return { qc, invalidate, sync: result.current };
 }
+
+describe('useConversations focus refetch', () => {
+  function mount(qc: QueryClient) {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    return renderHook(() => useConversations(), { wrapper });
+  }
+  async function focus() {
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+  }
+
+  it('refetches the list when the tab regains focus', async () => {
+    apiFetch.mockResolvedValue({ items: [], nextCursor: null });
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 0, retry: 0 } } });
+    mount(qc);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1));
+    await focus();
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not refetch on focus once signing out', async () => {
+    apiFetch.mockResolvedValue({ items: [], nextCursor: null });
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 0, retry: 0 } } });
+    mount(qc);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1));
+    markSigningOut(qc);
+    await focus();
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('useConversationSync', () => {
   it('reconciles and bumps normally', () => {
