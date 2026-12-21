@@ -72,6 +72,9 @@ describe('LoginForm', () => {
     const password = screen.getByLabelText(messages.auth.password);
     expect(password).toHaveValue('');
     expect(password).toHaveFocus();
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    await user.type(password, 'x');
+    expect(password).not.toHaveAttribute('aria-invalid');
   });
 
   it('on a network error shows the network alert and re-enables submit', async () => {

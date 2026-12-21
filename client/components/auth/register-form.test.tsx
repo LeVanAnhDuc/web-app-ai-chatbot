@@ -99,6 +99,18 @@ describe('RegisterForm', () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
+  it('shows the mismatch as soon as the confirm field is left, and clears it on typing', async () => {
+    const user = setup();
+    await user.type(passwordInput(), 'matkhau2026');
+    await user.type(confirmInput(), 'matkhau202');
+    expect(screen.queryByText(r.mismatch)).toBeNull();
+    await user.tab();
+    expect(screen.getByText(r.mismatch)).toBeInTheDocument();
+    await user.type(confirmInput(), '6');
+    expect(screen.queryByText(r.mismatch)).toBeNull();
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
   it('shows shared-rule validation errors under the field without a request', async () => {
     const user = setup();
     await fill(user, { email: 'khong-phai-email', password: 'abc' });

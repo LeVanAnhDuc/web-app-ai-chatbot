@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import { CircleAlert, type LucideIcon } from 'lucide-react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,6 +10,8 @@ interface AuthFieldProps extends Omit<ComponentProps<'input'>, 'id' | 'ref'> {
   icon: LucideIcon;
   /** Field-level error, shown under the input and linked via aria-describedby. */
   error?: ReactNode;
+  /** Mark the input invalid without per-field text (the form-level alert explains). */
+  invalid?: boolean;
   /** Extra element ids (e.g. a rules list) appended to aria-describedby. */
   describedBy?: string;
   /** Rendered at the input's right edge (e.g. the show/hide button). */
@@ -23,6 +25,7 @@ export function AuthField({
   label,
   icon: Icon,
   error,
+  invalid,
   describedBy,
   trailing,
   inputRef,
@@ -42,10 +45,10 @@ export function AuthField({
         <Input
           id={id}
           ref={inputRef}
-          aria-invalid={error ? true : undefined}
+          aria-invalid={error || invalid ? true : undefined}
           aria-describedby={described || undefined}
           className={cn(
-            'h-12 pl-11 focus-visible:border-primary focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-primary)_18%,transparent)] focus-visible:outline-0',
+            'h-12 pl-11 aria-invalid:focus-visible:border-destructive focus-visible:border-primary focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-primary)_18%,transparent)] focus-visible:outline-0',
             trailing ? 'pr-12' : null,
             className,
           )}
@@ -54,8 +57,9 @@ export function AuthField({
         {trailing}
       </div>
       {error ? (
-        <p id={errorId} className="text-destructive text-sm">
-          {error}
+        <p className="text-destructive flex items-start gap-1.5 text-sm">
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />
+          <span id={errorId}>{error}</span>
         </p>
       ) : null}
     </div>

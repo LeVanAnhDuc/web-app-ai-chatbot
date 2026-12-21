@@ -165,6 +165,12 @@ export function RegisterForm({ next }: { next?: string }) {
             setConfirm(e.target.value);
             clearError('confirm');
           }}
+          onBlur={() => {
+            // Mockup v5 screen 10: the mismatch shows as soon as the field is left.
+            if (confirm.length > 0 && confirm !== password) {
+              setErrors((prev) => ({ ...prev, confirm: 'MISMATCH' }));
+            }
+          }}
           error={render(errors.confirm)}
           inputRef={confirmRef}
         />
@@ -177,7 +183,7 @@ export function RegisterForm({ next }: { next?: string }) {
         {t('auth.register.switchPrompt')}{' '}
         <Link
           href="/login"
-          className="text-primary focus-visible:outline-ring inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline focus-visible:outline-2"
+          className="text-primary focus-visible:outline-ring inline-flex min-h-11 items-center font-medium underline underline-offset-4 focus-visible:outline-2"
         >
           {t('auth.register.switchLink')}
         </Link>

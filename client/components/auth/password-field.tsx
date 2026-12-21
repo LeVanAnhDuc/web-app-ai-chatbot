@@ -13,6 +13,7 @@ export function PasswordField(props: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
   return (
     <AuthField
+      placeholder={t('passwordPlaceholder')}
       {...props}
       icon={Lock}
       type={visible ? 'text' : 'password'}

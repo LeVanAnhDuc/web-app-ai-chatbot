@@ -23,6 +23,7 @@ export function LoginForm({ next }: { next?: string }) {
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [alert, setAlert] = useState<string | null>(null);
+  const [credentialsRejected, setCredentialsRejected] = useState(false);
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -40,6 +41,7 @@ export function LoginForm({ next }: { next?: string }) {
     else if (password.length > PASSWORD_MAX) errors.password = 'PASSWORD_TOO_LONG';
     setFieldErrors(errors);
     setAlert(null);
+    setCredentialsRejected(false);
     if (errors.email || errors.password) {
       (errors.email ? emailRef : passwordRef).current?.focus();
       return;
@@ -64,6 +66,7 @@ export function LoginForm({ next }: { next?: string }) {
       } else if (err instanceof ApiError && err.body?.code === 'AUTH_INVALID_CREDENTIALS') {
         setAlert(t('auth.login.invalidCredentials'));
         setPassword('');
+        setCredentialsRejected(true);
         // Focus after the emptied value has rendered.
         queueMicrotask(() => passwordRef.current?.focus());
       } else if (err instanceof ApiError && err.body?.code === 'VALIDATION_FAILED' && err.body.fields) {
@@ -107,7 +110,11 @@ export function LoginForm({ next }: { next?: string }) {
           label={t('auth.password')}
           autoComplete="current-password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setCredentialsRejected(false);
+          }}
+          invalid={credentialsRejected}
           error={fieldErrors.password ? t(errorKey(fieldErrors.password)) : undefined}
           inputRef={passwordRef}
         />
@@ -120,7 +127,7 @@ export function LoginForm({ next }: { next?: string }) {
         {t('auth.login.switchPrompt')}{' '}
         <Link
           href="/register"
-          className="text-primary focus-visible:outline-ring inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline focus-visible:outline-2"
+          className="text-primary focus-visible:outline-ring inline-flex min-h-11 items-center font-medium underline underline-offset-4 focus-visible:outline-2"
         >
           {t('auth.login.switchLink')}
         </Link>

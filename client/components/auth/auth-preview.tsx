@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { wordsOf, type PreviewMessage, type PreviewProvider } from './preview-timeline';
@@ -26,6 +26,65 @@ function TypingDots() {
   );
 }
 
+type AssistantRowProps = {
+  className: string;
+  railClass: string;
+  /** thinking or typing: the rail is sized to the reply and grows with it. */
+  live: boolean;
+  thinking: boolean;
+  /** changes whenever the reply text changes, so the rail is re-measured. */
+  measureKey: string;
+  model: string | undefined;
+  metaVisible: boolean;
+  children: ReactNode;
+};
+
+/** The provider rail starts one line tall and grows with the streamed reply (mockup v5). */
+function AssistantRow({
+  className,
+  railClass,
+  live,
+  thinking,
+  measureKey,
+  model,
+  metaVisible,
+  children,
+}: AssistantRowProps) {
+  const railRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    const body = bodyRef.current;
+    if (!rail || !body) return;
+    // '' hands the height back to the flex row once the reply is complete.
+    rail.style.height = !live ? '' : thinking ? '24px' : `${body.offsetHeight}px`;
+  }, [live, thinking, measureKey]);
+
+  return (
+    <div data-role="assistant" className={cn('mb-[18px] flex gap-3.5', className)}>
+      <div
+        ref={railRef}
+        className={cn(
+          'w-[3px] flex-none rounded-sm motion-safe:transition-[height] motion-safe:duration-200 motion-safe:ease-linear',
+          railClass,
+        )}
+      />
+      <div ref={bodyRef} className="min-w-0 flex-1">
+        <p className="text-[15px] leading-6">{children}</p>
+        <div
+          className={cn(
+            'text-muted-foreground mt-0.5 text-xs transition-opacity duration-300',
+            metaVisible ? 'opacity-100' : 'opacity-0',
+          )}
+        >
+          {model}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Decorative sample conversation (MASTER §Auth, §Motion). Hidden from assistive tech. */
 export function AuthPreview() {
   const t = useTranslations('authPreview');
@@ -48,7 +107,7 @@ export function AuthPreview() {
           if (message.role === 'user') {
             return (
               <div key={index} data-role="user" className={cn('mb-[18px] flex justify-end', enter)}>
-                <div className="bg-primary-tint rounded-lg px-4 py-2.5 text-[15px] leading-6">
+                <div className="bg-primary-tint max-w-[80%] rounded-lg px-4 py-2.5 text-[15px] leading-6">
                   {message.text}
                 </div>
               </div>
@@ -61,30 +120,21 @@ export function AuthPreview() {
           const metaVisible = !(isNewest && (stage === 'thinking' || stage === 'typing'));
 
           return (
-            <div key={index} data-role="assistant" className={cn('mb-[18px] flex gap-3.5', enter)}>
-              <div
-                className={cn(
-                  'w-[3px] flex-none rounded-sm',
-                  RAIL[message.provider ?? 'gemini'],
-                )}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] leading-6">
-                  {thinking ? <TypingDots /> : text}
-                  {typing && (
-                    <span className="bg-foreground ml-0.5 inline-block h-4 w-[7px] rounded-[1px] align-[-3px] opacity-70" />
-                  )}
-                </p>
-                <div
-                  className={cn(
-                    'text-muted-foreground mt-0.5 text-xs transition-opacity duration-300',
-                    metaVisible ? 'opacity-100' : 'opacity-0',
-                  )}
-                >
-                  {message.model}
-                </div>
-              </div>
-            </div>
+            <AssistantRow
+              key={index}
+              className={enter}
+              railClass={RAIL[message.provider ?? 'gemini']}
+              live={thinking || typing}
+              thinking={thinking}
+              measureKey={text}
+              model={message.model}
+              metaVisible={metaVisible}
+            >
+              {thinking ? <TypingDots /> : text}
+              {typing && (
+                <span className="bg-foreground ml-0.5 inline-block h-4 w-[7px] rounded-[1px] align-[-3px] opacity-70" />
+              )}
+            </AssistantRow>
           );
         })}
       </div>

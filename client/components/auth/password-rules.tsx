@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Circle } from 'lucide-react';
+import { Circle, CircleCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { checkPassword } from '@ai-chatbot/shared';
 
@@ -29,7 +29,7 @@ export function PasswordRules({ id, password, email }: PasswordRulesProps) {
           className={`flex items-center gap-2 text-sm ${ok ? 'text-primary' : 'text-muted-foreground'}`}
         >
           {ok ? (
-            <Check aria-hidden="true" className="size-4 flex-none" />
+            <CircleCheck aria-hidden="true" className="size-4 flex-none" />
           ) : (
             <Circle aria-hidden="true" className="size-4 flex-none" />
           )}

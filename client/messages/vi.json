@@ -1,6 +1,10 @@
 {
   "meta": {
     "title": "AI Chatbot",
+    "titleTemplate": "%s · AI Chatbot",
+    "login": "Đăng nhập",
+    "register": "Tạo tài khoản",
+    "newChat": "Cuộc chat mới",
     "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản."
   },
   "brand": {
@@ -42,6 +46,7 @@
     "email": "Email",
     "emailPlaceholder": "ban@example.com",
     "password": "Mật khẩu",
+    "passwordPlaceholder": "Nhập mật khẩu",
     "showPassword": "Hiện mật khẩu",
     "hidePassword": "Ẩn mật khẩu",
     "rateLimited": "Thử quá nhiều lần. Thử lại sau {seconds} giây.",
