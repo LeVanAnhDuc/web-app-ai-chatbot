@@ -18,17 +18,28 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const res = http.getResponse<Response>();
     const { status, body } = this.toResponse(exception, res);
 
+    // A stream already started: the status line is gone, so JSON cannot be
+    // written. Log it like a 500 and close the response.
+    if (res.headersSent) {
+      this.logFailure(http.getRequest<Request>(), status, exception);
+      res.end();
+      return;
+    }
+
     if (status >= 500) {
-      // Log the error only - never the request body (NFR-SEC-02).
-      const req = http.getRequest<Request>();
-      const err = exception instanceof Error ? exception : undefined;
-      this.logger.error(
-        `${req.method} ${req.path} -> ${status}: ${err?.message ?? 'unknown error'}`,
-        err?.stack,
-      );
+      this.logFailure(http.getRequest<Request>(), status, exception);
     }
 
     res.status(status).json(body);
+  }
+
+  /** Log the error only - never the request body (NFR-SEC-02). */
+  private logFailure(req: Request, status: number, exception: unknown): void {
+    const err = exception instanceof Error ? exception : undefined;
+    this.logger.error(
+      `${req.method} ${req.path} -> ${status}: ${err?.message ?? 'unknown error'}`,
+      err?.stack,
+    );
   }
 
   private toResponse(

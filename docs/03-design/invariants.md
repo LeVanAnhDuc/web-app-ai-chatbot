@@ -2,7 +2,7 @@
 
 > **Trả lời:** Sửa gì thì hệ thống sai **âm thầm** — test vẫn xanh mà kết quả vẫn sai?
 > **Trạng thái:** 🟡 mặc định đề xuất, chưa rà theo dự án
-> **Cập nhật:** — · commit —
+> **Cập nhật:** 2026-12-21 · commit —
 > **Cập nhật khi:** phát hiện một bất biến mới — thường là ngay sau khi ai đó vừa phá nó
 
 <!-- CÁCH ĐIỀN
@@ -26,7 +26,7 @@ KHÔNG chứa: quy ước format/naming (-> lint config), kiến trúc (-> archi
 | 2 | Mọi mutation kiểm quyền ở **server**, kể cả khi UI đã ẩn nút | Người dùng gọi API trực tiếp và sửa được dữ liệu của người khác |
 | 3 | Chỉ tầng service truy vấn datastore. Route/handler không query trực tiếp | Bỏ qua lớp kiểm quyền và validate nằm trong service |
 | 4 | Tiền và số cần chính xác **không dùng float** | Sai số tích luỹ, không tái tạo được, phát hiện sau nhiều tháng |
-| 5 | Bản ghi đang được tham chiếu thì **soft-delete**, không hard-delete | Dữ liệu tham chiếu mồ côi, báo cáo cũ thiếu dòng |
+| 5 | Bản ghi đang được tham chiếu thì **soft-delete**, không hard-delete. **Ngoại lệ chủ ý:** `Conversation`/`Message` xoá thật (`onDelete: Cascade`, và regenerate xoá hẳn hàng assistant cũ khi thay bằng câu mới) — không có bảng nào khác tham chiếu chúng | Thêm bảng tham chiếu Message mà quên rằng xoá cuộc chat kéo theo xoá cứng: dữ liệu mất, không khôi phục được |
 | 6 | Tác vụ ghi quan trọng phải **idempotent** theo một khoá | Retry hoặc double-click tạo bản ghi trùng |
 | 7 | Migration **chỉ tiến**. Không sửa migration đã chạy ở bất kỳ môi trường nào | Lịch sử schema giữa các môi trường lệch nhau, không hoà giải được |
 | 8 | Thứ tự middleware: **auth → validate → handler** | Handler nhận dữ liệu chưa validate, hoặc validate chạy khi chưa biết người gọi |
@@ -35,3 +35,5 @@ KHÔNG chứa: quy ước format/naming (-> lint config), kiến trúc (-> archi
 | 11 | API key nhà cung cấp AI chỉ đọc ở `server/`. Không biến nào chứa key mang tiền tố `NEXT_PUBLIC_`, không trả key qua API | Key bị nhúng vào bundle JS, ai cũng lấy được và dùng hết hạn mức |
 | 12 | Cookie token luôn `httpOnly`; client không đọc token. Mọi fetch tới API dùng `credentials: 'include'` | Thiếu `include` thì request chạy như khách — 401 lẻ tẻ chỉ ở trình duyệt, không ở test server |
 | 13 | Access và refresh token ký bằng **hai secret khác nhau**; guard chỉ nhận access, `/auth/refresh` chỉ nhận refresh (`typ: "refresh"`) | Refresh token 30 ngày dùng được như access token — test đăng nhập vẫn xanh |
+| 14 | `Conversation.lastMessageAt` chỉ do **ghi tin nhắn** đặt (`touch`). Đổi tên cuộc chat không được chạm nó; không bao giờ thêm `@updatedAt` | Đổi tên làm cuộc chat nhảy lên đầu danh sách lịch sử — test không bắt được, người dùng thấy thứ tự sai |
+| 15 | `Message.id` do client sinh và chỉ **duy nhất trong một cuộc chat** (khoá `conversationId + id`, ADR-0006). Tra tin nhắn luôn kèm `conversationId` | Tra theo `id` trơn sẽ trúng tin của người khác (lộ sự tồn tại), hoặc báo trùng nhầm giữa hai cuộc chat |

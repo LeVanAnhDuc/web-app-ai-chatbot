@@ -8,6 +8,7 @@ done; chat and history are in progress.
 ## Features
 
 - Email + password accounts with persistent JWT sessions and an app shell that works from phone to desktop.
+- Streamed chat with Gemini and OpenRouter models, switchable mid-conversation, with stop, regenerate and clear provider errors.
 
 ## Setup
 

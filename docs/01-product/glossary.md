@@ -1,7 +1,7 @@
 # Thuật ngữ
 
 > **Trả lời:** Khái niệm này gọi là gì trong code, và hiện ra sao trên UI?
-> **Trạng thái:** 🟡 một phần — mới có `User`; chat/cuộc chat thêm khi phần 2–3 vào code
+> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2); khái niệm của lịch sử (phần 3) thêm khi vào code
 > **Cập nhật:** 2026-12-21 · commit —
 > **Cập nhật khi:** xuất hiện một khái niệm nghiệp vụ mới trong code hoặc UI
 
@@ -19,5 +19,9 @@ KHÔNG chứa: giải thích nghiệp vụ dài (-> overview.md).
 | Thuật ngữ | Định nghĩa một câu | Tên trong code | Tên trên UI (VI) | Tên trên UI (EN) |
 | --- | --- | --- | --- | --- |
 | User | Người đã đăng ký bằng email + mật khẩu; chủ của các cuộc chat | `User` (bảng Prisma `User`; kiểu `{ id, email }` trong `@ai-chatbot/shared`) | Người dùng (nút và tiêu đề nói "tài khoản", ví dụ "Tạo tài khoản") | — (chưa có bản EN) |
+| Conversation | Một chuỗi tin nhắn qua lại giữa một người dùng và AI, thuộc về đúng một tài khoản | `Conversation` (bảng Prisma `Conversation`) | Cuộc chat | — (chưa có bản EN) |
+| Message | Một lượt nói trong cuộc chat, của người dùng hoặc của AI; khoá chính `(conversationId, id)` (ADR-0006) | `Message` (bảng Prisma `Message`; `role`, `status`) | Tin nhắn | — (chưa có bản EN) |
+| Provider | Bên cung cấp model AI (Gemini, OpenRouter, Groq) | `provider` / `ProviderId` trong `@ai-chatbot/shared` | Nhà cung cấp | — (chưa có bản EN) |
+| Model | Một model AI cụ thể của một Provider mà người dùng chọn cho lượt trả lời; id của app ≠ id của nhà cung cấp | `ModelInfo` (shared) · `MODELS` trong `server/src/ai/models.config.ts` (id app như `gemini-flash-lite`) | Model | — (chưa có bản EN) |
 
-**Tên bị cấm:** <!-- TODO: những từ đồng nghĩa đã loại, để không ai dùng lại. Ví dụ: dùng `Task`, không dùng `Todo`/`Item`/`Job`. -->
+**Tên bị cấm:** gọi `Conversation` là `Chat`, `Thread` hay `Session` (trong code, route, bảng và UI — `Session` còn dễ lẫn với phiên đăng nhập; "chat" chỉ dùng như động từ/tên tính năng, không làm tên thực thể). Gọi `Message` là `Msg`/`Turn` trong tên công khai. Dùng `Provider`, không dùng `Vendor`/`Company`; dùng `Model`, không dùng `Bot`/`Engine`.

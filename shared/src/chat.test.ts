@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { TITLE_MAX, makeTitle } from './chat';
+
+describe('makeTitle', () => {
+  it('trims and collapses whitespace', () => {
+    expect(makeTitle('  Giải   thích\nuseEffect ')).toBe('Giải thích useEffect');
+  });
+
+  it('keeps a title of exactly TITLE_MAX characters whole', () => {
+    expect(makeTitle('a'.repeat(TITLE_MAX))).toBe('a'.repeat(TITLE_MAX));
+  });
+
+  it('cuts a 61-char input to 60 chars plus an ellipsis', () => {
+    expect(makeTitle('a'.repeat(61))).toBe(`${'a'.repeat(60)}…`);
+  });
+
+  it('stays within 100 code points for ZWJ emoji, cutting whole graphemes', () => {
+    const family = '👨‍👩‍👧‍👦';
+    const title = makeTitle(family.repeat(60));
+    expect(title.endsWith('…')).toBe(true);
+    expect([...title].length).toBeLessThanOrEqual(100);
+    const body = title.slice(0, -1);
+    expect(body.length).toBeGreaterThan(0);
+    expect(body).toBe(family.repeat(body.length / family.length));
+  });
+
+  it('never cuts inside a combined grapheme', () => {
+    // 'ệ' decomposed = e + U+0323 + U+0302 (3 code units, 1 grapheme)
+    const decomposed = 'e\u0323\u0302';
+    const input = 'a'.repeat(59) + decomposed + 'bcd';
+    const title = makeTitle(input);
+    expect(title).toBe(`${'a'.repeat(59)}${decomposed}…`);
+    expect([...new Intl.Segmenter().segment(title.slice(0, -1))].length).toBe(60);
+  });
+});

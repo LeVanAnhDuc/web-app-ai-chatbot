@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@ai-chatbot/shared": "workspace:*",
+    "@ai-sdk/react": "4.0.212",
+    "ai": "7.1.16",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.94.0",
@@ -22,6 +24,9 @@
     "radix-ui": "1.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "rehype-highlight": "7.0.2",
+    "remark-gfm": "4.0.1",
     "tailwind-merge": "3.7.3",
     "tw-animate-css": "1.5.0"
   },

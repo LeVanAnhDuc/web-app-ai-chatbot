@@ -10,21 +10,18 @@ export class ApiException extends HttpException {
   }
 }
 
-const FIELD_NAMES = ['email', 'password'] as const;
-
 /**
  * ValidationPipe `exceptionFactory`: DTO decorators carry a FieldErrorCode as
  * their `message`, so the first failing constraint's message is the field code.
+ * Fields are keyed by the failing DTO property.
  */
 export function validationExceptionFactory(
   errors: ValidationError[],
 ): ApiException {
   const fields: NonNullable<ApiErrorBody['fields']> = {};
   for (const error of errors) {
-    const name = FIELD_NAMES.find((n) => n === error.property);
-    if (!name) continue;
     const message = Object.values(error.constraints ?? {})[0];
-    fields[name] = (FIELD_ERROR_CODES as readonly string[]).includes(
+    fields[error.property] = (FIELD_ERROR_CODES as readonly string[]).includes(
       message ?? '',
     )
       ? (message as FieldErrorCode)

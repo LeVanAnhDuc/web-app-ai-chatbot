@@ -6,6 +6,10 @@ export interface Env {
   JWT_ACCESS_SECRET: string;
   JWT_REFRESH_SECRET: string;
   COOKIE_DOMAIN?: string;
+  /** Optional: a provider whose key is unset is simply absent from the catalog. */
+  GEMINI_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  GROQ_API_KEY?: string;
 }
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
@@ -62,7 +66,14 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   }
 
   const cookieDomain = source.COOKIE_DOMAIN?.trim();
+  const optional = (key: string): { [k: string]: string } => {
+    const value = source[key]?.trim();
+    return value ? { [key]: value } : {};
+  };
   return {
+    ...optional('GEMINI_API_KEY'),
+    ...optional('OPENROUTER_API_KEY'),
+    ...optional('GROQ_API_KEY'),
     NODE_ENV: nodeEnvRaw as Env['NODE_ENV'],
     PORT: port,
     DATABASE_URL: databaseUrl,

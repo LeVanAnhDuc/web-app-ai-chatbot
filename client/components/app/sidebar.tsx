@@ -3,6 +3,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { BrandMark } from '@/components/brand-mark';
+import { startNewChat } from '@/lib/new-chat';
 import { LogoutButton } from './logout-button';
 
 /**
@@ -21,7 +22,10 @@ export function Sidebar({ user, onNavigate }: { user: PublicUser; onNavigate?: (
             selected row because the empty shell is the new-chat view. */}
         <Link
           href="/"
-          onClick={onNavigate}
+          onClick={() => {
+            startNewChat();
+            onNavigate?.();
+          }}
           aria-current="page"
           className="bg-primary-tint hover:bg-ghost-hover focus-visible:outline-ring flex h-11 items-center gap-2.5 rounded-sm px-3 text-sm font-medium focus-visible:outline-2"
         >

@@ -1,0 +1,102 @@
+'use client';
+
+import { useId } from 'react';
+import { CheckIcon, ChevronDownIcon } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
+import { useTranslations } from 'next-intl';
+import type { ModelInfo, ProviderId } from '@ai-chatbot/shared';
+import { cn } from '@/lib/utils';
+import { isRateLimited } from '@/lib/rate-limited-models';
+import { ProviderDot } from './provider-dot';
+
+interface ModelPickerProps {
+  models: ModelInfo[];
+  value: ModelInfo | null;
+  onChange: (id: string) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+function groupByProvider(models: ModelInfo[]): [ProviderId, ModelInfo[]][] {
+  const groups = new Map<ProviderId, ModelInfo[]>();
+  for (const m of models) {
+    const list = groups.get(m.provider);
+    if (list) list.push(m);
+    else groups.set(m.provider, [m]);
+  }
+  return [...groups];
+}
+
+// Radix DropdownMenu radio group: arrows / Enter / Escape / focus return and the
+// menu*/aria-checked semantics come from Radix. Rate-limited models stay selectable (FR-05).
+export function ModelPicker({ models, value, onChange, open, onOpenChange }: ModelPickerProps) {
+  const t = useTranslations();
+  const baseId = useId();
+  const empty = models.length === 0;
+
+  return (
+    <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
+      <DropdownMenu.Trigger
+        disabled={empty}
+        className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {value ? (
+          <>
+            <ProviderDot provider={value.provider} />
+            <span>{value.label}</span>
+          </>
+        ) : (
+          <span>{t(empty ? 'chat.noModels' : 'chat.chooseModel')}</span>
+        )}
+        <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          className="z-50 max-h-[70vh] min-w-72 overflow-y-auto rounded-lg border border-border bg-surface p-1 text-foreground"
+        >
+          <DropdownMenu.RadioGroup value={value?.id} onValueChange={onChange}>
+            {groupByProvider(models).map(([provider, group]) => (
+              <DropdownMenu.Group key={provider} aria-labelledby={`${baseId}-${provider}`}>
+                <DropdownMenu.Label
+                  id={`${baseId}-${provider}`}
+                  className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                  {t(`providers.${provider}`)}
+                </DropdownMenu.Label>
+                {group.map((m) => (
+                  <DropdownMenu.RadioItem
+                    key={m.id}
+                    value={m.id}
+                    className={cn(
+                      'flex min-h-11 cursor-pointer items-start gap-2 rounded-md px-3 py-2 text-sm outline-none',
+                      'data-[highlighted]:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+                    )}
+                  >
+                    <ProviderDot provider={m.provider} className="mt-1.5" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex items-center gap-2 font-medium">
+                        {m.label}
+                        {isRateLimited(m.id) && (
+                          <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+                            {t('chat.rateLimitedBadge')}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {t(m.descriptionKey)}
+                      </span>
+                    </span>
+                    <DropdownMenu.ItemIndicator>
+                      <CheckIcon aria-hidden="true" className="mt-0.5 size-4" />
+                    </DropdownMenu.ItemIndicator>
+                  </DropdownMenu.RadioItem>
+                ))}
+              </DropdownMenu.Group>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}

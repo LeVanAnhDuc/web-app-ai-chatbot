@@ -18,10 +18,11 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Phần 1 · khung + đăng nhập** (`docs/specs/auth/`) — code xong 10/10 task trên branch `feat/auth`
-(FR-01…03 → xong). Còn lại: review cả branch → PR `feat/auth` → `main` → merge. Sau đó **phần 2**
-(`docs/specs/chat/`, branch `feat/chat`, tách từ `main` mới) rồi phần 3 (`docs/specs/history/`,
-`feat/history`). `design.md` + `plan.md` cả 3 phần đã duyệt (10 + 8 + 4 task); chạy subagent-driven,
+**Phần 2 · chat + chọn model** (`docs/specs/chat/`) — code + docs xong trên branch `feat/chat`
+(FR-04…07, FR-11 → xong; model thật: `gemini-3.5-flash-lite` + `nvidia/nemotron-3.5-lightning:free`,
+xem `server/src/ai/models.config.ts`). Còn lại: review cả branch → PR `feat/chat` → `main` → merge.
+Sau đó **phần 3** (`docs/specs/history/`, branch `feat/history`, tách từ `main` mới). Phần 1
+(`docs/specs/auth/`) đã xong. `design.md` + `plan.md` cả 3 phần đã duyệt (10 + 8 + 4 task); chạy subagent-driven,
 mỗi phần một branch, PR + merge vào `main` rồi mới sang phần sau; người dùng cho phép chạy hết
 không hỏi lại, báo cáo cuối khi xong. Key dev: Gemini + OpenRouter chép tạm từ Match CV
 `server/.env` (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`); Groq + danh mục model đầy đủ thêm cuối chặng.
@@ -30,8 +31,7 @@ không hỏi lại, báo cáo cuối khi xong. Key dev: Gemini + OpenRouter ché
 
 | Việc | Liên quan | Ưu tiên | Vì sao ưu tiên đó |
 | --- | --- | --- | --- |
-| Phần 2 · chat + chọn model (**kế tiếp**, sau khi phần 1 merge) | FR-04 · FR-05 · FR-06 · FR-07 · FR-11 | cao | Lõi sản phẩm; phần 1 đã xong |
-| Phần 3 · lịch sử chat | FR-08 · FR-09 · FR-10 | cao | Hoàn tất bản đầu |
+| Phần 3 · lịch sử chat (**kế tiếp**, sau khi phần 2 merge) | FR-08 · FR-09 · FR-10 | cao | Hoàn tất bản đầu; phần 2 đã xong |
 | Người dùng gắn API key riêng | — | sau | Đã hứa trong yêu cầu ban đầu, ngoài bản đầu |
 | Ngân sách ngữ cảnh theo từng model (Gemini ~1M token, OpenRouter ~128k) thay cho 24 000 ký tự chung | FR-04 | sau | Người dùng chọn bảo thủ trước; nâng lên thì AI nhớ cuộc chat dài hơn nhưng nhanh hết hạn mức token/phút hơn |
 | Nén lịch sử cũ bằng tóm tắt AI khi vượt ngân sách | FR-04 | sau | Giữ ý đầu cuộc chat dài; tốn thêm lượt key mỗi lần tóm tắt |
@@ -45,3 +45,14 @@ không hỏi lại, báo cáo cuối khi xong. Key dev: Gemini + OpenRouter ché
 | Khoá một-stream-mỗi-cuộc-chat (phần 2) | Khoá trong bộ nhớ tiến trình — chạy nhiều instance server thì không còn đúng | Dev và bản đầu chạy một tiến trình | Trước khi chạy > 1 instance (chuyển sang khoá DB / advisory lock) |
 | `server/src/auth` — refresh token | Không lưu refresh token → không thu hồi được: đăng xuất chỉ xoá cookie, token lộ còn dùng được 30 ngày, đổi mật khẩu không đăng xuất máy khác (ADR-0004) | Người dùng chọn làm JWT đơn giản trước | Trước khi mở app cho người ngoài dùng, hoặc khi làm đổi mật khẩu / quên mật khẩu |
 | `server/src/app.module.ts` — rate limit (NFR-SEC-03) | Đếm trong bộ nhớ tiến trình, **theo từng route theo từng IP** (register, login, refresh mỗi cái 10 req/phút, không cộng dồn); đứng sau reverse proxy thì mọi người cùng một IP trừ khi gọi `app.set('trust proxy', …)` | Dev và bản đầu chạy một tiến trình, không có proxy | Trước khi deploy sau proxy / chạy > 1 instance (kho đếm dùng chung + `trust proxy`) |
+| `server/src/chat/context.ts` — ngân sách ngữ cảnh | Mọi model dùng chung 24 000 ký tự lịch sử, cắt bớt tin cũ nhất, không nén/tóm tắt (hai dòng ưu tiên "sau" ở Việc tiếp theo) | Người dùng quyết định: bảo thủ trước để khỏi chạm hạn mức token/phút của key miễn phí | Khi cuộc chat dài làm AI mất ngữ cảnh đáng kể, hoặc khi thêm model có hạn mức khác hẳn |
+| Groq + danh mục model đầy đủ | Phần 2 chỉ có 2 model (Gemini 3.5 Flash-Lite, Nemotron 3.5 Lightning `:free`); `GROQ_API_KEY` được đọc nhưng chưa có model Groq nào | Giữ phần 2 nhỏ, model miễn phí đổi nhanh nên chốt danh mục ở cuối dự án | Cuối dự án, trước khi coi bản đầu là hoàn tất |
+| Model OpenRouter miễn phí — `PROVIDER_TIMEOUT` | Request đầu lúc model lạnh có thể quá hạn: hạn "chờ chữ đầu tiên" chỉ đếm text, thời gian model "suy nghĩ" (reasoning) cũng tính vào. Quan sát thật khi chạy live | Model `:free` không đảm bảo độ trễ; tăng hạn sẽ làm lỗi thật chậm hiện ra | Khi người dùng gặp thường xuyên, hoặc khi đổi sang model trả phí |
+| Client — nút sao chép | `navigator.clipboard` không có ở ngữ cảnh không an toàn (HTTP, không phải localhost): sao chép thất bại âm thầm, không báo gì | Dev chạy trên localhost; deploy sẽ là HTTPS | Trước khi deploy qua HTTP hoặc khi có báo cáo |
+| Dừng trước khi server tạo cuộc chat mới, rồi tạo lại | Cuộc chat mới chưa kịp có trên server → "tạo lại" báo cuộc chat không còn (cửa sổ hẹp) | Cửa sổ rất hẹp (dừng ngay giây đầu của tin đầu tiên); sửa cần đồng bộ thêm trạng thái tạo cuộc chat | Khi có người gặp, hoặc khi làm lại luồng tạo cuộc chat ở phần 3 |
+| Client — tạo lại thất bại rồi khôi phục câu cũ | Nhấp nháy một khung hình khi khôi phục câu trả lời cũ sau một lần tạo lại lỗi | Chỉ là thẩm mỹ, dữ liệu đúng | Khi dọn UI chat |
+| Client — dừng sát lúc server lưu xong (stop-race) | Có thể hiện câu trả lời cũ cho tới khi tải lại trang | Cửa sổ hẹp, tải lại là đúng; khoá thật cần giao thức xác nhận dừng | Khi có người gặp, hoặc khi thêm hàng đợi/resume stream |
+| `POST /chat` — rate limit theo người dùng | Không có giới hạn theo tài khoản: một tài khoản gửi liên tục có thể đốt hết hạn mức key miễn phí dùng chung của mọi người; khoá chỉ theo từng cuộc chat (một stream mỗi cuộc) nên mở nhiều cuộc chat là né được | Bản đầu ít người dùng, đã có rate limit theo IP cho auth; hạn mức riêng cần chọn con số theo dữ liệu dùng thật | Trước khi mở app cho người ngoài dùng |
+| Client — dừng sớm rồi báo "Đã trả lời xong" | Dừng trước khi có chữ nào: vùng đọc cho trình đọc màn hình vẫn thông báo "Đã trả lời xong" dù câu trả lời bị dừng | Chỉ lệch thông báo phụ trợ; nhãn "Đã dừng" trên màn hình đúng | Khi dọn a11y của khung chat |
+| Khung lỗi `MODEL_UNAVAILABLE` | Khung không có nút nào (không phải lỗi gửi lại được, cũng không phải lỗi nhà cung cấp nên không có "Gửi bằng model khác") — người dùng phải tự mở bộ chọn model | Model bị gỡ khỏi danh mục là hiếm; danh sách model tải lại sẽ tự bỏ model chết | Khi model đổi thường xuyên, hoặc có người bị kẹt ở khung này |
+| Kiểm tra live khung lỗi `RATE_LIMITED` / `UNAVAILABLE` | Hai khung này mới kiểm bằng test, chưa thử thật với key hỏng/hết hạn mức | Key miễn phí khó ép đúng lỗi theo ý; khung `PROVIDER_TIMEOUT` đã thấy thật | Khi có dịp key hết hạn mức, hoặc trước khi mở cho người ngoài |

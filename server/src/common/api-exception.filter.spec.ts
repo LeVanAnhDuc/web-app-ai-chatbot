@@ -85,6 +85,40 @@ describe('ApiExceptionFilter generic mapping', () => {
   });
 });
 
+describe('ApiExceptionFilter after headers were sent', () => {
+  it('ends the response instead of writing JSON', () => {
+    const json = vi.fn();
+    const end = vi.fn();
+    const res = {
+      headersSent: true,
+      getHeader: () => undefined,
+      getHeaders: () => ({}),
+      status: vi.fn().mockReturnValue({ json }),
+      end,
+    };
+    const host = {
+      switchToHttp: () => ({
+        getResponse: () => res,
+        getRequest: () => ({ method: 'POST', path: '/chat' }),
+      }),
+    } as unknown as ArgumentsHost;
+    const filter = new ApiExceptionFilter();
+    const logged = vi
+      .spyOn(
+        (filter as unknown as { logger: { error: () => void } }).logger,
+        'error',
+      )
+      .mockImplementation(() => undefined);
+
+    filter.catch(new HttpException('x', 404), host);
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(json).not.toHaveBeenCalled();
+    expect(end).toHaveBeenCalledOnce();
+    expect(logged).toHaveBeenCalledOnce();
+  });
+});
+
 describe('ApiExceptionFilter throttling', () => {
   it('reads retryAfterSeconds from the named-throttler header', () => {
     const out = run(new ThrottlerException(), { 'Retry-After-auth': '42' });

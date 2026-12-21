@@ -7,6 +7,11 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'FORBIDDEN_ORIGIN',
   'NOT_FOUND',
+  'PROVIDER_RATE_LIMITED',
+  'PROVIDER_TIMEOUT',
+  'PROVIDER_UNAVAILABLE',
+  'CHAT_DUPLICATE',
+  'CHAT_BUSY',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -19,11 +24,14 @@ export const FIELD_ERROR_CODES = [
   'PASSWORD_TOO_LONG',
   'PASSWORD_NEEDS_LETTER_AND_DIGIT',
   'PASSWORD_SAME_AS_EMAIL',
+  'MODEL_UNAVAILABLE',
+  'MESSAGE_EMPTY',
+  'MESSAGE_TOO_LONG',
 ] as const;
 export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
 
 export interface ApiErrorBody {
   code: ErrorCode;
-  fields?: Partial<Record<'email' | 'password', FieldErrorCode>>;
+  fields?: Partial<Record<string, FieldErrorCode>>;
   retryAfterSeconds?: number;
 }

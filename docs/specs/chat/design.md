@@ -60,6 +60,8 @@ mình đề xuất, người dùng chưa phản đối:
 
 Một mảng cấu hình, sửa là đổi danh sách, không sửa logic:
 `{ id: 'gemini-2.5-flash', provider: 'gemini', label: 'Gemini 2.5 Flash', descriptionKey: 'models.gemini-2.5-flash', providerModelId: 'gemini-2.5-flash', contextChars: 24000 }`.
+> **Ghi chú 2026-12-21 (khi build):** `gemini-2.5-flash` trả 404 "no longer available to new users" nên bản đã ship dùng `gemini-3.5-flash-lite` (id app `gemini-flash-lite`) và `nvidia/nemotron-3.5-lightning:free` (id app `nemotron-lightning`) — nguồn đúng là `models.config.ts`. Khoá chính `Message` cũng đã đổi thành `(conversationId, id)` — xem ADR-0006. Phần còn lại của tài liệu giữ nguyên như lúc duyệt.
+
 Bản đầu: **một model Gemini + một model OpenRouter `:free`** đủ để chạy và test; danh sách đầy đủ
 thêm ở cuối chặng. Model đầu tiên khả dụng là mặc định. `provider` ∈ `gemini | openrouter | groq`
 — màu rail lấy theo `provider` từ token `--provider-*`. Mô tả ngắn (dòng phụ trong ô chọn) nằm ở

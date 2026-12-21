@@ -1,44 +1,17 @@
 import { Transform } from 'class-transformer';
-import { registerDecorator } from 'class-validator';
-import type { ValidationOptions } from 'class-validator';
 import {
   emailError,
   normalizeEmail,
   passwordError,
   PASSWORD_MAX,
 } from '@ai-chatbot/shared';
+import { FieldRule as RawFieldRule } from '../../common/field-rule.js';
 
-/**
- * Passes when `check` returns no error code; otherwise the code itself is the
- * constraint message, which `validationExceptionFactory` reads as the field code.
- */
-function FieldRule(
-  check: (value: string, object: object) => string | null,
-  options?: ValidationOptions,
-) {
-  return (target: object, propertyName: string): void => {
-    registerDecorator({
-      name: 'fieldRule',
-      target: target.constructor,
-      propertyName,
-      options,
-      validator: {
-        validate(value: unknown, args): boolean {
-          return (
-            typeof value === 'string' && check(value, args!.object) === null
-          );
-        },
-        defaultMessage(args): string {
-          const value = args?.value;
-          return (
-            (typeof value === 'string' && args
-              ? check(value, args.object)
-              : null) ?? 'REQUIRED'
-          );
-        },
-      },
-    });
-  };
+/** The auth fields are strings: anything else is simply REQUIRED. */
+function FieldRule(check: (value: string, object: object) => string | null) {
+  return RawFieldRule((value, object) =>
+    typeof value === 'string' ? check(value, object) : 'REQUIRED',
+  );
 }
 
 /** Cheap length gate first, so a huge password never reaches argon2. */
