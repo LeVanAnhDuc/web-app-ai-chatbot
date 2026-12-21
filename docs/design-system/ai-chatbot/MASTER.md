@@ -142,7 +142,7 @@ White surface, `--radius-xl`, `--shadow-float`, 1px `--color-input-border`. Text
 16px text, 44px height, 1px `--color-input-border`, `--radius-md`. Focus: 2px `--color-ring` outline, 2px offset. Label above, always visible; error text below in destructive, linked with `aria-describedby`.
 
 ### Sidebar
-`--color-background`. Rows `--radius-sm`, 40px tall; selected row `--color-primary-tint`. Groups by date ("Hôm nay", "7 ngày trước", "Cũ hơn") in `--text-xs` muted, sentence case.
+`--color-background`. Rows `--radius-sm`, 44px tall (touch target, NFR-A11Y-03); selected row `--color-primary-tint`. Groups by date ("Hôm nay", "7 ngày trước", "Cũ hơn") in `--text-xs` muted, sentence case.
 "Cuộc chat mới" is a row, not a button: no background, no border; hover and selected (on an empty new chat) use the same states as history rows.
 
 ### Menus (row ⋯ menu, chat options)
