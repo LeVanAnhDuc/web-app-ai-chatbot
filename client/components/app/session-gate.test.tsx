@@ -1,18 +1,24 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 
-const { refreshOnce, replace, refresh, nav } = vi.hoisted(() => ({
-  refreshOnce: vi.fn(),
-  replace: vi.fn(),
-  refresh: vi.fn(),
-  nav: { pathname: '/', search: '' },
-}));
+const { refreshOnce, replace, refresh, router, nav } = vi.hoisted(() => {
+  const replace = vi.fn();
+  const refresh = vi.fn();
+  return {
+    refreshOnce: vi.fn(),
+    replace,
+    refresh,
+    router: { replace, refresh },
+    nav: { pathname: '/', search: '' },
+  };
+});
 
 vi.mock('@/lib/api', () => ({ refreshOnce }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace, refresh }),
+  // Stable identity, like the real router: the gate's effect depends on it.
+  useRouter: () => router,
   usePathname: () => nav.pathname,
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
@@ -47,6 +53,37 @@ describe('SessionGate', () => {
     setup();
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('stops spinning when the server still sees no session after a refresh', async () => {
+    vi.useFakeTimers();
+    try {
+      nav.pathname = '/c/abc';
+      refreshOnce.mockResolvedValue(true);
+      setup();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent(messages.app.sessionFailed);
+      expect(screen.getByRole('link', { name: messages.app.sessionRelogin })).toHaveAttribute(
+        'href',
+        '/login?next=%2Fc%2Fabc',
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: messages.app.sessionRetry }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(refreshOnce).toHaveBeenCalledTimes(2);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sends the visitor to /login with the current path as next when refresh fails', async () => {

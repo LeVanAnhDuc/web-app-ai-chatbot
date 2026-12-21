@@ -9,7 +9,7 @@ import { LogoutButton } from './logout-button';
  * Shared by the fixed desktop sidebar and the mobile drawer. The body between the
  * "new chat" row and the footer is the slot part 3 fills with conversation history.
  */
-export function Sidebar({ user }: { user: PublicUser }) {
+export function Sidebar({ user, onNavigate }: { user: PublicUser; onNavigate?: () => void }) {
   const t = useTranslations('app');
   return (
     <div className="flex h-full flex-col">
@@ -21,6 +21,7 @@ export function Sidebar({ user }: { user: PublicUser }) {
             selected row because the empty shell is the new-chat view. */}
         <Link
           href="/"
+          onClick={onNavigate}
           aria-current="page"
           className="bg-primary-tint hover:bg-ghost-hover focus-visible:outline-ring flex h-11 items-center gap-2.5 rounded-sm px-3 text-sm font-medium focus-visible:outline-2"
         >
@@ -32,7 +33,7 @@ export function Sidebar({ user }: { user: PublicUser }) {
           <p className="text-muted-foreground px-3 py-2 text-sm">{t('emptyHistory')}</p>
         </div>
       </nav>
-      <div className="border-border flex items-center gap-2 border-t px-3 py-2">
+      <div className="border-border relative flex items-center gap-2 border-t px-3 py-2">
         <span
           aria-hidden="true"
           className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold"

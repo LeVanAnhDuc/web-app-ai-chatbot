@@ -76,6 +76,10 @@
   },
   "app": {
     "sessionChecking": "Đang kiểm tra phiên đăng nhập",
+    "sessionFailed": "Không kiểm tra được phiên đăng nhập.",
+    "sessionRetry": "Thử lại",
+    "sessionRelogin": "Đăng nhập lại",
+    "logoutFailed": "Chưa đăng xuất được. Kiểm tra kết nối rồi thử lại.",
     "openHistory": "Mở lịch sử chat",
     "closeHistory": "Đóng lịch sử chat",
     "historyTitle": "Lịch sử chat",

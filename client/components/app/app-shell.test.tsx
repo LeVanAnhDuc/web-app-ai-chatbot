@@ -65,10 +65,24 @@ describe('AppShell', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
   });
 
-  it('still navigates to /login when logout fails', async () => {
+  it('fails closed: stays, shows an alert and allows a retry when logout fails', async () => {
     apiFetch.mockRejectedValueOnce(new Error('network'));
     const u = setup();
     await u.click(screen.getByRole('button', { name: messages.app.logout }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(messages.app.logoutFailed);
+    expect(replace).not.toHaveBeenCalled();
+
+    apiFetch.mockResolvedValueOnce(undefined);
+    await u.click(screen.getByRole('button', { name: messages.app.logout }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes the drawer when a link inside it is activated', async () => {
+    const u = setup();
+    await u.click(screen.getByRole('button', { name: messages.app.openHistory }));
+    const dialog = await screen.findByRole('dialog');
+    await u.click(within(dialog).getByRole('link', { name: messages.app.newChat }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });

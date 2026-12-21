@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Sidebar } from './sidebar';
@@ -9,8 +9,9 @@ import { TopBar } from './top-bar';
 
 export function AppShell({ user, children }: { user: PublicUser; children: ReactNode }) {
   const t = useTranslations('app');
+  const [open, setOpen] = useState(false);
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={setOpen}>
       <div className="flex min-h-dvh">
         <aside className="bg-background border-border fixed inset-y-0 left-0 hidden w-[var(--sidebar-width)] border-r lg:block">
           <Sidebar user={user} />
@@ -23,7 +24,7 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
       <SheetContent side="left" closeLabel={t('closeHistory')} className="w-[300px] gap-0 p-0">
         <SheetTitle className="sr-only">{t('historyTitle')}</SheetTitle>
         <SheetDescription className="sr-only">{t('historyTitle')}</SheetDescription>
-        <Sidebar user={user} />
+        <Sidebar user={user} onNavigate={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
   );
