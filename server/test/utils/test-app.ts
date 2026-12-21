@@ -6,10 +6,20 @@ import { loadEnv } from '../../src/config/env.js';
 
 export { applyAppConfig };
 
-/** Boots the app exactly like main.ts, against DATABASE_URL_TEST. */
-export async function createTestApp(): Promise<INestApplication> {
+/**
+ * Boots the app exactly like main.ts, against DATABASE_URL_TEST.
+ * Provider keys are blanked (a dev `.env` may hold real ones, and tests must
+ * never reach a real provider); pass `envOverrides` to set fake ones.
+ */
+export async function createTestApp(
+  envOverrides: Record<string, string | undefined> = {},
+): Promise<INestApplication> {
   const env = loadEnv({
     ...process.env,
+    GEMINI_API_KEY: undefined,
+    OPENROUTER_API_KEY: undefined,
+    GROQ_API_KEY: undefined,
+    ...envOverrides,
     NODE_ENV: 'test',
     DATABASE_URL: process.env.DATABASE_URL_TEST,
   });

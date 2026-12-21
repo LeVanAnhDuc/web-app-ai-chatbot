@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ENV } from './config/env.token.js';
 import type { Env } from './config/env.js';
@@ -20,6 +21,7 @@ export class AppModule {
         PrismaModule,
         UsersModule,
         AuthModule,
+        AiModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

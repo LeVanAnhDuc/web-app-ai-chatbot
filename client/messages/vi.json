@@ -125,5 +125,13 @@
     "PROVIDER_TIMEOUT": "Thử lại, hoặc gửi lại bằng model khác.",
     "PROVIDER_UNAVAILABLE": "Kiểm tra kết nối rồi thử lại, hoặc gửi lại bằng model khác.",
     "CHAT_BUSY": "Đợi tab kia trả lời xong rồi thử lại."
+  },
+  "models": {
+    "gemini-flash-lite": {
+      "description": "Nhanh và nhẹ, hợp với hỏi đáp hằng ngày."
+    },
+    "nemotron-lightning": {
+      "description": "Mô hình miễn phí qua OpenRouter, trả lời nhanh."
+    }
   }
 }
