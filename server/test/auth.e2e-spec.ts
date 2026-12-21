@@ -105,8 +105,10 @@ describe.skipIf(!hasDb)('register (e2e)', () => {
     const cookies = setCookies(res);
     expect(cookies.access_token).toContain('HttpOnly');
     expect(cookies.access_token).toContain('Path=/;');
+    expect(cookies.access_token).toContain('SameSite=Lax');
     expect(cookies.refresh_token).toContain('HttpOnly');
     expect(cookies.refresh_token).toContain('Path=/api/auth');
+    expect(cookies.refresh_token).toContain('SameSite=Lax');
   });
 
   it('409 AUTH_EMAIL_TAKEN for the same email (any case)', async () => {

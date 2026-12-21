@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import 'dotenv/config';
 import pg from 'pg';
+import { assertSafeTestDatabase } from './utils/test-database.js';
 
 /** Creates the test database if absent, then applies migrations to it. */
 export default async function globalSetup(): Promise<void> {
   const url = process.env.DATABASE_URL_TEST;
   if (!url) return; // e2e suite skips itself, see health.e2e-spec.ts
+  assertSafeTestDatabase(url, process.env.DATABASE_URL);
 
   const target = new URL(url);
   const dbName = decodeURIComponent(target.pathname.slice(1));
