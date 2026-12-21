@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuthModule } from './auth/auth.module.js';
 import { ENV } from './config/env.token.js';
 import type { Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
@@ -13,7 +15,12 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [PrismaModule, UsersModule],
+      imports: [
+        ThrottlerModule.forRoot([{ name: 'auth', ttl: 60_000, limit: 10 }]),
+        PrismaModule,
+        UsersModule,
+        AuthModule,
+      ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],
       exports: [ENV],

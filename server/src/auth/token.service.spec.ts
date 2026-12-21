@@ -68,6 +68,19 @@ describe('TokenService', () => {
     expect(await tokens.verifyRefresh(refresh)).toBeNull();
   });
 
+  it('rejects a token signed with the right secret but another algorithm (HS512)', async () => {
+    const access = await jwt.signAsync(
+      { sub: 'u1' },
+      { secret: env.JWT_ACCESS_SECRET, expiresIn: 60, algorithm: 'HS512' },
+    );
+    const refresh = await jwt.signAsync(
+      { sub: 'u1', typ: 'refresh' },
+      { secret: env.JWT_REFRESH_SECRET, expiresIn: 60, algorithm: 'HS512' },
+    );
+    expect(await tokens.verifyAccess(access)).toBeNull();
+    expect(await tokens.verifyRefresh(refresh)).toBeNull();
+  });
+
   it('returns null for garbage and for tokens without a subject', async () => {
     expect(await tokens.verifyAccess('not-a-jwt')).toBeNull();
     expect(await tokens.verifyRefresh('')).toBeNull();

@@ -52,38 +52,48 @@ export class ApiExceptionFilter implements ExceptionFilter {
       };
     }
 
-    if (exception instanceof HttpException) {
-      switch (exception.getStatus()) {
-        case HttpStatus.BAD_REQUEST:
-          return {
-            status: 400,
-            body: { code: 'VALIDATION_FAILED' },
-          };
-        case HttpStatus.UNAUTHORIZED:
-          return { status: 401, body: { code: 'UNAUTHENTICATED' } };
-        case HttpStatus.NOT_FOUND:
-          return { status: 404, body: { code: 'NOT_FOUND' } };
-        case HttpStatus.TOO_MANY_REQUESTS:
-          return { status: 429, body: { code: 'RATE_LIMITED' } };
-      }
-    } else if (this.isBodyParserError(exception)) {
+    // Nest HttpExceptions and body-parser errors (malformed JSON, 413) both
+    // carry a numeric status; anything else is an unexpected failure.
+    const status = this.statusOf(exception);
+    if (status === 401) {
+      return { status: 401, body: { code: 'UNAUTHENTICATED' } };
+    }
+    if (status === 404) return { status: 404, body: { code: 'NOT_FOUND' } };
+    if (status === 429) return { status: 429, body: { code: 'RATE_LIMITED' } };
+    if (status !== undefined && status >= 400 && status < 500) {
       return { status: 400, body: { code: 'VALIDATION_FAILED' } };
     }
-
     return { status: 500, body: { code: 'INTERNAL' } };
   }
 
-  /** Malformed JSON etc. - raised by express body-parser, not an HttpException. */
-  private isBodyParserError(exception: unknown): boolean {
-    const status = (exception as { status?: unknown } | null)?.status;
-    return status === 400;
+  private statusOf(exception: unknown): number | undefined {
+    if (exception instanceof HttpException) return exception.getStatus();
+    if (typeof exception !== 'object' || exception === null) return undefined;
+    const err = exception as {
+      status?: unknown;
+      statusCode?: unknown;
+      type?: unknown;
+    };
+    // body-parser's payload-too-large error is not an HttpException.
+    if (err.type === 'entity.too.large') return 413;
+    const status = err.status ?? err.statusCode;
+    return typeof status === 'number' ? status : undefined;
   }
 
   /**
-   * ThrottlerGuard sets `Retry-After` (seconds) on the response before throwing.
+   * ThrottlerGuard sets `Retry-After-<throttler name>` (seconds) on the response
+   * before throwing; the unsuffixed name is only used by the `default` throttler.
    */
   private retryAfter(res: Response): { retryAfterSeconds?: number } {
-    const seconds = Number(res.getHeader('Retry-After'));
+    const header = [
+      'Retry-After',
+      ...Object.keys(res.getHeaders?.() ?? {}).filter((h) =>
+        h.toLowerCase().startsWith('retry-after-'),
+      ),
+    ]
+      .map((name) => res.getHeader(name))
+      .find((value) => value !== undefined);
+    const seconds = Number(header);
     return Number.isFinite(seconds) && seconds > 0
       ? { retryAfterSeconds: Math.ceil(seconds) }
       : {};
