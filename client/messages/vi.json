@@ -110,6 +110,20 @@
     "PASSWORD_TOO_SHORT": "Mật khẩu quá ngắn.",
     "PASSWORD_TOO_LONG": "Mật khẩu quá dài.",
     "PASSWORD_NEEDS_LETTER_AND_DIGIT": "Mật khẩu cần có cả chữ cái và chữ số.",
-    "PASSWORD_SAME_AS_EMAIL": "Mật khẩu không được trùng với email."
+    "PASSWORD_SAME_AS_EMAIL": "Mật khẩu không được trùng với email.",
+    "PROVIDER_RATE_LIMITED": "{provider} đã hết hạn mức miễn phí",
+    "PROVIDER_TIMEOUT": "{provider} phản hồi quá lâu",
+    "PROVIDER_UNAVAILABLE": "{provider} đang không phản hồi",
+    "CHAT_DUPLICATE": "Tin nhắn này đã được gửi trước đó.",
+    "CHAT_BUSY": "Cuộc chat này đang trả lời ở một tab khác.",
+    "MODEL_UNAVAILABLE": "Model này hiện không dùng được. Hãy chọn model khác.",
+    "MESSAGE_EMPTY": "Hãy nhập nội dung tin nhắn.",
+    "MESSAGE_TOO_LONG": "Tin nhắn quá dài."
+  },
+  "errorBodies": {
+    "PROVIDER_RATE_LIMITED": "Thử lại sau khoảng 1 phút, hoặc gửi lại bằng model khác.",
+    "PROVIDER_TIMEOUT": "Thử lại, hoặc gửi lại bằng model khác.",
+    "PROVIDER_UNAVAILABLE": "Kiểm tra kết nối rồi thử lại, hoặc gửi lại bằng model khác.",
+    "CHAT_BUSY": "Đợi tab kia trả lời xong rồi thử lại."
   }
 }

@@ -19,6 +19,15 @@ describe('errorKey', () => {
   });
 });
 
+describe('errorBodies', () => {
+  it.each(['PROVIDER_RATE_LIMITED', 'PROVIDER_TIMEOUT', 'PROVIDER_UNAVAILABLE', 'CHAT_BUSY'])(
+    '%s has a body sentence in vi.json',
+    (code) => {
+      expect(typeof lookup(`errorBodies.${code}`)).toBe('string');
+    },
+  );
+});
+
 describe('apiErrorKey', () => {
   it('maps a network ApiError (status 0, null body) to errors.NETWORK', () => {
     expect(apiErrorKey(new ApiError(0, null))).toBe('errors.NETWORK');
