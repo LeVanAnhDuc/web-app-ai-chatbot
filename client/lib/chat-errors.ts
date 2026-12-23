@@ -33,7 +33,12 @@ export function chatErrorCode(error: unknown): ChatErrorCode {
     const body = JSON.parse(message) as { code?: unknown; fields?: unknown };
     const code = asErrorCode(body.code);
     if (code === 'VALIDATION_FAILED') {
-      return fieldCode(body.fields, 'modelId') ?? fieldCode(body.fields, 'message') ?? code;
+      return (
+        fieldCode(body.fields, 'skillId') ??
+        fieldCode(body.fields, 'modelId') ??
+        fieldCode(body.fields, 'message') ??
+        code
+      );
     }
     if (code) return code;
   } catch {

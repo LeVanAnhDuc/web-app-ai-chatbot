@@ -1,6 +1,7 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { generateId } from 'ai';
 import { useTranslations } from 'next-intl';
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -18,8 +19,9 @@ import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
 import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
 import { markRateLimited } from '@/lib/rate-limited-models';
+import { skillsKey, skillsQuery } from '@/lib/skills';
 import { useConversationTitle } from '@/lib/use-conversation-title';
-import { Composer, type ComposerHandle } from './composer';
+import { Composer, type ComposerHandle, type SkillRef } from './composer';
 import { ConversationGone } from './conversation-gone';
 import { MessageList } from './message-list';
 import { ModelPicker } from './model-picker';
@@ -40,6 +42,13 @@ export interface ChatViewProps {
   onStreamEnd?(id: string): void;
 }
 
+/** What a user message says and the skill it calls, kept until the server has it. */
+interface SentText {
+  id: string;
+  text: string;
+  metadata?: ChatMessage['metadata'];
+}
+
 /** An edit the server has not accepted yet: every send still has to name what it replaces. */
 interface PendingEdit {
   target: string;
@@ -49,9 +58,9 @@ interface PendingEdit {
    */
   removes: string[];
   /** The edited message, then any typed after it while the edit was unconfirmed. */
-  sent: { id: string; text: string }[];
+  sent: SentText[];
   /** Unconfirmed texts the edit takes off the screen: given back if it does not happen. */
-  dropped: { id: string; text: string }[];
+  dropped: SentText[];
   /** An attempt ended without an answer from the server, so it may have gone through. */
   uncertain: boolean;
   /** The server turned the first attempt down, so nothing was deleted. */
@@ -163,13 +172,14 @@ export function ChatView({
   const tApp = useTranslations('app');
   const tProviders = useTranslations('providers');
   const tErrors = useTranslations('errors');
+  const qc = useQueryClient();
   const topBarSlot = useContext(TopBarSlotContext);
   const { models, status: modelsStatus, retry: retryModels } = useModels();
   const [selected, selectModel] = useSelectedModel(models);
   const [title, setTitle] = useConversationTitle(id, initialTitle);
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState<'composer' | 'topbar' | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   // Set when the error panel opened the picker: the model that failed. Picking another
   // one then resends (FR-07); closing the picker with no change drops it.
   const resendFrom = useRef<string | null>(null);
@@ -182,8 +192,8 @@ export function ChatView({
     live.sync(selected?.id ?? '', { onConversationActivity, onStreamEnd });
   });
 
-  // The sent message being edited, and the text its box opens on.
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  // The sent message being edited, and the text and skill its box opens on.
+  const [editing, setEditing] = useState<SentText | null>(null);
   // Messages the server never confirmed: they may not be stored, so they cannot be edited.
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(() => new Set());
   /** The server's copy shows these messages, so they can be edited. */
@@ -278,8 +288,27 @@ export function ChatView({
     (chatErrorCode(error) === 'CHAT_DUPLICATE' || targetGone || conflict) &&
     !reloadFailed;
 
+  /** Unsent texts go back to the composer, with the skill of the first one that calls any. */
+  function giveBack(texts: SentText[]): void {
+    const { skillName, skillId } = texts.find((m) => m.metadata?.skillName)?.metadata ?? {};
+    const text = texts.map((m) => m.text).join('\n\n');
+    const known = skillName && skillId ? { id: skillId, name: skillName } : null;
+    composer.current?.putBack(text, known);
+    if (!skillName || known) return;
+    // Only the name is known after a reload. A stored copy cannot be sent with a new
+    // message, so it calls the skill that has that name now, if there still is one.
+    // The text does not wait for the list.
+    void qc
+      .fetchQuery(skillsQuery)
+      .catch(() => [])
+      .then((skills) => {
+        const skill = skills.find((s) => s.name === skillName);
+        if (skill) composer.current?.addSkill(text, { id: skill.id, name: skill.name });
+      });
+  }
+
   /** Nothing typed is lost to a reload: what `stored` does not have is sent or given back. */
-  const recoverTexts = useEffectEvent((stored: ChatMessage[], edit: PendingEdit) => {
+  const recoverTexts = useEffectEvent(async (stored: ChatMessage[], edit: PendingEdit) => {
     const ids = new Set(stored.map((m) => m.id));
     const lost = edit.sent.filter((m) => !ids.has(m.id));
     const [first] = lost;
@@ -287,11 +316,11 @@ export function ChatView({
     if (lost.length < edit.sent.length) {
       // The edit did go through; only what was typed after it is missing.
       if (lost.length === 1 && first === edit.sent.at(-1) && selected !== null) {
-        void submit(first.text);
+        void submit(first.text, first.metadata);
         return;
       }
-      composer.current?.putBack(lost.map((m) => m.text).join('\n\n'));
       toast(t('putBack'));
+      giveBack(lost);
       return;
     }
     toast(t('changedElsewhere'));
@@ -300,8 +329,9 @@ export function ChatView({
       ...edit.dropped.filter((m) => !ids.has(m.id)),
       ...(reopen ? lost.slice(1) : lost),
     ];
-    if (rest.length > 0) composer.current?.putBack(rest.map((m) => m.text).join('\n\n'));
-    if (reopen) setEditing({ id: edit.target, text: first.text });
+    // The box last: it takes the focus.
+    if (rest.length > 0) giveBack(rest);
+    if (reopen) setEditing({ ...first, id: edit.target });
   });
   const takeStored = useEffectEvent((page: MessagePage) => {
     markChanged(id); // the page as first loaded is out of date
@@ -322,7 +352,7 @@ export function ChatView({
         takeStored(res);
         live.setEdit(null);
         clearError();
-        if (edit) recoverTexts(res.messages, edit);
+        if (edit) void recoverTexts(res.messages, edit);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -332,6 +362,31 @@ export function ChatView({
       cancelled = true;
     };
   }, [reloading, error, id, live, clearError]);
+
+  // SKILL_NOT_FOUND: the skill was deleted since the list was loaded, and the server stored
+  // nothing. Take the message back into the box instead of leaving one that cannot be retried.
+  const skillGone = error !== undefined && chatErrorCode(error) === 'SKILL_NOT_FOUND';
+  const titledBySend = useRef(false);
+  const takeBackUnsent = useEffectEvent(() => {
+    const last = messages.at(-1);
+    if (last?.role === 'user') {
+      setMessages(messages.slice(0, -1));
+      const { edit } = live;
+      if (edit) live.setEdit({ ...edit, sent: edit.sent.filter((m) => m.id !== last.id) });
+      composer.current?.putBack(messageText(last));
+      // A question left without an answer keeps its way to ask again.
+      if (messages.at(-2)?.role === 'user') setStopped(true);
+    }
+    if (titledBySend.current) setTitle(null);
+    clearError();
+    toast.error(tErrors('SKILL_NOT_FOUND'));
+    void qc.invalidateQueries({ queryKey: skillsKey });
+  });
+  useEffect(() => {
+    // Once per error: clearError ends it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (skillGone) takeBackUnsent();
+  }, [skillGone]);
 
   // Browser back/forward shows this page with the messages it first had. Skipped once
   // something else happened here: the server checks an edit made on old messages anyway.
@@ -372,8 +427,9 @@ export function ChatView({
   }
 
   /** Resolves once the answer has ended, one way or another. */
-  function submit(text: string): Promise<void> {
+  function submit(text: string, metadata?: ChatMessage['metadata']): Promise<void> {
     const chatTitle = title ?? makeTitle(text);
+    titledBySend.current = title === null;
     if (title === null) setTitle(chatTitle);
     live.keepSnapshot(null);
     setStopped(false);
@@ -382,21 +438,23 @@ export function ChatView({
     live.queueActivity({ id, title: chatTitle });
     const messageId = generateId();
     startRequest(messageId);
-    live.edit?.sent.push({ id: messageId, text });
+    live.edit?.sent.push({ id: messageId, text, metadata });
     // `parts` rather than `text`: the message then joins the list in this very tick, so an
     // edit of the first message never shows an empty chat in between.
-    return sendMessage({ id: messageId, role: 'user', parts: [{ type: 'text', text }] });
+    return sendMessage({ id: messageId, role: 'user', parts: [{ type: 'text', text }], metadata });
   }
 
-  function send(text: string) {
+  function send(text: string, skill: SkillRef | null = null) {
     const clean = text.trim();
-    if (canSend && clean !== '') void submit(clean);
+    if (!canSend || clean === '') return;
+    void submit(clean, skill ? { skillName: skill.name, skillId: skill.id } : undefined);
   }
 
   /** Edit: what follows the message goes away here at once, on the server when it accepts. */
-  async function submitEdit(text: string) {
+  async function submitEdit(text: string, keepSkill: boolean) {
     if (!canSend || !editing) return;
     const target = editing.id;
+    const metadata = keepSkill ? { ...editing.metadata, skillFrom: target } : undefined;
     const before = messages;
     const previous = live.edit;
     const later = all.slice(all.findIndex((m) => m.id === target) + 1);
@@ -412,7 +470,7 @@ export function ChatView({
         ...(previous?.dropped ?? []),
         ...later
           .filter((m) => m.role === 'user' && unsaved.has(m.id))
-          .map((m) => ({ id: m.id, text: messageText(m) })),
+          .map((m) => ({ id: m.id, text: messageText(m), metadata: m.metadata })),
       ],
       uncertain: false,
       refused: null,
@@ -422,7 +480,7 @@ export function ChatView({
     setMessages(at === -1 ? [] : messages.slice(0, at));
     live.setEdit(edit);
     composer.current?.focus(); // the box that has it is about to go
-    await submit(text);
+    await submit(text, metadata);
     if (edit.refused === null) return;
     // Turned down before anything was deleted: everything comes back, and so does the box
     // with what was typed.
@@ -431,19 +489,18 @@ export function ChatView({
     setMessages(before);
     clearError();
     setFailedModelId(null);
-    setEditing({ id: target, text });
+    setEditing({ id: target, text, metadata });
     toast.error(tErrors(edit.refused, { provider: '' }));
   }
 
   function regenerateLast() {
     if (!canSend) return;
     const last = messages.at(-1);
-    // Stopped before the server confirmed the edit: what it has stored may still be the old
-    // messages, so ask for the edit again rather than for a new answer to them.
-    if (last?.role === 'user' && live.edit) return resend(last);
+    // Never confirmed by the server: its last message may still be an earlier answer, which a
+    // request for a new answer would replace. Send the message (or the edit) again instead.
+    if (last?.role === 'user' && (live.edit || unsaved.has(last.id))) return resend(last);
     live.keepSnapshot(messages);
-    // Stopped before the server confirmed it: an accepted request for its answer does.
-    startRequest(last?.role === 'user' && unsaved.has(last.id) ? last.id : null);
+    startRequest(null);
     setEditing(null);
     setStopped(false);
     setFailedModelId(null);
@@ -459,7 +516,11 @@ export function ChatView({
     setFailedModelId(null);
     setEditing(null);
     startRequest(message.id);
-    void sendMessage({ text: messageText(message), messageId: message.id });
+    void sendMessage({
+      text: messageText(message),
+      messageId: message.id,
+      metadata: message.metadata,
+    });
   }
 
   function retry() {
@@ -485,15 +546,10 @@ export function ChatView({
     if (restorable) setMessages(kept);
   }
 
-  function openPicker() {
-    const desktop = window.matchMedia?.('(min-width: 700px)').matches ?? true;
-    setPickerOpen(desktop ? 'composer' : 'topbar');
-  }
-
   /** "Gửi bằng model khác": open the picker, and resend once another model is picked. */
   function switchModelAndResend() {
     resendFrom.current = selected?.id ?? null;
-    openPicker();
+    setPickerOpen(true);
   }
 
   // `live.modelId` is synced by an effect declared above, so by the time this one runs
@@ -505,7 +561,7 @@ export function ChatView({
     if (selectedId !== null && selectedId !== from) {
       resendFrom.current = null;
       retry();
-    } else if (pickerOpen === null) {
+    } else if (!pickerOpen) {
       resendFrom.current = null;
     }
     // retry() reads the render's messages/status; it is deliberately not a dependency.
@@ -545,7 +601,7 @@ export function ChatView({
     return true;
   }
 
-  const picker = (place: 'composer' | 'topbar') =>
+  const picker =
     modelsStatus === 'error' ? (
       <span className="flex items-center gap-2 text-sm">
         <span className="text-destructive">{t('modelsError')}</span>
@@ -558,8 +614,8 @@ export function ChatView({
         models={models}
         value={selected}
         onChange={selectModel}
-        open={pickerOpen === place}
-        onOpenChange={(open) => setPickerOpen(open ? place : null)}
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
       />
     );
 
@@ -568,7 +624,7 @@ export function ChatView({
   if (gone) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
-  const failure = error && !reloading
+  const failure = error && !reloading && !skillGone
     ? {
         code: chatErrorCode(error),
         provider: failedModel ? tProviders(failedModel.provider) : '',
@@ -579,10 +635,7 @@ export function ChatView({
     <div className="flex min-h-0 flex-1 flex-col">
       {topBarSlot &&
         createPortal(
-          <>
-            <span className="truncate text-sm font-medium max-[699px]:hidden">{title}</span>
-            <div className="mx-auto min-[700px]:hidden">{picker('topbar')}</div>
-          </>,
+          <span className="truncate px-1.5 text-sm font-medium">{title}</span>,
           topBarSlot,
         )}
       <div role="status" className="sr-only">
@@ -600,7 +653,7 @@ export function ChatView({
                 </p>
               )}
             </div>
-            <Suggestions onPick={send} />
+            <Suggestions onPick={(text) => send(text)} />
           </div>
         </div>
       ) : (
@@ -618,21 +671,22 @@ export function ChatView({
           onSwitchModel={switchModelAndResend}
           editing={editing}
           canEdit={(m) => !busy && !unsaved.has(m.id)}
-          onEdit={(m) => setEditing({ id: m.id, text: messageText(m) })}
+          onEdit={(m) => setEditing({ id: m.id, text: messageText(m), metadata: m.metadata })}
           onCancelEdit={() => setEditing(null)}
-          onSubmitEdit={(text) => void submitEdit(text)}
+          onSubmitEdit={(text, keepSkill) => void submitEdit(text, keepSkill)}
           showAround={showAround}
           onJumpFailed={() => toast(t('jumpFailed'))}
         />
       )}
-      <div className="shrink-0 px-2 pb-2">
+      <div className="shrink-0 px-2 pb-1 min-[700px]:px-6 min-[700px]:pb-2">
         <Composer
           ref={composer}
           onSend={send}
           onStop={() => void stopAnswer()}
           streaming={busy}
           disabled={selected === null}
-          pickerSlot={picker('composer')}
+          belowSlot={picker}
+          menuItems={[]}
         />
       </div>
     </div>

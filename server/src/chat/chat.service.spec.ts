@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ModelCatalog } from '../ai/model-catalog.service.js';
 import { ApiException } from '../common/api-exception.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
+import type { SkillsService } from '../skills/skills.service.js';
+import type { UsersService } from '../users/users.service.js';
 import type { ChatRequestDto } from './chat-request.dto.js';
 import { ChatService } from './chat.service.js';
 
@@ -15,7 +17,12 @@ function serviceWhereSaveFails(code: string): ChatService {
     findMessage: vi.fn().mockResolvedValue(null),
     saveUserMessage: vi.fn().mockRejectedValue(Object.assign(new Error('db'), { code })),
   } as unknown as ConversationsService;
-  return new ChatService(catalog, conversations);
+  return new ChatService(
+    catalog,
+    conversations,
+    {} as UsersService,
+    {} as SkillsService,
+  );
 }
 
 const body = {

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
@@ -72,13 +73,15 @@ afterEach(() => {
 function setup(cursor: string | null = 'c1', initial = [msg('q'), msg('r', 'assistant')]) {
   const view = render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <ChatView
-        id={crypto.randomUUID()}
-        initialMessages={initial}
-        initialOlderCursor={cursor}
-        initialTitle="T"
-        isNew={false}
-      />
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView
+          id={crypto.randomUUID()}
+          initialMessages={initial}
+          initialOlderCursor={cursor}
+          initialTitle="T"
+          isNew={false}
+        />
+      </QueryClientProvider>
     </NextIntlClientProvider>,
   );
   return { ...view, user: userEvent.setup({ delay: null }) };

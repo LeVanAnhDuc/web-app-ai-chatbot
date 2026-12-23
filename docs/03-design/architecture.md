@@ -1,7 +1,7 @@
 # Kiến trúc
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
-> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn và sửa tin
+> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn, sửa tin, `settings`, `skills`
 > **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 
@@ -50,12 +50,14 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | Module | Trách nhiệm một câu | Được phép gọi | **Không** được gọi |
 | --- | --- | --- | --- |
 | `prisma` | Cung cấp PrismaClient dùng chung | — | — |
-| `users` | Tạo / tìm người dùng, băm và kiểm mật khẩu | `prisma` | `auth`, `chat` |
+| `users` | Tạo / tìm người dùng, băm và kiểm mật khẩu, đọc / ghi chỉ dẫn riêng | `prisma` | `auth`, `chat` |
 | `auth` | Đăng ký, đăng nhập, đăng xuất, refresh, phát/kiểm JWT, guard xác thực, cookie | `users` | `chat`, `conversations` |
 | `ai` (phần 2, đã có) | Danh mục model (`models.config.ts`), tạo model AI SDK từ cấu hình + key trong env, chuẩn hoá lỗi nhà cung cấp | — | `prisma` |
-| `chat` (phần 2, đã có) | Nhận tin nhắn, gọi `ai`, stream về client, lưu tin khi xong | `ai`, `conversations` | `users` trực tiếp |
+| `chat` (phần 2, đã có) | Nhận tin nhắn, ghép system prompt (`system-prompt.ts`), gọi `ai`, stream về client, lưu tin khi xong | `ai`, `conversations`, `skills` (tra skill được gọi), `users` (chỉ để đọc chỉ dẫn riêng) | `prisma` |
 | `conversations` (đã có: đọc một cuộc chat theo trang `GET /conversations/:id[?around=]` + `GET /conversations/:id/messages`, liệt kê `GET /conversations`, đổi tên `PATCH /conversations/:id`, xoá `DELETE /conversations/:id`) | Cuộc chat + tin nhắn của người sở hữu | `prisma` | `ai` |
 | `search` (đợt 2, đã có) | Tìm cuộc chat theo tên và nội dung tin nhắn (`GET /search`); giữ hàm chuẩn hoá chữ mà `conversations` gọi khi ghi (ADR-0007) | `prisma`, hàm đọc con trỏ trang của `conversations` | `ai`, `chat` |
+| `settings` | `GET` / `PUT /settings/instructions` | `users` | `chat` |
+| `skills` | Tạo, liệt kê, sửa, xoá skill của người sở hữu; `findOwned` cho `chat` | `prisma` | `chat`, `conversations` |
 
 **client/** — `app/(auth)/` trang đăng nhập/đăng ký · `app/(app)/` khung app cần đăng nhập · `lib/api` gọi server · `components/ui` (shadcn) · `messages/vi.json` chuỗi hiển thị.
 
@@ -64,8 +66,8 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 **Gửi một tin nhắn (phần 2, viết trước để các phần sau theo):**
 1. `useChat` gửi `POST /chat` tới NestJS với cookie `access_token`: id cuộc chat, tin nhắn mới, model đã chọn.
 2. Guard `auth` kiểm JWT trong cookie `access_token` → `userId`. Không có / hết hạn → 401 (client refresh rồi gửi lại).
-3. DTO validate → `chat` kiểm cuộc chat thuộc người dùng (qua `conversations`), lấy khoá của cuộc chat, lưu tin. Có `replaceFrom` (sửa tin) thì so các tin phía sau với `removes` (có tin ngoài danh sách → `409`, không xoá gì), xoá tin đó và mọi tin sau rồi thêm tin mới trong một transaction. Sau đó nạp lịch sử bằng truy vấn riêng, không phụ thuộc trang đang hiển thị.
-4. `chat` gọi `ai` lấy model → `streamText()` → `pipeUIMessageStreamToResponse()` stream về trình duyệt.
+3. DTO validate → `chat` kiểm cuộc chat thuộc người dùng (qua `conversations`), lấy khoá của cuộc chat, lưu tin. Tin có `skillId` → tra skill trước khi lưu gì (không còn → `400`), chép tên và nội dung vào tin. Có `replaceFrom` (sửa tin) thì so các tin phía sau với `removes` (có tin ngoài danh sách → `409`, không xoá gì), xoá tin đó và mọi tin sau rồi thêm tin mới trong một transaction; có `keepSkill` thì tin mới mang theo bản chép skill của tin gốc. Sau đó nạp lịch sử bằng truy vấn riêng, không phụ thuộc trang đang hiển thị.
+4. `chat` ghép chỉ dẫn riêng + bản chép skill của tin đang trả lời thành `instructions`, gọi `ai` lấy model → `streamText()` → `pipeUIMessageStreamToResponse()` stream về trình duyệt.
 5. Khi stream xong (hoặc bị dừng) → lưu tin nhắn người dùng + câu trả lời kèm model id.
 6. Lỗi nhà cung cấp → `ai` chuẩn hoá thành mã lỗi (`PROVIDER_RATE_LIMITED`, `PROVIDER_TIMEOUT`, …) → client hiện khung lỗi.
 

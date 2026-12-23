@@ -10,6 +10,8 @@ import type { Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SearchModule } from './search/search.module.js';
+import { SettingsModule } from './settings/settings.module.js';
+import { SkillsModule } from './skills/skills.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({})
@@ -28,6 +30,8 @@ export class AppModule {
         ConversationsModule,
         ChatModule,
         SearchModule,
+        SettingsModule,
+        SkillsModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

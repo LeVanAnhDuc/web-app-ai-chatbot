@@ -10,6 +10,7 @@ import type {
   ConversationPage,
   ConversationSummary as SharedConversationSummary,
   ErrorCode,
+  UserMetadata,
 } from '@ai-chatbot/shared';
 import { ApiException } from '../common/api-exception.js';
 import type { Message } from '../generated/prisma/client.js';
@@ -45,7 +46,20 @@ export interface ConversationSummaryRow {
   lastMessageAt: Date;
 }
 
-export type ChatUIMessage = UIMessage<AssistantMetadata>;
+/** The copy of a skill kept on the message that used it (ADR-0008). */
+export interface SkillCopy {
+  name: string;
+  instructions: string;
+}
+
+/** A user message to store. */
+export interface NewUserMessage {
+  id: string;
+  text: string;
+  skill?: SkillCopy;
+}
+
+export type ChatUIMessage = UIMessage<AssistantMetadata | UserMetadata>;
 
 /** Messages oldest first; `olderCursor` is null when none are older. */
 export interface MessagePage {
@@ -63,7 +77,13 @@ function toUIMessage(row: Message): ChatUIMessage {
     id: row.id,
     parts: row.parts as unknown as ChatUIMessage['parts'],
   };
-  if (row.role === 'user') return { ...base, role: 'user' };
+  if (row.role === 'user') {
+    return {
+      ...base,
+      role: 'user',
+      ...(row.skillName ? { metadata: { skillName: row.skillName } } : {}),
+    };
+  }
   return {
     ...base,
     role: 'assistant',
@@ -93,13 +113,27 @@ function toPage(
 
 const textParts = (text: string) => [{ type: 'text', text }];
 
+const skillColumns = (skill: SkillCopy | undefined) => ({
+  skillName: skill?.name ?? null,
+  skillInstructions: skill?.instructions ?? null,
+});
+
+const toSkillCopy = (row: {
+  skillName: string | null;
+  skillInstructions: string | null;
+}): SkillCopy | undefined =>
+  row.skillName && row.skillInstructions
+    ? { name: row.skillName, instructions: row.skillInstructions }
+    : undefined;
+
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
  * (`findOwned`, `list`, `rename`, `remove`, `loadPage`, `loadAround`,
  * `createWithFirstMessage`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
- * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `hasUnseenAfter`) are chat-internal: they trust that the
+ * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
+ * `hasUnseenAfter`) are chat-internal: they trust that the
  * caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -289,7 +323,7 @@ export class ConversationsService {
     userId: string,
     id: string,
     title: string,
-    msg: { id: string; text: string },
+    msg: NewUserMessage,
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.conversation.create({
@@ -318,7 +352,7 @@ export class ConversationsService {
 
   async saveUserMessage(
     conversationId: string,
-    msg: { id: string; text: string },
+    msg: NewUserMessage,
   ): Promise<void> {
     await this.prisma.$transaction([
       this.insertUser(conversationId, msg),
@@ -328,21 +362,27 @@ export class ConversationsService {
 
   /**
    * Edit: `targetId` and every message after it give way to `msg`, all or
-   * nothing. `missing` (nothing changed) when the target is not there. Call it
-   * inside the conversation lock.
+   * nothing. `keepSkill` hands the target's skill copy to `msg` as it was stored
+   * (ADR-0008). `missing` (nothing changed) when the target is not there. Call
+   * it inside the conversation lock.
    */
   async replaceFromMessage(
     conversationId: string,
     targetId: string,
-    msg: { id: string; text: string },
+    msg: NewUserMessage,
+    keepSkill = false,
   ): Promise<'replaced' | 'missing'> {
-    const target = await this.findMessage(conversationId, targetId);
+    const target = await this.prisma.message.findUnique({
+      where: { conversationId_id: { conversationId, id: targetId } },
+      select: { seq: true, skillName: true, skillInstructions: true },
+    });
     if (!target) return 'missing';
+    const skill = keepSkill ? toSkillCopy(target) : msg.skill;
     await this.prisma.$transaction([
       this.prisma.message.deleteMany({
         where: { conversationId, seq: { gte: target.seq } },
       }),
-      this.insertUser(conversationId, msg),
+      this.insertUser(conversationId, { ...msg, skill }),
       this.touch(conversationId),
     ]);
     return 'replaced';
@@ -385,6 +425,16 @@ export class ConversationsService {
     });
   }
 
+  /** The skill copy of the newest user message - the one being answered. */
+  async lastUserSkill(conversationId: string): Promise<SkillCopy | undefined> {
+    const row = await this.prisma.message.findFirst({
+      where: { conversationId, role: 'user' },
+      orderBy: { seq: 'desc' },
+      select: { skillName: true, skillInstructions: true },
+    });
+    return row ? toSkillCopy(row) : undefined;
+  }
+
   /**
    * True when a message after `seq` is not in `known`. One stopped or failed
    * answer right after a known user message (or the one at `seq`) does not
@@ -417,10 +467,7 @@ export class ConversationsService {
   }
 
   /** Every user message is written here, every assistant one just below. */
-  private insertUser(
-    conversationId: string,
-    msg: { id: string; text: string },
-  ) {
+  private insertUser(conversationId: string, msg: NewUserMessage) {
     return this.prisma.message.create({
       data: {
         id: msg.id,
@@ -428,6 +475,7 @@ export class ConversationsService {
         role: 'user',
         parts: textParts(msg.text),
         searchText: normalizeSearch(msg.text),
+        ...skillColumns(msg.skill),
       },
     });
   }

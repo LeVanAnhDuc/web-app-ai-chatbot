@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '@/lib/chat-transport';
 import { messageText } from '@/lib/message-text';
 import { EditMessage } from './edit-message';
+import { SkillChip } from './skill-chip';
 import { useCopy } from './use-copy';
 
 const ACTION =
@@ -15,10 +16,15 @@ export interface UserMessageProps {
   message: ChatMessage;
   canEdit: boolean;
   /** Set while this message is being edited. */
-  editing: { text: string; laterCount: number; disabled: boolean } | null;
+  editing: {
+    text: string;
+    skillName: string | null;
+    laterCount: number;
+    disabled: boolean;
+  } | null;
   onEdit(): void;
   onCancelEdit(): void;
-  onSubmitEdit(text: string): void;
+  onSubmitEdit(text: string, keepSkill: boolean): void;
 }
 
 /** Right-aligned tinted bubble, plain text (what the user typed is never rendered as markdown). */
@@ -43,10 +49,12 @@ export function UserMessage({
   }, [isEditing]);
 
   const text = messageText(message);
+  const skillName = message.metadata?.skillName;
   if (editing) {
     return (
       <EditMessage
         initial={editing.text}
+        skillName={editing.skillName}
         laterCount={editing.laterCount}
         disabled={editing.disabled}
         onCancel={() => {
@@ -67,7 +75,12 @@ export function UserMessage({
         tabIndex={-1}
         className="bg-primary-tint max-w-[80%] rounded-lg px-4 py-2 break-words whitespace-pre-wrap"
       >
-        {text}
+        {skillName && (
+          <>
+            <SkillChip name={skillName} className="bg-surface" />{' '}
+          </>
+        )}
+        <span>{text}</span>
       </article>
       {/* Hidden with opacity, so showing the buttons moves nothing and they stay focusable. */}
       <div className="text-muted-foreground flex opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">

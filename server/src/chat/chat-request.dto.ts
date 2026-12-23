@@ -5,19 +5,12 @@ import {
   IsString,
   ValidateIf,
 } from 'class-validator';
-import { MESSAGE_MAX, REMOVES_MAX } from '@ai-chatbot/shared';
+import { cleanText, MESSAGE_MAX, REMOVES_MAX } from '@ai-chatbot/shared';
 import { FieldRule } from '../common/field-rule.js';
 import { isMessageId } from '../common/message-id.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODEL_ID_MAX = 100;
-
-const NUL = '\u0000';
-
-/** User text as stored: U+0000 stripped (Postgres text/jsonb cannot hold it), then trimmed. */
-function cleanText(text: string): string {
-  return text.replaceAll(NUL, '').trim();
-}
 
 export const TRIGGERS = ['submit-message', 'regenerate-message'] as const;
 
@@ -93,6 +86,16 @@ export class ChatRequestDto {
   @FieldRule((value) => messageError(value))
   message?: ChatMessageInput;
 
+  /** Submit only. A malformed id is simply a skill that does not exist. */
+  @ValidateIf(
+    (o: ChatRequestDto) =>
+      o.trigger !== 'regenerate-message' && o.skillId !== undefined,
+  )
+  @FieldRule((value) =>
+    typeof value === 'string' && UUID.test(value) ? null : 'SKILL_NOT_FOUND',
+  )
+  skillId?: string;
+
   /** Edit: the sent message to drop, together with everything after it. */
   @IsOptional()
   @FieldRule(replaceFromError)
@@ -108,6 +111,14 @@ export class ChatRequestDto {
       : 'REQUIRED',
   )
   removes?: string[];
+
+  /**
+   * Edit: keep the skill copy of the edited message. Never the default: a
+   * message typed after an unconfirmed edit names the same `replaceFrom`.
+   */
+  @IsOptional()
+  @IsBoolean({ message: 'REQUIRED' })
+  keepSkill?: boolean;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */

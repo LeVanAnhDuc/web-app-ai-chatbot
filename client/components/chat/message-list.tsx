@@ -32,12 +32,12 @@ export interface MessageListProps {
   onRegenerate(): void;
   onRetry(): void;
   onSwitchModel(): void;
-  /** The sent message being edited, with the text its box opens on. */
-  editing: { id: string; text: string } | null;
+  /** The sent message being edited, with the text and skill its box opens on. */
+  editing: { id: string; text: string; metadata?: ChatMessage['metadata'] } | null;
   canEdit(message: ChatMessage): boolean;
   onEdit(message: ChatMessage): void;
   onCancelEdit(): void;
-  onSubmitEdit(text: string): void;
+  onSubmitEdit(text: string, keepSkill: boolean): void;
   showAround(page: MessagePage, messageId: string): boolean;
   onJumpFailed(): void;
 }
@@ -160,6 +160,7 @@ export function MessageList({
                       editing && i === editingAt
                         ? {
                             text: editing.text,
+                            skillName: editing.metadata?.skillName ?? null,
                             laterCount: messages.length - 1 - i,
                             disabled: selected === null,
                           }

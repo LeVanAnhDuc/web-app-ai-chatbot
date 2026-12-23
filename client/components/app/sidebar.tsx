@@ -7,8 +7,8 @@ import type { PublicUser } from '@ai-chatbot/shared';
 import { BrandMark } from '@/components/brand-mark';
 import { startNewChat } from '@/lib/new-chat';
 import { cn } from '@/lib/utils';
+import { AccountMenu } from './account-menu';
 import { ConversationList } from './conversation-list';
-import { LogoutButton } from './logout-button';
 import { SearchDialog } from './search-dialog';
 
 // A row, not a button: no background or border (MASTER §Sidebar).
@@ -17,7 +17,7 @@ const rowClass =
 
 /**
  * Shared by the fixed desktop sidebar and the mobile drawer: the "new chat" and search
- * rows, the conversation history, and the account footer.
+ * rows, the conversation history, and the account menu.
  */
 export function Sidebar({
   user,
@@ -73,16 +73,7 @@ export function Sidebar({
           <ConversationList onNavigate={() => onNavigate?.()} />
         </div>
       </nav>
-      <div className="border-border relative flex items-center gap-2 border-t px-3 py-2">
-        <span
-          aria-hidden="true"
-          className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold"
-        >
-          {user.email.charAt(0).toUpperCase()}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm">{user.email}</span>
-        <LogoutButton />
-      </div>
+      <AccountMenu user={user} onNavigate={() => onNavigate?.()} />
     </div>
   );
 }

@@ -22,7 +22,7 @@ function notify(): void {
 export function useConversationTitle(
   id: string,
   initial: string | null,
-): [string | null, (title: string) => void] {
+): [string | null, (title: string | null) => void] {
   // Per consumer, not per id: each caller passes a different server title (page vs list),
   // so only a change in THIS caller's own value means the server has something newer. A first
   // mount counts as seen and never overwrites a stored title.
@@ -41,8 +41,10 @@ export function useConversationTitle(
     () => initial,
   );
   const setTitle = useCallback(
-    (next: string) => {
-      titles.set(id, next);
+    // null forgets a title that was set too early (the first message was refused).
+    (next: string | null) => {
+      if (next === null) titles.delete(id);
+      else titles.set(id, next);
       notify();
     },
     [id],

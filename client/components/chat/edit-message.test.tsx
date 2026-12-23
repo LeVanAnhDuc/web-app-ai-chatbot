@@ -14,6 +14,7 @@ function setup(props: Partial<React.ComponentProps<typeof EditMessage>> = {}) {
     <NextIntlClientProvider locale="vi" messages={messages}>
       <EditMessage
         initial="câu cũ"
+        skillName={null}
         laterCount={2}
         disabled={false}
         onCancel={onCancel}
@@ -51,7 +52,7 @@ describe('EditMessage', () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(box).toHaveValue('câu cũ\nthêm  ');
     await user.keyboard('{Enter}');
-    expect(onSubmit).toHaveBeenLastCalledWith('câu cũ\nthêm');
+    expect(onSubmit).toHaveBeenLastCalledWith('câu cũ\nthêm', false);
     await user.click(again);
     expect(onSubmit).toHaveBeenCalledTimes(2);
   });
@@ -83,6 +84,35 @@ describe('EditMessage', () => {
     expect(box).toHaveAccessibleDescription(expect.stringContaining(reason));
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  const chip = () => screen.queryByRole('button', { name: 'Bỏ skill /dich' });
+
+  it('shows the skill the message used and keeps it', async () => {
+    const { box, onSubmit, user } = setup({ skillName: 'dich' });
+    expect(chip()).toHaveTextContent('/dich');
+    // Backspace inside the text is only an edit of the text.
+    await user.type(box, '{Backspace}{Enter}');
+    expect(onSubmit).toHaveBeenCalledWith('câu c', true);
+  });
+
+  it('drops the skill when the chip is pressed, back to the text', async () => {
+    const { box, onSubmit, user } = setup({ skillName: 'dich' });
+    await user.click(chip()!);
+    expect(chip()).toBeNull();
+    expect(box).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onSubmit).toHaveBeenCalledWith('câu cũ', false);
+  });
+
+  it('drops the skill with Backspace at the start of the text', () => {
+    const { box } = setup({ skillName: 'dich' });
+    box.setSelectionRange(0, 0);
+    fireEvent.keyDown(box, { key: 'Backspace', keyCode: 229 });
+    expect(chip()).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: 'Backspace' });
+    expect(chip()).toBeNull();
+    expect(box).toHaveValue('câu cũ');
   });
 
   it('cannot send without a model', () => {

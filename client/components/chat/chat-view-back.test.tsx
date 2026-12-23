@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
@@ -53,13 +54,15 @@ afterEach(() => vi.unstubAllGlobals());
 const open = (id: string, initial: string[]) =>
   render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <ChatView
-        id={id}
-        initialMessages={initial.map(msg)}
-        initialOlderCursor={null}
-        initialTitle="T"
-        isNew={false}
-      />
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView
+          id={id}
+          initialMessages={initial.map(msg)}
+          initialOlderCursor={null}
+          initialTitle="T"
+          isNew={false}
+        />
+      </QueryClientProvider>
     </NextIntlClientProvider>,
   );
 const send = async () => {

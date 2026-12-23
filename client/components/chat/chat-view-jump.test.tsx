@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
@@ -91,13 +92,15 @@ function setup(url: string) {
   realReplace(null, '', url);
   const { container } = render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <ChatView
-        id={ID}
-        initialMessages={LIVE.map(msg)}
-        initialOlderCursor="c1"
-        initialTitle="T"
-        isNew={false}
-      />
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView
+          id={ID}
+          initialMessages={LIVE.map(msg)}
+          initialOlderCursor="c1"
+          initialTitle="T"
+          isNew={false}
+        />
+      </QueryClientProvider>
     </NextIntlClientProvider>,
   );
   return container.querySelector<HTMLElement>('[data-chat-scroller]')!;

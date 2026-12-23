@@ -12,6 +12,7 @@ export const ERROR_CODES = [
   'PROVIDER_UNAVAILABLE',
   'CHAT_DUPLICATE',
   'CHAT_BUSY',
+  'LIMIT_REACHED',
   'CONVERSATION_CHANGED',
   'INTERNAL',
 ] as const;
@@ -30,6 +31,10 @@ export const FIELD_ERROR_CODES = [
   'MESSAGE_TOO_LONG',
   'TITLE_EMPTY',
   'TITLE_TOO_LONG',
+  'TEXT_TOO_LONG',
+  'NAME_INVALID',
+  'NAME_TAKEN',
+  'SKILL_NOT_FOUND',
 ] as const;
 export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
 

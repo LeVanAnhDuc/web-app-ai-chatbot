@@ -16,7 +16,11 @@ model User {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
+  // Account instructions, sent with every turn; '' means none.
+  instructions String @default("")
+
   conversations Conversation[]
+  skills        Skill[]
 }
 
 enum MessageRole {
@@ -66,7 +70,25 @@ model Message {
   // normalizeSearch(text of parts): every write of parts must write this too.
   searchText     String        @default("") @db.Text
 
+  // Copy of the skill the user called, taken when the message was sent (ADR-0008).
+  skillName         String? @db.VarChar(32)
+  skillInstructions String?
+
   @@id([conversationId, id])
   @@index([conversationId, seq])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+// name is stored without the leading slash the user types.
+model Skill {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String   @db.VarChar(32)
+  description  String   @db.VarChar(120)
+  instructions String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, name])
 }

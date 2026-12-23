@@ -15,6 +15,11 @@ export interface AssistantMetadata {
   errorCode?: ErrorCode;
 }
 
+/** A user message carries it only when a skill was used; its instructions never leave the server. */
+export interface UserMetadata {
+  skillName?: string;
+}
+
 export interface ChatRequestBody {
   conversationId: string;
   isNew: boolean;
@@ -25,6 +30,8 @@ export interface ChatRequestBody {
     role: 'user';
     parts: { type: 'text'; text: string }[];
   };
+  /** The skill called for this message (submit only). */
+  skillId?: string;
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
   replaceFrom?: string;
   /**
@@ -33,6 +40,8 @@ export interface ChatRequestBody {
    * 409 CONVERSATION_CHANGED.
    */
   removes?: string[];
+  /** With `replaceFrom`: the new message takes over the stored skill copy of the edited one. */
+  keepSkill?: boolean;
 }
 
 export const MESSAGE_MAX = 20_000;

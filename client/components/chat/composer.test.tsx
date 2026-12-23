@@ -1,5 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ColumnsIcon } from 'lucide-react';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
@@ -10,14 +12,17 @@ function setup(props: Partial<React.ComponentProps<typeof Composer>> = {}) {
   const onStop = vi.fn();
   render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <Composer
-        onSend={onSend}
-        onStop={onStop}
-        streaming={false}
-        disabled={false}
-        pickerSlot={<span>picker</span>}
-        {...props}
-      />
+      <QueryClientProvider client={new QueryClient()}>
+        <Composer
+          onSend={onSend}
+          onStop={onStop}
+          streaming={false}
+          disabled={false}
+          belowSlot={<span>picker</span>}
+          menuItems={[]}
+          {...props}
+        />
+      </QueryClientProvider>
     </NextIntlClientProvider>,
   );
   const textbox = screen.getByRole('textbox', { name: messages.chat.composerLabel });
@@ -28,7 +33,7 @@ describe('Composer', () => {
   it('sends on Enter and clears the box', async () => {
     const { onSend, textbox, user } = setup();
     await user.type(textbox, 'xin chào{Enter}');
-    expect(onSend).toHaveBeenCalledWith('xin chào');
+    expect(onSend).toHaveBeenCalledWith('xin chào', null);
     expect(textbox).toHaveValue('');
   });
 
@@ -54,15 +59,30 @@ describe('Composer', () => {
     expect(onSend).not.toHaveBeenCalled();
     // The same Enter outside a composition does send.
     fireEvent.keyDown(textbox, { key: 'Enter', keyCode: 13 });
-    expect(onSend).toHaveBeenCalledWith('xin');
+    expect(onSend).toHaveBeenCalledWith('xin', null);
   });
 
-  it('ignores whitespace-only text and disables the send button', async () => {
+  it('shows the send button only once there is text', async () => {
     const { onSend, textbox, user } = setup();
-    expect(screen.getByRole('button', { name: messages.chat.send })).toBeDisabled();
+    const send = () => screen.queryByRole('button', { name: messages.chat.send });
+    expect(send()).toBeNull();
     await user.type(textbox, '   {Enter}');
     expect(onSend).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: messages.chat.send })).toBeDisabled();
+    expect(send()).toBeNull();
+    await user.type(textbox, 'a');
+    expect(send()).toBeEnabled();
+    // The button appearing must not take the focus away from what is being typed.
+    expect(textbox).toHaveFocus();
+    await user.clear(textbox);
+    expect(send()).toBeNull();
+  });
+
+  it('hands the focus back to the box when the pressed button disappears', async () => {
+    const { onSend, textbox, user } = setup();
+    await user.type(textbox, 'xin chào');
+    await user.click(screen.getByRole('button', { name: messages.chat.send }));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(textbox).toHaveFocus();
   });
 
   it('blocks a message over 20 000 characters and says why', () => {
@@ -98,14 +118,63 @@ describe('Composer', () => {
     expect(textbox).toHaveValue('next');
   });
 
-  it('caps the textarea at 8 lines then scrolls', () => {
+  it('caps the textarea at 8 lines (plus its padding) then scrolls', () => {
     const { textbox } = setup();
-    expect(textbox.style.maxHeight).toBe('208px');
+    expect(textbox.style.maxHeight).toBe('226px');
     expect(textbox.className).toContain('overflow-y-auto');
   });
 
-  it('renders the picker slot', () => {
+  it('is one row: plus button, text, send, all anchored to the bottom', async () => {
+    const { textbox, user } = setup();
+    await user.type(textbox, 'a');
+    const plus = screen.getByRole('button', { name: messages.chat.add });
+    const row = plus.parentElement!;
+    const send = screen.getByRole('button', { name: messages.chat.send });
+    expect(Array.from(row.children)).toEqual([plus, textbox.parentElement, send]);
+    expect(row.className).toContain('items-end');
+  });
+
+  it('keeps the stop button there with an empty box while answering', () => {
+    setup({ streaming: true });
+    expect(screen.getByRole('button', { name: messages.chat.stop })).toBeInTheDocument();
+  });
+
+  it('renders the slot below the box, not inside it', () => {
     setup();
-    expect(screen.getByText('picker')).toBeInTheDocument();
+    const row = screen.getByRole('button', { name: messages.chat.add }).parentElement;
+    expect(row).not.toContainElement(screen.getByText('picker'));
+  });
+
+  it('runs a plus menu item and gives the focus back to the box, keeping the draft', async () => {
+    const onSelect = vi.fn();
+    const { textbox, user } = setup({
+      menuItems: [
+        { id: 'x', icon: ColumnsIcon, label: 'Mục X', hint: 'Gợi ý X', onSelect },
+        { id: 'y', icon: ColumnsIcon, label: 'Mục Y', hint: 'Lý do', disabled: true, onSelect },
+      ],
+    });
+    await user.type(textbox, 'dở dang');
+    await user.click(screen.getByRole('button', { name: messages.chat.add }));
+    expect(await screen.findByRole('menuitem', { name: /Mục Y/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    const item = screen.getByRole('menuitem', { name: /Mục X/ });
+    expect(item).toHaveTextContent('Gợi ý X');
+    await user.click(item);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(textbox).toHaveValue('dở dang');
+    await waitFor(() => expect(textbox).toHaveFocus());
+  });
+
+  it('returns the focus to the plus button when its menu is dismissed', async () => {
+    const { user } = setup({
+      menuItems: [{ id: 'x', icon: ColumnsIcon, label: 'Mục X', hint: 'h', onSelect: vi.fn() }],
+    });
+    const plus = screen.getByRole('button', { name: messages.chat.add });
+    await user.click(plus);
+    await screen.findByRole('menu');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(plus).toHaveFocus());
   });
 });
