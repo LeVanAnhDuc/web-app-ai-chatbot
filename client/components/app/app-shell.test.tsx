@@ -118,6 +118,24 @@ describe('AppShell', () => {
     await screen.findByText(messages.app.emptyHistory);
   });
 
+  it('has a "Project" row under the search, selected on the project pages', async () => {
+    const row = () =>
+      within(screen.getByRole('navigation')).getByRole('link', { name: messages.projects.title });
+    setup();
+    expect(screen.getByRole('button', { name: messages.search.open }).nextElementSibling).toBe(
+      row(),
+    );
+    expect(row()).toHaveAttribute('href', '/projects');
+    expect(row()).not.toHaveAttribute('aria-current');
+    for (const path of ['/projects', '/projects/p1']) {
+      cleanup();
+      pathname.value = path;
+      setup();
+      expect(row()).toHaveAttribute('aria-current', 'page');
+      expect(newChatRow()).not.toHaveAttribute('aria-current');
+    }
+  });
+
   it('does not touch the API for history after the logout POST (the list is still mounted)', async () => {
     const clear = vi.spyOn(QueryClient.prototype, 'clear');
     const u = setup();

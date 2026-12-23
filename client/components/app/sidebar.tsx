@@ -1,4 +1,4 @@
-import { Search, SquarePen } from 'lucide-react';
+import { Folder, Search, SquarePen } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -17,7 +17,7 @@ const rowClass =
 
 /**
  * Shared by the fixed desktop sidebar and the mobile drawer: the "new chat" and search
- * rows, the conversation history, and the account menu.
+ * rows, the projects, the conversation history, and the account menu.
  */
 export function Sidebar({
   user,
@@ -29,7 +29,10 @@ export function Sidebar({
 }) {
   const t = useTranslations('app');
   const tSearch = useTranslations('search');
-  const onNewChat = usePathname() === '/';
+  const tProjects = useTranslations('projects');
+  const pathname = usePathname();
+  const onNewChat = pathname === '/';
+  const inProjects = pathname === '/projects' || pathname.startsWith('/projects/');
   const [searching, setSearching] = useState(false);
   const searchRow = useRef<HTMLButtonElement>(null);
   return (
@@ -62,6 +65,15 @@ export function Sidebar({
           <Search aria-hidden="true" className="size-4" />
           {tSearch('open')}
         </button>
+        <Link
+          href="/projects"
+          onClick={() => onNavigate?.()}
+          aria-current={inProjects ? 'page' : undefined}
+          className={cn(rowClass, inProjects && 'bg-primary-tint')}
+        >
+          <Folder aria-hidden="true" className="size-4" />
+          {tProjects('title')}
+        </Link>
         <SearchDialog
           open={searching}
           onOpenChange={setSearching}
