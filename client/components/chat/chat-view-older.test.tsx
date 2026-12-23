@@ -157,6 +157,8 @@ describe('ChatView: older messages', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: t.retry }));
     expect(await screen.findByText('tin a')).toBeInTheDocument();
+    // The button is gone; focus waits at the message that was first, not on <body>.
+    expect(screen.getByText('tin q').closest('[data-message-id]')).toHaveFocus();
   });
 
   it('loads older messages while an answer is streaming, without touching the stream', async () => {

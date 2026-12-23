@@ -6,6 +6,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 const BOTTOM_THRESHOLD_PX = 48;
 /** Room left above an element too tall to centre. */
 const TOP_GAP_PX = 24;
+/** Room left around a revealed element. */
+const REVEAL_GAP_PX = 8;
+
+const isNearEnd = (el: HTMLElement) =>
+  el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD_PX;
 
 /**
  * Keeps a scroll container pinned to its end while content grows (streaming), until the
@@ -18,14 +23,16 @@ const TOP_GAP_PX = 24;
 export function useStickToBottom(dep: unknown, extraDep?: unknown) {
   const ref = useRef<HTMLDivElement | null>(null);
   const stuck = useRef(true);
+  /** Between `reveal` and `resume`: scrolling to the end does not start following it. */
+  const revealing = useRef(false);
   const [atBottom, setAtBottom] = useState(true);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onScroll = () => {
-      const near = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD_PX;
-      stuck.current = near;
+      const near = isNearEnd(el);
+      stuck.current = near && !revealing.current;
       setAtBottom(near);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
@@ -86,5 +93,29 @@ export function useStickToBottom(dep: unknown, extraDep?: unknown) {
     el.scrollTop = target.offsetTop - Math.max(TOP_GAP_PX, spare / 2);
   }, []);
 
-  return { ref, atBottom, scrollToBottom, scrollToElement };
+  /**
+   * Scrolls the least that shows all of `target` (its top, when it is taller than the view)
+   * and stops following the end until `resume`, so that growing content cannot push it out.
+   */
+  const reveal = useCallback((target: HTMLElement) => {
+    const el = ref.current;
+    if (!el) return;
+    stuck.current = false;
+    revealing.current = true;
+    const top = target.offsetTop - REVEAL_GAP_PX;
+    const bottom = target.offsetTop + target.offsetHeight + REVEAL_GAP_PX;
+    if (top < el.scrollTop || bottom - top > el.clientHeight) el.scrollTop = top;
+    else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+  }, []);
+
+  /** Follows the end again if the reader is there. */
+  const resume = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    revealing.current = false;
+    stuck.current = isNearEnd(el);
+    setAtBottom(stuck.current);
+  }, []);
+
+  return { ref, atBottom, scrollToBottom, scrollToElement, reveal, resume };
 }

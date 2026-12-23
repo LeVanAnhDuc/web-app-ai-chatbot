@@ -65,7 +65,7 @@ export function MessageList({
   onJumpFailed,
 }: MessageListProps) {
   const t = useTranslations('chat');
-  const { ref, atBottom, scrollToBottom, scrollToElement } = useStickToBottom(
+  const { ref, atBottom, scrollToBottom, scrollToElement, reveal, resume } = useStickToBottom(
     messages,
     `${status}|${failure?.code ?? ''}|${stopped}`,
   );
@@ -76,6 +76,16 @@ export function MessageList({
   useEffect(() => {
     if (lastUserId) scrollToBottom();
   }, [lastUserId, scrollToBottom]);
+
+  // The box is taller than the bubble it replaces. After the effect above, which would
+  // otherwise leave the box behind when messages and box change together.
+  const editingId = editing?.id ?? null;
+  useEffect(() => {
+    if (editingId === null) return;
+    const row = ref.current?.querySelector<HTMLElement>('[data-editing]');
+    if (row) reveal(row);
+    return resume;
+  }, [editingId, ref, reveal, resume]);
 
   // After the effect above, which would otherwise take the view back to the end.
   useJumpToMessage({
@@ -120,7 +130,13 @@ export function MessageList({
               scroller={ref}
               status={older.status}
               onNear={older.loadMore}
-              onRetry={older.retry}
+              onRetry={() => {
+                // The button is about to go; the first message stays, right below it.
+                ref.current
+                  ?.querySelector<HTMLElement>('[data-message-id]')
+                  ?.focus({ preventScroll: true });
+                older.retry();
+              }}
             />
           )}
           {shown.map((m, i) => {
@@ -131,7 +147,12 @@ export function MessageList({
             );
             if (m.role === 'user') {
               return (
-                <div key={m.id} data-message-row className={rowClass}>
+                <div
+                  key={m.id}
+                  data-message-row
+                  data-editing={i === editingAt ? '' : undefined}
+                  className={rowClass}
+                >
                   <UserMessage
                     message={m}
                     canEdit={canEdit(m)}
