@@ -63,6 +63,8 @@ export function UserMessage({
     <div className="group -mb-4 flex flex-col items-end gap-0.5">
       <article
         data-role="user"
+        data-message-id={message.id}
+        tabIndex={-1}
         className="bg-primary-tint max-w-[80%] rounded-lg px-4 py-2 break-words whitespace-pre-wrap"
       >
         {text}

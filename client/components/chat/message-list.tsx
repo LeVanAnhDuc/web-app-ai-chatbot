@@ -7,7 +7,8 @@ import type { ModelInfo, ProviderId } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import type { ChatErrorCode } from '@/lib/chat-errors';
 import type { ChatMessage } from '@/lib/chat-transport';
-import type { useOlderMessages } from '@/lib/older-messages';
+import type { MessagePage, useOlderMessages } from '@/lib/older-messages';
+import { useJumpToMessage } from '@/lib/use-jump-to-message';
 import { useStickToBottom } from '@/lib/use-stick-to-bottom';
 import { cn } from '@/lib/utils';
 import { AssistantMessage, Rail } from './assistant-message';
@@ -17,6 +18,7 @@ import { ThinkingDots } from './thinking-dots';
 import { UserMessage } from './user-message';
 
 export interface MessageListProps {
+  id: string;
   /** Everything loaded, older pages included, oldest first. */
   messages: ChatMessage[];
   older: Pick<ReturnType<typeof useOlderMessages>, 'hasMore' | 'status' | 'loadMore' | 'retry'>;
@@ -36,11 +38,14 @@ export interface MessageListProps {
   onEdit(message: ChatMessage): void;
   onCancelEdit(): void;
   onSubmitEdit(text: string): void;
+  showAround(page: MessagePage, messageId: string): boolean;
+  onJumpFailed(): void;
 }
 
 const STOPPED_ID = 'stopped-placeholder';
 
 export function MessageList({
+  id,
   messages,
   older,
   models,
@@ -56,9 +61,11 @@ export function MessageList({
   onEdit,
   onCancelEdit,
   onSubmitEdit,
+  showAround,
+  onJumpFailed,
 }: MessageListProps) {
   const t = useTranslations('chat');
-  const { ref, atBottom, scrollToBottom } = useStickToBottom(
+  const { ref, atBottom, scrollToBottom, scrollToElement } = useStickToBottom(
     messages,
     `${status}|${failure?.code ?? ''}|${stopped}`,
   );
@@ -69,6 +76,16 @@ export function MessageList({
   useEffect(() => {
     if (lastUserId) scrollToBottom();
   }, [lastUserId, scrollToBottom]);
+
+  // After the effect above, which would otherwise take the view back to the end.
+  useJumpToMessage({
+    id,
+    messages,
+    scroller: ref,
+    scrollToElement,
+    showAround,
+    onFailed: onJumpFailed,
+  });
 
   // Stopped before the first token: nothing was streamed, but the reader still needs to
   // see that it stopped and be able to regenerate.

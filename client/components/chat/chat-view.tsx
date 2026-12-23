@@ -412,6 +412,22 @@ export function ChatView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, pickerOpen]);
 
+  /** `page` runs from before `messageId` to the newest message; the live ones stay as they are. */
+  function showAround(page: MessagePage, messageId: string): boolean {
+    const live = new Set(messages.map((m) => m.id));
+    const firstLive = page.messages.findIndex((m) => live.has(m.id));
+    const before = firstLive === -1 ? page.messages : page.messages.slice(0, firstLive);
+    if (before.some((m) => m.id === messageId)) {
+      olderPages.showAround({ messages: before, olderCursor: page.olderCursor });
+      return true;
+    }
+    // Written in another tab after this one loaded: start over from what is stored.
+    if (busy || !page.messages.some((m) => m.id === messageId)) return false;
+    setMessages(page.messages);
+    resetOlder(page.olderCursor);
+    return true;
+  }
+
   const picker = (place: 'composer' | 'topbar') =>
     modelsStatus === 'error' ? (
       <span className="flex items-center gap-2 text-sm">
@@ -474,6 +490,7 @@ export function ChatView({
         </div>
       ) : (
         <MessageList
+          id={id}
           messages={all}
           older={olderPages}
           models={models}
@@ -489,6 +506,8 @@ export function ChatView({
           onEdit={(m) => setEditing({ id: m.id, text: messageText(m) })}
           onCancelEdit={() => setEditing(null)}
           onSubmitEdit={(text) => void submitEdit(text)}
+          showAround={showAround}
+          onJumpFailed={() => toast(t('jumpFailed'))}
         />
       )}
       <div className="shrink-0 px-2 pb-2">

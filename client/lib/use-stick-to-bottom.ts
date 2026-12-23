@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 /** Within this many px of the end still counts as "at the bottom". */
 const BOTTOM_THRESHOLD_PX = 48;
+/** Room left above an element too tall to centre. */
+const TOP_GAP_PX = 24;
 
 /**
  * Keeps a scroll container pinned to its end while content grows (streaming), until the
@@ -71,5 +73,18 @@ export function useStickToBottom(dep: unknown, extraDep?: unknown) {
     setAtBottom(true);
   }, []);
 
-  return { ref, atBottom, scrollToBottom };
+  /**
+   * Centres `target` (its top, when it is taller than the view) and stops following the
+   * end. Instant on purpose: a smooth scroll is cut short by a streaming answer or by an
+   * older page coming in.
+   */
+  const scrollToElement = useCallback((target: HTMLElement) => {
+    const el = ref.current;
+    if (!el) return;
+    stuck.current = false;
+    const spare = el.clientHeight - target.offsetHeight;
+    el.scrollTop = target.offsetTop - Math.max(TOP_GAP_PX, spare / 2);
+  }, []);
+
+  return { ref, atBottom, scrollToBottom, scrollToElement };
 }
