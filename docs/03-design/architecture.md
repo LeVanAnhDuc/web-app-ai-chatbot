@@ -1,7 +1,7 @@
 # Kiến trúc
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
-> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn, sửa tin, `settings`, `skills`
+> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn, sửa tin, `settings`, `skills`, so sánh hai model
 > **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 
@@ -53,8 +53,8 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | `users` | Tạo / tìm người dùng, băm và kiểm mật khẩu, đọc / ghi chỉ dẫn riêng | `prisma` | `auth`, `chat` |
 | `auth` | Đăng ký, đăng nhập, đăng xuất, refresh, phát/kiểm JWT, guard xác thực, cookie | `users` | `chat`, `conversations` |
 | `ai` (phần 2, đã có) | Danh mục model (`models.config.ts`), tạo model AI SDK từ cấu hình + key trong env, chuẩn hoá lỗi nhà cung cấp | — | `prisma` |
-| `chat` (phần 2, đã có) | Nhận tin nhắn, ghép system prompt (`system-prompt.ts`), gọi `ai`, stream về client, lưu tin khi xong | `ai`, `conversations`, `skills` (tra skill được gọi), `users` (chỉ để đọc chỉ dẫn riêng) | `prisma` |
-| `conversations` (đã có: đọc một cuộc chat theo trang `GET /conversations/:id[?around=]` + `GET /conversations/:id/messages`, liệt kê `GET /conversations`, đổi tên `PATCH /conversations/:id`, xoá `DELETE /conversations/:id`) | Cuộc chat + tin nhắn của người sở hữu | `prisma` | `ai` |
+| `chat` (phần 2, đã có) | Nhận tin nhắn, ghép system prompt (`system-prompt.ts`), gọi `ai`, stream về client, lưu tin khi xong; so sánh hai model (`POST /chat/compare`) | `ai`, `conversations`, `skills` (tra skill được gọi), `users` (chỉ để đọc chỉ dẫn riêng) | `prisma` |
+| `conversations` (đã có: đọc một cuộc chat theo trang `GET /conversations/:id[?around=]` + `GET /conversations/:id/messages`, liệt kê `GET /conversations`, đổi tên `PATCH /conversations/:id`, xoá `DELETE /conversations/:id`, chọn một câu `POST /conversations/:id/compare/:compareId/pick`) | Cuộc chat + tin nhắn của người sở hữu | `prisma` | `ai` |
 | `search` (đợt 2, đã có) | Tìm cuộc chat theo tên và nội dung tin nhắn (`GET /search`); giữ hàm chuẩn hoá chữ mà `conversations` gọi khi ghi (ADR-0007) | `prisma`, hàm đọc con trỏ trang của `conversations` | `ai`, `chat` |
 | `settings` | `GET` / `PUT /settings/instructions` | `users` | `chat` |
 | `skills` | Tạo, liệt kê, sửa, xoá skill của người sở hữu; `findOwned` cho `chat` | `prisma` | `chat`, `conversations` |
@@ -70,6 +70,12 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 4. `chat` ghép chỉ dẫn riêng + bản chép skill của tin đang trả lời thành `instructions`, gọi `ai` lấy model → `streamText()` → `pipeUIMessageStreamToResponse()` stream về trình duyệt.
 5. Khi stream xong (hoặc bị dừng) → lưu tin nhắn người dùng + câu trả lời kèm model id.
 6. Lỗi nhà cung cấp → `ai` chuẩn hoá thành mã lỗi (`PROVIDER_RATE_LIMITED`, `PROVIDER_TIMEOUT`, …) → client hiện khung lỗi.
+
+**So sánh hai model (ADR-0010):**
+1. `useCompare` gửi `POST /chat/compare`: như trên nhưng có hai model, không kèm sửa tin. Kiểm tra, khoá, lưu câu hỏi và ghép ngữ cảnh dùng chung `ChatService.runTurn` với `POST /chat`.
+2. `CompareService` gọi hai model cùng lúc, gửi cả hai trong một SSE stream (`start`, `delta`, `end` theo từng bên, `done` sau khi đã lưu). Một bên lỗi không dừng bên kia; đóng kết nối thì dừng cả hai và lưu phần đã có.
+3. Ít nhất một câu chọn được → lưu cả cặp với `picked = null`. Từ đó `POST /chat` và `/chat/compare` trả `409 COMPARE_PENDING` cho tới khi có lựa chọn; sửa một tin cũ thì vẫn được.
+4. `POST /conversations/:id/compare/:compareId/pick` đặt `picked`; câu được chọn là câu trả lời duy nhất mà ngữ cảnh, tìm kiếm và "tạo lại" thấy.
 
 **Mở một cuộc chat và đọc tin cũ (ADR-0011):**
 1. Trang `/c/<id>` lấy 30 tin mới nhất + `olderCursor`; `useChat` giữ phần này.
