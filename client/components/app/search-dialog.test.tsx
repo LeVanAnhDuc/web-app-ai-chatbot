@@ -195,6 +195,22 @@ describe('SearchDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'mở' })).toHaveFocus());
   });
 
+  it('names the project of a conversation beside its title', async () => {
+    const project = { id: 'p1', name: 'Luận văn' };
+    onSearch = () =>
+      Promise.resolve({
+        items: [{ ...TITLE, project }, { ...MESSAGE, project }, { ...MESSAGE, id: 'c9' }],
+        nextCursor: null,
+      });
+    const { user, input } = await setup();
+    await user.type(input, 'cau');
+    const rows = await screen.findAllByRole('option');
+    expect(rows.slice(0, 2).map((r) => within(r).queryByText('Luận văn'))).not.toContain(null);
+    expect(rows[0]).toHaveAccessibleName(/ trong project Luận văn/);
+    expect(rows[1]).toHaveAccessibleName(/ trong project Luận văn/);
+    expect(rows[2]).not.toHaveAccessibleName(/project/);
+  });
+
   it('never shows a late answer to an earlier query', async () => {
     const answers = new Map<string, (page: SearchPage) => void>();
     onSearch = (qs) => new Promise((resolve) => answers.set(qs.get('q')!, resolve));

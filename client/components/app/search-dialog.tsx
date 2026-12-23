@@ -17,6 +17,7 @@ import {
 import { cleanSearchQuery, SEARCH_QUERY_MAX, type SearchHit } from '@ai-chatbot/shared';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useConversations } from '@/lib/conversations';
+import { opensElsewhere } from '@/lib/opens-elsewhere';
 import { dayLabel, hitHref, useDebounced, useSearch } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { Highlight } from './highlight';
@@ -32,6 +33,8 @@ interface Row {
   href: string;
   title: ReactNode;
   snippet?: ReactNode;
+  /** The project the conversation belongs to. */
+  project?: string;
   /** At the end of the row: a date, or the text itself. */
   end: { at: string } | string;
 }
@@ -119,6 +122,7 @@ function SearchPanel({ onOpened }: { onOpened: (row: Row) => void }) {
           hit.kind === 'project'
             ? t('conversationCount', { count: hit.conversationCount })
             : { at: hit.lastMessageAt },
+        project: hit.kind === 'project' ? undefined : hit.project?.name,
         ...(hit.kind === 'message'
           ? {
               title: hit.title,
@@ -289,7 +293,7 @@ function Results({
 
   function open(e: MouseEvent, row: Row) {
     // Opened in another tab or window: the search stays.
-    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (opensElsewhere(e)) return;
     onOpen(row);
   }
 
@@ -325,7 +329,16 @@ function Results({
               >
                 <Icon aria-hidden="true" className="text-muted-foreground mt-0.5 size-4 shrink-0" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{row.title}</span>
+                  <span className="flex items-baseline gap-2">
+                    <span className="min-w-0 truncate font-medium">{row.title}</span>
+                    {row.project ? ' ' : null}
+                    {row.project ? (
+                      // The title gives way first; the name never takes more than its share.
+                      <span className="text-muted-foreground max-w-[40%] shrink-0 truncate text-xs">
+                        <span className="sr-only">{t('inProject')}</span> {row.project}
+                      </span>
+                    ) : null}
+                  </span>
                   {row.snippet ? (
                     <span className="text-muted-foreground mt-0.5 line-clamp-2 break-words">
                       {row.snippet}
