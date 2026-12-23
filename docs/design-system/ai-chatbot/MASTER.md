@@ -156,12 +156,13 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 `--color-background`. Rows `--radius-sm`, 44px tall (touch target, NFR-A11Y-03); selected row `--color-primary-tint`. Groups by date ("Hôm nay", "7 ngày trước", "Cũ hơn") in `--text-xs` muted, sentence case.
 "Cuộc chat mới" is a row, not a button: no background, no border; hover and selected (on an empty new chat) use the same states as history rows.
 "Tìm kiếm" is the row under it, same style; it opens the search dialog and is never selected.
+"Project" (folder icon) is the row under that, same style; selected on the project pages and in every chat of a project.
 
 ### Scrollbar
 Lists in the sidebar, drawer and dialogs use the class `scrollbar-edge`: 6px, `--color-scrollbar` thumb, no track, at the very edge of the container. The list has 8px left padding and 2px right padding, so rows keep equal 8px gutters and the scrollbar never covers one. Do not use Tailwind's `scrollbar-thin` for this: it sets `scrollbar-width`, which makes Chrome ignore the 6px rules.
 
 ### Search dialog
-720×560 centred from 700px, `--radius-lg`, `--shadow-pop`; full screen below. Header row: search icon, 16px input without a box (the row's bottom border turns primary while it has focus), close button. Rows: 44px or taller, `--radius-sm`, message icon, title 14/20 medium on one line, excerpt 14/20 muted on at most two lines, date in `--text-xs`. Matching letters are weight 600 in foreground colour, no background. Active row `--color-primary-tint`. Group headings as in the sidebar. Keyboard hints in the footer from 700px.
+720×560 centred from 700px, `--radius-lg`, `--shadow-pop`; full screen below. Header row: search icon, 16px input without a box (the row's bottom border turns primary while it has focus), close button. Rows: 44px or taller, `--radius-sm`, message icon (folder for a project), title 14/20 medium on one line, excerpt 14/20 muted on at most two lines, date in `--text-xs` (a project shows its number of chats instead). Matching letters are weight 600 in foreground colour, no background. Active row `--color-primary-tint`. Group headings as in the sidebar. Keyboard hints in the footer from 700px.
 
 ### Menus (row ⋯ menu, chat options)
 Placement: opens **directly below** its ⋯ trigger, left edge aligned with the trigger, extending right — past the sidebar's edge and above the chat pane (rendered in a portal so no container clips it). Only when the space right of the trigger is narrower than the menu does it align its right edge with the trigger and extend left (still below). Every item is icon + text, 44px tall. Neutral items: muted icon, foreground text. Destructive item: icon **and** text in `--color-destructive`, hover `--color-destructive-tint`, separated from neutral items by a divider. Destructive actions always open a confirm dialog.
@@ -171,6 +172,16 @@ The sidebar footer is one 52px row (avatar with two initials, email, up-down che
 
 ### Settings
 Column max 760px. Tabs 44px tall with a 2px primary underline on the active one. Lists are rows split by borders, with icon buttons at the right. Forms open in a dialog (max 560px) that a click outside does not close.
+
+### Switch
+36×20 track, full radius, 16px white thumb, inside a 44×44 hit area. Off: `--color-input-border`; on: `--color-primary`. The label sits at the left of its row and names the switch.
+
+### Projects
+- List: column max 760px like Settings; cards in 1 column, 2 from 700px, 12px gap. Card: white, 1px border, `--radius-md`, 16px padding, name 16/24 600 on one line, description 14/20 muted on at most two, counts in `--text-xs` muted. The whole card is the link.
+- Project page: max 1100px. From 1024px two columns, the settings at the right in 320px; below that one column: header, composer, chats, settings. The composer fills its column here, and its slash menu opens downward.
+- Settings cards: white, 1px border, `--radius-md`, heading 14/600 with its one action at the right. Characters used: a 4px primary bar over `--color-border`, the numbers under it.
+- Chat rows on the project page: 52px, split by borders, title 500, day in `--text-xs` muted, ⋯ always shown.
+- Top bar in a chat of a project: `<project> / <title>`; the project is a muted link, at most 45% of the width. Both truncate.
 
 ### Auth (login / register)
 ≥1024px: split — form column left, `--color-background` preview panel right (~56%) showing a sample conversation with provider rails. Below 1024px: form only, a strip of provider chips above the heading. Inputs 48px with leading icon; password fields have a show/hide button; focus = primary border + 3px primary glow at 18%. Form-level error sits above the fields; field-level error below its field.

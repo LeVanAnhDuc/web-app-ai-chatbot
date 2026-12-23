@@ -1,7 +1,7 @@
 # Thuật ngữ
 
 > **Trả lời:** Khái niệm này gọi là gì trong code, và hiện ra sao trên UI?
-> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng và skill (đợt 2)
+> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project và tài liệu (đợt 2)
 > **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** xuất hiện một khái niệm nghiệp vụ mới trong code hoặc UI
 
@@ -24,8 +24,10 @@ KHÔNG chứa: giải thích nghiệp vụ dài (-> overview.md).
 | Provider | Bên cung cấp model AI (Gemini, OpenRouter, Groq) | `provider` / `ProviderId` trong `@ai-chatbot/shared` | Nhà cung cấp | — (chưa có bản EN) |
 | Model | Một model AI cụ thể của một Provider mà người dùng chọn cho lượt trả lời; id của app ≠ id của nhà cung cấp | `ModelInfo` (shared) · `MODELS` trong `server/src/ai/models.config.ts` (id app như `gemini-flash-lite`) | Model | — (chưa có bản EN) |
 | Lịch sử chat | Danh sách các cuộc chat của người dùng ở thanh bên, chia nhóm theo ngày, mới nhất trên cùng, tải thêm khi cuộn | `ConversationSummary` (một dòng: `id`, `title`, `lastMessageAt`) · `ConversationPage` (một trang kèm `nextCursor`) trong `@ai-chatbot/shared` · component `ConversationList` | Lịch sử chat | — (chưa có bản EN) |
-| Tìm kiếm | Tìm cuộc chat theo tên hoặc theo nội dung tin nhắn, đủ mọi từ, không cần dấu | module `search` · `SearchHit` (một kết quả, `kind`: `title` hoặc `message`) · `SearchPage` trong `@ai-chatbot/shared` · cột `titleSearch`, `searchText` · component `SearchDialog` | Tìm kiếm (hai nhóm "Tên cuộc chat" và "Trong tin nhắn") | — (chưa có bản EN) |
-| Chỉ dẫn riêng | Điều người dùng muốn AI biết và cách muốn AI trả lời; áp dụng cho mọi cuộc chat, với mọi model | `User.instructions` · `/settings/instructions` · `accountInstructions` trong system prompt | Chỉ dẫn riêng | — (chưa có bản EN) |
+| Tìm kiếm | Tìm project theo tên, cuộc chat theo tên hoặc theo nội dung tin nhắn, đủ mọi từ, không cần dấu | module `search` · `SearchHit` (một kết quả, `kind`: `project`, `title` hoặc `message`) · `SearchPage` trong `@ai-chatbot/shared` · cột `nameSearch`, `titleSearch`, `searchText` · component `SearchDialog` | Tìm kiếm (ba nhóm "Project", "Tên cuộc chat", "Trong tin nhắn") | — (chưa có bản EN) |
+| Chỉ dẫn riêng | Điều người dùng muốn AI biết và cách muốn AI trả lời; áp dụng cho mọi cuộc chat, trừ project đã tắt | `User.instructions` · `/settings/instructions` · `accountInstructions` trong system prompt | Chỉ dẫn riêng (trong project gọi là "chỉ dẫn chung") | — (chưa có bản EN) |
 | Skill | Hướng dẫn viết sẵn, gọi bằng `/tên` cho đúng một tin nhắn | `Skill` (bảng Prisma `Skill`; `name` lưu không có dấu `/`) · bản chép trên tin nhắn: `Message.skillName`, `skillInstructions` (ADR-0008) | Skill | — (chưa có bản EN) |
+| Project | Một việc dài hơi, có chỉ dẫn, tài liệu, model mặc định và cuộc chat riêng; một cuộc chat thuộc về một project từ lúc tạo, không chuyển được | `Project` (bảng Prisma `Project`; `Conversation.projectId`) · `ProjectSummary`, `ProjectDetail`, `ProjectRef` trong `@ai-chatbot/shared` | Project | — (chưa có bản EN) |
+| Tài liệu | Chữ thuần thuộc một project, gửi toàn bộ cho AI ở mọi lượt trong project đó (ADR-0009) | `ProjectDocument` (bảng Prisma) · `ProjectDocumentInfo` (không có nội dung) | Tài liệu | — (chưa có bản EN) |
 
 **Tên bị cấm:** gọi `Conversation` là `Chat`, `Thread` hay `Session` (trong code, route, bảng và UI — `Session` còn dễ lẫn với phiên đăng nhập; "chat" chỉ dùng như động từ/tên tính năng, không làm tên thực thể). Gọi `Message` là `Msg`/`Turn` trong tên công khai. Dùng `Provider`, không dùng `Vendor`/`Company`; dùng `Model`, không dùng `Bot`/`Engine`.
