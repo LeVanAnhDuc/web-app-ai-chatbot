@@ -6,6 +6,7 @@ import { Tabs } from 'radix-ui';
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
+import { replaceUrl } from '@/lib/use-leave-guard';
 import { InstructionsForm } from './instructions-form';
 import { SkillList } from './skill-list';
 
@@ -30,7 +31,7 @@ export function SettingsView() {
           value={tab}
           // Not a navigation: useSearchParams follows the native call and nothing remounts.
           onValueChange={(next) =>
-            window.history.replaceState(null, '', next === 'skills' ? '?tab=skills' : '/settings')
+            replaceUrl(next === 'skills' ? '/settings?tab=skills' : '/settings')
           }
         >
           <Tabs.List aria-label={t('title')} className="border-border mt-4 mb-5 flex gap-1 border-b">

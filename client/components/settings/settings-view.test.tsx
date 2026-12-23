@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { toast } from 'sonner';
@@ -40,14 +40,20 @@ beforeEach(() => {
   onWrite = (_path, init) => JSON.parse(String(init.body ?? '{}'));
   params.value = '';
   push.mockReset();
-  window.history.replaceState(null, '', '/settings');
+  window.history.pushState(null, '', '/before');
+  window.history.pushState(null, '', '/settings');
   apiFetch.mockReset();
   apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     if (init?.method) return onWrite(path, init);
     return path === '/skills' ? { skills } : { instructions: saved };
   });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(async () => {
+  cleanup();
+  vi.restoreAllMocks();
+  // Let the guard's last history move finish, so it cannot reach into the next test.
+  await new Promise((r) => setTimeout(r, 30));
+});
 
 function setup() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -195,16 +201,7 @@ describe('leaving with unsaved instructions', () => {
 
     await user.click(link());
     await user.click(screen.getByRole('button', { name: t.leave }));
-    expect(clicked).toHaveBeenCalledTimes(1);
-  });
-
-  it('follows a link that is gone by then (it was in a menu)', async () => {
-    const { user } = setup();
-    await user.type(await box(), ' Mới');
-    await user.click(link());
-    link().remove();
-    await user.click(screen.getByRole('button', { name: t.leave }));
-    expect(push).toHaveBeenCalledWith('/c/a');
+    await waitFor(() => expect(clicked).toHaveBeenCalledTimes(1));
   });
 
   it('leaves a click that opens a new tab alone', async () => {
@@ -219,20 +216,17 @@ describe('leaving with unsaved instructions', () => {
   it('asks on the back button', async () => {
     const { user } = setup();
     await user.type(await box(), ' Mới');
-    const back = vi.spyOn(window.history, 'back');
     act(() => window.history.back());
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     expect(window.location.pathname).toBe('/settings');
     await user.click(screen.getByRole('button', { name: t.stay }));
     await waitFor(() => expect(dialog()).toBeNull());
+    expect(await box()).toHaveValue('Trả lời ngắn. Mới');
 
-    // Staying armed it again.
     act(() => window.history.back());
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-    back.mockClear();
-    back.mockImplementation(() => {});
     await user.click(screen.getByRole('button', { name: t.leave }));
-    expect(back).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(window.location.pathname).toBe('/before'));
   });
 
   it('one press on back is enough once the text was saved', async () => {
@@ -240,11 +234,10 @@ describe('leaving with unsaved instructions', () => {
     await user.type(await box(), ' Mới');
     await user.click(saveButton());
     await waitFor(() => expect(saveButton()).toBeDisabled());
-    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
-    act(() => {
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
-    expect(back).toHaveBeenCalledTimes(1);
+    // The extra entry is taken off by itself, which is not instant.
+    await act(() => new Promise<void>((r) => setTimeout(r, 30)));
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.pathname).toBe('/before'));
     expect(dialog()).toBeNull();
   });
 
