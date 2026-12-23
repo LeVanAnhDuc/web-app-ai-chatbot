@@ -58,8 +58,16 @@ function replaceFromError(value: unknown, body: object): string | null {
     : 'REQUIRED';
 }
 
-/** Body of `POST /api/chat` (design 5.3). History is never part of it. */
-export class ChatRequestDto {
+export function isModelId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MODEL_ID_MAX
+  );
+}
+
+/** What asking a question takes, with one model or with two. History is never part of it. */
+export class TurnRequestDto {
   @FieldRule((value) =>
     typeof value === 'string' && UUID.test(value) ? null : 'REQUIRED',
   )
@@ -68,33 +76,32 @@ export class ChatRequestDto {
   @IsBoolean({ message: 'REQUIRED' })
   isNew!: boolean;
 
-  @IsString({ message: 'REQUIRED' })
-  @FieldRule((value) =>
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= MODEL_ID_MAX
-      ? null
-      : 'REQUIRED',
-  )
-  modelId!: string;
-
-  @IsIn(TRIGGERS, { message: 'REQUIRED' })
-  trigger!: (typeof TRIGGERS)[number];
-
   /** Only a submit carries a message; a regenerate ignores it. */
-  @ValidateIf((o: ChatRequestDto) => o.trigger !== 'regenerate-message')
+  @ValidateIf(
+    (o: Partial<ChatRequestDto>) => o.trigger !== 'regenerate-message',
+  )
   @FieldRule((value) => messageError(value))
   message?: ChatMessageInput;
 
   /** Submit only. A malformed id is simply a skill that does not exist. */
   @ValidateIf(
-    (o: ChatRequestDto) =>
+    (o: Partial<ChatRequestDto>) =>
       o.trigger !== 'regenerate-message' && o.skillId !== undefined,
   )
   @FieldRule((value) =>
     typeof value === 'string' && UUID.test(value) ? null : 'SKILL_NOT_FOUND',
   )
   skillId?: string;
+}
+
+/** Body of `POST /api/chat` (design 5.3). */
+export class ChatRequestDto extends TurnRequestDto {
+  @IsString({ message: 'REQUIRED' })
+  @FieldRule((value) => (isModelId(value) ? null : 'REQUIRED'))
+  modelId!: string;
+
+  @IsIn(TRIGGERS, { message: 'REQUIRED' })
+  trigger!: (typeof TRIGGERS)[number];
 
   /** Edit: the sent message to drop, together with everything after it. */
   @IsOptional()

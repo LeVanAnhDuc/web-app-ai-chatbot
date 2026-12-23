@@ -3,18 +3,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   convertToModelMessages,
   pipeUIMessageStreamToResponse,
-  streamText,
   toUIMessageStream,
 } from 'ai';
-import type { ModelMessage, TextStreamPart, ToolSet } from 'ai';
 import type { Response } from 'express';
 import { makeTitle } from '@ai-chatbot/shared';
-import type { ErrorCode } from '@ai-chatbot/shared';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
-import {
-  mapProviderError,
-  PROVIDER_TIMEOUT_REASON,
-} from '../ai/provider-errors.js';
+import { mapProviderError } from '../ai/provider-errors.js';
 import { ApiException } from '../common/api-exception.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import type {
@@ -24,43 +18,36 @@ import type {
 } from '../conversations/conversations.service.js';
 import { SkillsService } from '../skills/skills.service.js';
 import { UsersService } from '../users/users.service.js';
+import {
+  CLIENT_STOP,
+  DEFAULT_TIMEOUTS,
+  hungUp,
+  logStoreFailure,
+  runAnswer,
+} from './answer-stream.js';
+import type { ChatTimeouts, ModelCall, Part } from './answer-stream.js';
 import { messageText } from './chat-request.dto.js';
-import type { ChatRequestDto } from './chat-request.dto.js';
+import type { ChatRequestDto, TurnRequestDto } from './chat-request.dto.js';
 import { ConversationLock } from './conversation-lock.js';
 import { buildContext } from './context.js';
 import { buildSystemPrompt } from './system-prompt.js';
 
-export interface ChatTimeouts {
-  /** No text this long after the call started -> PROVIDER_TIMEOUT (NFR-REL-01). */
-  firstTextMs: number;
-  /** The whole answer may not take longer than this -> PROVIDER_TIMEOUT. */
-  totalMs: number;
-}
+/** What `runTurn` reads: a plain question, plus what only `POST /chat` may ask for. */
+type TurnBody = TurnRequestDto &
+  Partial<
+    Pick<ChatRequestDto, 'trigger' | 'replaceFrom' | 'removes' | 'keepSkill'>
+  >;
 
-const DEFAULT_TIMEOUTS: ChatTimeouts = {
-  firstTextMs: 30_000,
-  totalMs: 120_000,
-};
-
-/** Abort reason of a client hang-up: a stop, never an error. */
-const CLIENT_STOP = 'stopped';
-const ABORTED = Symbol('aborted');
-
-type Part = TextStreamPart<ToolSet>;
-
-interface Turn {
-  userId: string;
+/** A turn whose question is stored and whose conversation is locked. */
+export interface OpenTurn extends Pick<ModelCall, 'messages' | 'instructions'> {
   conversationId: string;
-  modelId: string;
-  model: Parameters<typeof streamText>[0]['model'];
-  messages: ModelMessage[];
-  /** The system prompt; undefined sends none. */
-  instructions: string | undefined;
   /** Regenerate only: the assistant message this answer may replace. */
   replaceId: string | undefined;
   regenerate: boolean;
   release: () => void;
 }
+
+type Turn = OpenTurn & ModelCall;
 
 function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === 'P2002';
@@ -76,7 +63,8 @@ function isConversationGone(err: unknown): boolean {
 export class ChatService {
   private readonly logger = new Logger('ChatService');
   private readonly lock = new ConversationLock();
-  private timeouts = DEFAULT_TIMEOUTS;
+  /** Also those of a comparison. */
+  timeouts = DEFAULT_TIMEOUTS;
 
   constructor(
     private readonly catalog: ModelCatalog,
@@ -100,13 +88,35 @@ export class ChatService {
     body: ChatRequestDto,
     res: Response,
   ): Promise<void> {
-    const resolved = this.catalog.resolve(body.modelId);
+    const { config, model } = this.resolveModel(body.modelId, 'modelId');
+    await this.runTurn(userId, body, config.contextChars, (turn) =>
+      this.answer(res, { ...turn, modelId: body.modelId, model }),
+    );
+  }
+
+  /** The model behind an id, or 400 on the request `field` that named it. */
+  resolveModel(modelId: string, field: 'modelId' | 'modelIds') {
+    const resolved = this.catalog.resolve(modelId);
     if (!resolved) {
       throw new ApiException(400, {
         code: 'VALIDATION_FAILED',
-        fields: { modelId: 'MODEL_UNAVAILABLE' },
+        fields: { [field]: 'MODEL_UNAVAILABLE' },
       });
     }
+    return resolved;
+  }
+
+  /**
+   * Everything around the answer, the same for one model and for two: stores the
+   * question, takes the lock and gathers what the models are given. `answer` runs
+   * inside the lock and may release it early.
+   */
+  async runTurn(
+    userId: string,
+    body: TurnBody,
+    contextChars: number,
+    answer: (turn: OpenTurn) => Promise<void>,
+  ): Promise<void> {
     const id = body.conversationId;
     const regenerate = body.trigger === 'regenerate-message';
     const message = regenerate ? undefined : body.message!;
@@ -134,6 +144,14 @@ export class ChatService {
     };
 
     try {
+      // The user has to pick first. An edit may go on: it takes the pair away.
+      if (
+        !body.replaceFrom &&
+        (await this.conversations.pendingCompare(id)) !== null
+      ) {
+        throw new ApiException(409, { code: 'COMPARE_PENDING' });
+      }
+
       let replaceId: string | undefined;
       if (turn) {
         if (body.replaceFrom) {
@@ -155,16 +173,13 @@ export class ChatService {
       if (stored.length === 0)
         throw new ApiException(404, { code: 'NOT_FOUND' });
       const history = stored.filter((m) => m.id !== replaceId);
-      const context = buildContext(history, resolved.config.contextChars);
+      const context = buildContext(history, contextChars);
       if (context.length === 0) {
         throw new ApiException(400, { code: 'VALIDATION_FAILED' });
       }
 
-      await this.answer(res, {
-        userId,
+      await answer({
         conversationId: id,
-        modelId: body.modelId,
-        model: resolved.model,
         messages: await convertToModelMessages(context),
         // Read on every turn, so a change applies to the very next answer.
         instructions: buildSystemPrompt({
@@ -331,36 +346,17 @@ export class ChatService {
    */
   private async answer(res: Response, turn: Turn): Promise<void> {
     const abort = new AbortController();
-    const { signal } = abort;
     const assistantId = randomUUID();
     let finished = false;
     let clientGone = false;
 
-    // The client may have hung up while we were saving / loading: 'close' has
-    // already fired and will not fire again, so treat it as a stop right here.
-    if (res.destroyed || res.writableEnded) abort.abort(CLIENT_STOP);
-
-    const result = streamText({
-      model: turn.model,
-      messages: turn.messages,
-      instructions: turn.instructions,
-      abortSignal: signal,
-      // A free tier that says 429 will say it again: tell the user right away
-      // instead of retrying behind their back (they have "Thử lại").
-      maxRetries: 0,
-      // The default handler prints the raw provider error (NFR-SEC-02).
-      onError: () => undefined,
-    });
-
-    // Armed only after streamText, with no await in between, so no hang-up
-    // can slip between the check above and the listener.
+    // The client may have hung up while we were saving / loading: treat it as a
+    // stop right here. No await until the listener is there, so none slips through.
+    if (hungUp(res)) abort.abort(CLIENT_STOP);
     const onClose = () => {
       if (!finished) abort.abort(CLIENT_STOP);
     };
     res.on('close', onClose);
-    const timeoutAbort = () => abort.abort(PROVIDER_TIMEOUT_REASON);
-    const firstTextTimer = setTimeout(timeoutAbort, this.timeouts.firstTextMs);
-    const totalTimer = setTimeout(timeoutAbort, this.timeouts.totalMs);
 
     let out!: ReadableStreamDefaultController<Part>;
     const parts = new ReadableStream<Part>({
@@ -395,83 +391,22 @@ export class ChatService {
       }),
     }).catch(() => undefined);
 
-    const aborted = new Promise<typeof ABORTED>((resolve) => {
-      if (signal.aborted) resolve(ABORTED);
-      else
-        signal.addEventListener('abort', () => resolve(ABORTED), {
-          once: true,
-        });
+    const { finish, ...ended } = await runAnswer(turn, {
+      abort,
+      timeouts: this.timeouts,
+      emit,
+      logger: this.logger,
     });
-
-    let text = '';
-    let failure: { error: unknown } | undefined;
-    let deferredFinish: Part | undefined;
-    const reader = result.stream.getReader();
-    try {
-      for (;;) {
-        const next = await Promise.race([reader.read(), aborted]);
-        if (next === ABORTED || next.done) break;
-        const part = next.value;
-        if (part.type === 'text-delta') {
-          if (part.text.length > 0) {
-            text += part.text;
-            clearTimeout(firstTextTimer);
-          }
-          emit(part);
-        } else if (part.type === 'error') {
-          failure = { error: part.error };
-          emit(part);
-        } else if (part.type === 'finish') {
-          deferredFinish = part; // sent after the outcome is stored
-        } else if (part.type !== 'abort') {
-          emit(part);
-        }
-      }
-    } catch (error) {
-      failure = { error };
-      // Same as the error part above: the client must hear about it too.
-      emit({ type: 'error', error });
-    } finally {
-      void reader.cancel().catch(() => undefined);
-    }
-    clearTimeout(firstTextTimer);
-    clearTimeout(totalTimer);
-
-    let status: StoredAssistant['status'];
-    let errorCode: ErrorCode | undefined;
-    if (signal.aborted && signal.reason === PROVIDER_TIMEOUT_REASON) {
-      status = 'error';
-      errorCode = 'PROVIDER_TIMEOUT';
-      emit({ type: 'error', error: PROVIDER_TIMEOUT_REASON });
-    } else if (signal.aborted) {
-      status = 'stopped';
-    } else if (failure) {
-      status = 'error';
-      errorCode = mapProviderError(failure.error);
-    } else {
-      status = 'complete';
-    }
-    if (errorCode) {
-      const raw = (failure?.error as { statusCode?: unknown } | undefined)
-        ?.statusCode;
-      this.logger.warn(
-        `model=${turn.modelId} code=${errorCode}${typeof raw === 'number' ? ` status=${raw}` : ''}`,
-      );
-    }
-
     await this.persist(turn, {
       id: assistantId,
-      // jsonb rejects U+0000 and lone surrogates: without this the answer is lost.
-      text: text.replaceAll('\u0000', '').toWellFormed(),
       modelId: turn.modelId,
-      status,
-      ...(errorCode ? { errorCode } : {}),
+      ...ended,
     });
 
     finished = true;
     res.off('close', onClose);
     turn.release();
-    if (deferredFinish && status === 'complete') emit(deferredFinish);
+    if (finish && ended.status === 'complete') emit(finish);
     try {
       out.close();
     } catch {
@@ -503,17 +438,7 @@ export class ChatService {
         await this.conversations.saveAssistant(turn.conversationId, msg);
       }
     } catch (err) {
-      const code = (err as { code?: unknown } | null)?.code;
-      // P2003 / P2025: the conversation was deleted while streaming - expected.
-      if (code === 'P2003' || code === 'P2025') {
-        this.logger.log(
-          `conversation ${turn.conversationId} was deleted during the stream; answer not stored`,
-        );
-      } else {
-        this.logger.error(
-          `could not store the answer (${typeof code === 'string' ? code : 'unknown'})`,
-        );
-      }
+      logStoreFailure(this.logger, turn.conversationId, err);
     }
   }
 }

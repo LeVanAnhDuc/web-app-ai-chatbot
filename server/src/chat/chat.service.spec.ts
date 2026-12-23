@@ -15,6 +15,7 @@ function serviceWhereSaveFails(code: string): ChatService {
   const conversations = {
     findOwned: vi.fn().mockResolvedValue({ id: 'c' }),
     findMessage: vi.fn().mockResolvedValue(null),
+    pendingCompare: vi.fn().mockResolvedValue(null),
     saveUserMessage: vi.fn().mockRejectedValue(Object.assign(new Error('db'), { code })),
   } as unknown as ConversationsService;
   return new ChatService(

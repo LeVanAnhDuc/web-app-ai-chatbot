@@ -4,10 +4,15 @@ import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
 import { ChatRequestDto } from './chat-request.dto.js';
 import { ChatService } from './chat.service.js';
+import { CompareRequestDto } from './compare-request.dto.js';
+import { CompareService } from './compare.service.js';
 
 @Controller()
 export class ChatController {
-  constructor(private readonly chat: ChatService) {}
+  constructor(
+    private readonly chat: ChatService,
+    private readonly comparison: CompareService,
+  ) {}
 
   /** Streams a UI message stream (SSE); errors before the stream are JSON. */
   @Post('chat')
@@ -18,5 +23,16 @@ export class ChatController {
     @Res() res: Response,
   ): Promise<void> {
     await this.chat.handle(userId, body, res);
+  }
+
+  /** Streams `CompareEvent`s (SSE); errors before the stream are JSON. */
+  @Post('chat/compare')
+  @UseGuards(AccessGuard)
+  async compare(
+    @CurrentUserId() userId: string,
+    @Body() body: CompareRequestDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    await this.comparison.handle(userId, body, res);
   }
 }

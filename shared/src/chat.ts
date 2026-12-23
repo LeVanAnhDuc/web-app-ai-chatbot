@@ -51,6 +51,29 @@ export interface ChatRequestBody {
   keepSkill?: boolean;
 }
 
+/** `POST /chat/compare`: the question of a submit, for two different models. */
+export type CompareRequestBody = Pick<
+  ChatRequestBody,
+  'conversationId' | 'isNew' | 'message' | 'skillId'
+> & { modelIds: [string, string] };
+
+/**
+ * The events of a `POST /chat/compare` stream, one JSON object each. `side` is the place in
+ * `modelIds`. Both answers are stored before `done`; without `done` nothing is known.
+ */
+export type CompareEvent =
+  | {
+      type: 'start';
+      compareId: string;
+      sides: [
+        { messageId: string; modelId: string },
+        { messageId: string; modelId: string },
+      ];
+    }
+  | { type: 'delta'; side: 0 | 1; text: string }
+  | { type: 'end'; side: 0 | 1; status: AssistantMetadata['status']; errorCode?: ErrorCode }
+  | { type: 'done' };
+
 export const MESSAGE_MAX = 20_000;
 /** Most ids in `ChatRequestBody.removes`. */
 export const REMOVES_MAX = 10_000;
