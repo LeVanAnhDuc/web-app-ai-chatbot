@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
+import { StrictMode } from 'react';
 import type { CompareEvent, ModelInfo } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
@@ -154,7 +155,7 @@ afterEach(() => {
 function setup(initial: ChatMessage[] = [], isNew = initial.length === 0) {
   const id = crypto.randomUUID();
   const hooks = { onConversationActivity: vi.fn(), onStreamEnd: vi.fn() };
-  render(
+  const view = (
     <NextIntlClientProvider locale="vi" messages={messages}>
       <QueryClientProvider client={new QueryClient()}>
         <ChatView
@@ -166,9 +167,11 @@ function setup(initial: ChatMessage[] = [], isNew = initial.length === 0) {
           {...hooks}
         />
       </QueryClientProvider>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
-  return { id, ...hooks, user: userEvent.setup({ delay: null }) };
+  // Like `next dev`, which runs every effect twice.
+  const { unmount } = render(view, { wrapper: StrictMode });
+  return { id, unmount, ...hooks, user: userEvent.setup({ delay: null }) };
 }
 type U = ReturnType<typeof userEvent.setup>;
 
@@ -234,6 +237,21 @@ describe('ChatView: comparing two models', () => {
       await u.click(await screen.findByRole('menuitemradio', { name: /Model C/ }));
       expect(pickers()[0]).toHaveTextContent('Model B');
       expect(pickers()[1]).toHaveTextContent('Model C');
+    });
+
+    it('keeps the reason within reach of the keyboard, and does nothing when chosen', async () => {
+      modelsState.models = [A];
+      const { user: u } = setup();
+      button(t.add).focus();
+      await u.keyboard('{Enter}');
+      const compare = await screen.findByRole('menuitem', { name: new RegExp(t.compare) });
+      await u.keyboard('{ArrowDown}{ArrowUp}{Home}');
+      expect(compare).toHaveFocus();
+      await u.keyboard('{Enter}');
+      expect(compare).toBeInTheDocument();
+      await u.click(compare);
+      expect(compare).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: t.compareOff })).toBeNull();
     });
 
     it('is disabled with the reason when only one model is usable', async () => {
@@ -378,6 +396,22 @@ describe('ChatView: comparing two models', () => {
       expect(box()).not.toHaveAttribute('readonly');
     });
 
+    it('refused as not pickable: shows what is stored, so the composer can open again', async () => {
+      server.pick.push(
+        () => json({ code: 'VALIDATION_FAILED', fields: { messageId: 'REQUIRED' } }, 400),
+        () => json({ messageId: 'l' }),
+      );
+      const [l, r] = pair();
+      server.read = () =>
+        json({ messages: [user('u1'), l, { ...r, parts: [] }], olderCursor: null });
+      const { user: u } = setup([user('u1'), ...pair()]);
+      await u.click(pickIn('r')!);
+      await waitFor(() => expect(pickIn('r')).toBeNull());
+      expect(toast.error).toHaveBeenCalledWith(t.pickFailed);
+      await u.click(pickIn('l')!);
+      await waitFor(() => expect(box()).not.toHaveAttribute('readonly'));
+    });
+
     it('the conversation is gone', async () => {
       server.pick.push(() => json({ code: 'NOT_FOUND' }, 404));
       server.read = () => json({ code: 'NOT_FOUND' }, 404);
@@ -395,6 +429,118 @@ describe('ChatView: comparing two models', () => {
       expect(screen.queryByText('câu r')).toBeNull();
       expect(screen.queryByRole('button', { name: /Xem câu của/ })).toBeNull();
       expect(calls('/chat')[0]).toMatchObject({ trigger: 'regenerate-message' });
+    });
+  });
+
+  describe('"Gửi bằng model khác" with compare on', () => {
+    const failed = (): ChatMessage[] => [
+      user('u1'),
+      {
+        ...reply('a1'),
+        metadata: { modelId: A.id, status: 'error', errorCode: 'PROVIDER_TIMEOUT' },
+      },
+    ];
+
+    it('goes back to one model, opens its picker and resends with the choice', async () => {
+      server.chat.push(() => chatStream('đáp thường'));
+      const { user: u } = setup(failed());
+      await turnOn(u);
+      await u.click(button(t.switchModel));
+      await u.click(await screen.findByRole('menuitemradio', { name: /Model B/ }));
+      await screen.findByText('đáp thường');
+      expect(screen.queryByRole('button', { name: t.compareOff })).toBeNull();
+      expect(calls('/chat')).toEqual([expect.objectContaining({ modelId: B.id })]);
+    });
+
+    it('closed without a choice: a later pick sends nothing', async () => {
+      server.pick.push(() => json({ messageId: 'r' }));
+      const { user: u } = setup(failed());
+      await turnOn(u);
+      await u.click(button(t.switchModel));
+      await screen.findByRole('menuitemradio', { name: /Model B/ });
+      await u.keyboard('{Escape}');
+      await answered(u);
+      await u.click(pickIn('r')!);
+      await screen.findByRole('button', { name: 'Xem câu của Model A' });
+      expect(button(/^Model B/)).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(calls('/chat')).toEqual([]);
+      expect(screen.getByText('câu r')).toBeInTheDocument();
+    });
+
+    it('sends nothing when the model changes only because the list did', async () => {
+      const { user: u } = setup(failed());
+      await turnOn(u);
+      await u.click(button(t.switchModel));
+      await screen.findByRole('menuitemradio', { name: /Model B/ });
+      modelsState.models = [B, C];
+      await u.keyboard('{ArrowDown}');
+      await act(async () => stopChat('nothing'));
+      await u.keyboard('{Escape}');
+      expect(await screen.findByRole('button', { name: /^Model B/ })).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(calls('/chat')).toEqual([]);
+    });
+  });
+
+  describe('leaving the page', () => {
+    const signalOf = (path: string) =>
+      (fetchMock.mock.calls.find((c) => String(c[0]).endsWith(path))![1] as RequestInit).signal!;
+
+    it('before the server answered: stops, and leaves the address bar alone', async () => {
+      const replaceState = vi.spyOn(window.history, 'replaceState');
+      let respond!: (res: Response) => void;
+      // Answers although it was aborted: the response was already on its way.
+      server.compare.push(() => new Promise<Response>((r) => (respond = r)));
+      const { user: u, unmount, onConversationActivity, onStreamEnd } = setup();
+      await turnOn(u);
+      await u.type(box(), 'hỏi gì{Enter}');
+      expect(signalOf('/chat/compare').aborted).toBe(false);
+      unmount();
+      expect(signalOf('/chat/compare').aborted).toBe(true);
+      respond(new Response('', { status: 200 }));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(replaceState).not.toHaveBeenCalled();
+      expect(onConversationActivity).not.toHaveBeenCalled();
+      // The question may be stored: the history list looks again, as after a normal chat.
+      expect(onStreamEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it('while the answers run: stops both', async () => {
+      const replaceState = vi.spyOn(window.history, 'replaceState');
+      const { user: u, unmount } = setup();
+      const stream = await ask(u);
+      await stream.send(START, delta(0, 'dở'));
+      expect(replaceState).toHaveBeenCalledTimes(1);
+      unmount();
+      expect(signalOf('/chat/compare').aborted).toBe(true);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(replaceState).toHaveBeenCalledTimes(1);
+    });
+
+    it('while a refusal is being handled: says nothing on the next page', async () => {
+      let read!: (res: Response) => void;
+      server.compare.push(() => json({ code: 'COMPARE_PENDING' }, 409));
+      server.read = () => new Promise<Response>((r) => (read = r));
+      const { user: u, unmount } = setup([user('u1'), reply('a1')]);
+      await turnOn(u);
+      await u.type(box(), 'hỏi gì{Enter}');
+      await waitFor(() => expect(read).toBeDefined());
+      unmount();
+      read(json({ messages: [user('u1'), ...pair()], olderCursor: null }));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('while a pick is on its way: a failure says nothing on the next page', async () => {
+      let refuse!: (err: Error) => void;
+      server.pick.push(() => new Promise<Response>((_, reject) => (refuse = reject)));
+      const { user: u, unmount } = setup([user('u1'), ...pair()]);
+      await u.click(pickIn('l')!);
+      unmount();
+      refuse(new TypeError('Failed to fetch'));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(toast.error).not.toHaveBeenCalled();
     });
   });
 

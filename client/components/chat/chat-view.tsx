@@ -23,6 +23,7 @@ import { markRateLimited } from '@/lib/rate-limited-models';
 import { skillsKey, skillsQuery } from '@/lib/skills';
 import { useCompare, type CompareQuestion } from '@/lib/use-compare';
 import { useConversationTitle } from '@/lib/use-conversation-title';
+import { useMounted } from '@/lib/use-mounted';
 import { ComparePickers } from './compare-pickers';
 import { Composer, type ComposerHandle, type SkillRef } from './composer';
 import { ConversationGone } from './conversation-gone';
@@ -191,9 +192,10 @@ export function ChatView({
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  // Set when the error panel opened the picker: the model that failed. Picking another
-  // one then resends (FR-07); closing the picker with no change drops it.
-  const resendFrom = useRef<string | null>(null);
+  // Set while the picker is open from the error panel; `model` is what the user chose there,
+  // which then resends (FR-07). Any other change of the selected model never does.
+  const switching = useRef<{ model: string | null } | null>(null);
+  const mounted = useMounted();
 
   // The transport is built once and reads the latest values from this mutable box, so a
   // model change or the end of the first exchange never rebuilds it (that would reset
@@ -286,6 +288,7 @@ export function ChatView({
     conversationId: id,
     onPicked: (answer) => {
       markChanged(id);
+      switching.current = null;
       setMessages((now) =>
         now.map((m) =>
           m.metadata?.compare && m.metadata.compare.id === answer.metadata?.compare?.id
@@ -519,6 +522,8 @@ export function ChatView({
 
   /** `messageId`: the user message to confirm; null when it is already stored. */
   function startRequest(messageId: string | null) {
+    switching.current = null;
+    setPickerOpen(false);
     live.setSending(messageId);
     // Before any answer: a request whose response is lost may still have been stored.
     markChanged(id);
@@ -578,7 +583,7 @@ export function ChatView({
     const { message } = question;
     startRequest(message.id);
     let accepted = false; // of this attempt
-    await compare.ask(question, live.isNew, {
+    const stopped = await compare.ask(question, live.isNew, {
       onAccepted: () => {
         accepted = true;
         storedQuestion.current = message.id;
@@ -589,7 +594,8 @@ export function ChatView({
       onRefused: (refusal) => comparisonRefused(question, refusal),
     });
     settleSent();
-    if (accepted) live.hooks.onStreamEnd?.(id);
+    // Stopped before the server answered: it may have stored the question all the same.
+    if (accepted || stopped) live.hooks.onStreamEnd?.(id);
   }
 
   /** See `CompareCallbacks.onRefused`. Nothing typed is lost whatever the reason is. */
@@ -631,10 +637,11 @@ export function ChatView({
     return true;
   }
 
-  /** Replaces what is shown by what is stored; null when that could not be read. */
+  /** Replaces what is shown by what is stored; null when that could not be read, or for nobody. */
   async function loadStored(): Promise<ChatMessage[] | null> {
     try {
       const page = await apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}`);
+      if (!mounted.current) return null;
       showStored(page);
       return page.messages;
     } catch (err) {
@@ -651,12 +658,15 @@ export function ChatView({
   }
 
   async function pickAnswer(answer: ChatMessage) {
+    markChanged(id); // even when the page is left before the server answers
     try {
       await compare.pick(answer);
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
-      // Picked, edited or deleted elsewhere: show how it is now.
-      const stored = status === 409 || status === 404 ? await loadStored() : null;
+      // Picked, edited or deleted elsewhere, or the server has other answers than this page
+      // (400: no text to pick there): show how it is now.
+      const stored = [400, 404, 409].includes(status) ? await loadStored() : null;
+      if (!mounted.current) return;
       if (stored?.length === 0) return; // gone altogether, and shown as such
       const still = stored?.at(-1)?.metadata?.compare?.picked === null;
       if (stored === null || still) {
@@ -775,25 +785,32 @@ export function ChatView({
 
   /** "Gửi bằng model khác": open the picker, and resend once another model is picked. */
   function switchModelAndResend() {
-    resendFrom.current = selected?.id ?? null;
+    setCompareIds(null); // the picker of one model takes the place of the two
+    switching.current = { model: null };
     setPickerOpen(true);
+  }
+
+  function pickModel(modelId: string) {
+    if (switching.current && modelId !== selected?.id) switching.current.model = modelId;
+    selectModel(modelId);
+  }
+
+  // Radix reports the choice first, then that the menu closed.
+  function onPickerOpenChange(open: boolean) {
+    setPickerOpen(open);
+    if (!open && switching.current?.model === null) switching.current = null;
   }
 
   // `live.modelId` is synced by an effect declared above, so by the time this one runs
   // the request already carries the picked model.
   const selectedId = selected?.id ?? null;
   useEffect(() => {
-    const from = resendFrom.current;
-    if (from === null) return;
-    if (selectedId !== null && selectedId !== from) {
-      resendFrom.current = null;
-      retry();
-    } else if (!pickerOpen) {
-      resendFrom.current = null;
-    }
+    if (selectedId === null || switching.current?.model !== selectedId) return;
+    switching.current = null;
+    retry();
     // retry() reads the render's messages/status; it is deliberately not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, pickerOpen]);
+  }, [selectedId]);
 
   /** `page` runs from before `messageId` to the newest message; the live ones stay as they are. */
   function showAround(page: MessagePage, messageId: string): boolean {
@@ -849,9 +866,9 @@ export function ChatView({
     <ModelPicker
       models={models}
       value={selected}
-      onChange={selectModel}
+      onChange={pickModel}
       open={pickerOpen}
-      onOpenChange={setPickerOpen}
+      onOpenChange={onPickerOpenChange}
     />
   );
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isPickable, type CompareRequestBody } from '@ai-chatbot/shared';
 import { API_URL, apiFetch } from './api';
 import type { ChatErrorCode } from './chat-errors';
@@ -8,6 +8,7 @@ import { fetchWithRefresh, type ChatMessage } from './chat-transport';
 import { readCompareStream } from './compare-stream';
 import { messageText } from './message-text';
 import { markRateLimited } from './rate-limited-models';
+import { useMounted } from './use-mounted';
 
 /** A question for two models. Asking it again sends the same id, so it is stored once. */
 export interface CompareQuestion {
@@ -78,8 +79,19 @@ export function useCompare({
   const [state, setState] = useState<State | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const mounted = useMounted();
+  // Leaving the page stops both answers, as useChat does with one.
+  useEffect(() => () => abort.current?.abort(), []);
 
-  async function ask(question: CompareQuestion, isNew: boolean, on: CompareCallbacks) {
+  /**
+   * Resolves once both have ended; to true when they were stopped from here. After the
+   * page is gone no callback is called any more.
+   */
+  async function ask(
+    question: CompareQuestion,
+    isNew: boolean,
+    on: CompareCallbacks,
+  ): Promise<boolean> {
     const controller = new AbortController();
     abort.current = controller;
     let answers = blank(question);
@@ -117,6 +129,7 @@ export function useCompare({
         body: JSON.stringify(body),
         signal: controller.signal,
       });
+      if (!mounted.current) return true;
       if (res.ok) {
         on.onAccepted();
         await readCompareStream(res, (e) => {
@@ -149,12 +162,13 @@ export function useCompare({
       // Lost or stopped: told apart below.
     }
     if (abort.current === controller) abort.current = null;
+    if (!mounted.current) return true;
 
     if (refusal !== null) {
       const outcome = await on.onRefused(refusal);
       if (outcome === true) setState(null);
       else fail({ code: outcome, stopped: false });
-      return;
+      return false;
     }
     // What was still running ended with the connection; the server keeps it as stopped too.
     const cut = (m: ChatMessage) => (m.metadata?.status ? m : withMeta(m, { status: 'stopped' }));
@@ -166,6 +180,7 @@ export function useCompare({
     } else {
       fail({ code: done || stopped ? null : 'NETWORK', stopped });
     }
+    return stopped;
   }
 
   /** Ends both answers; the server keeps what each had. */
@@ -182,7 +197,7 @@ export function useCompare({
         `/conversations/${encodeURIComponent(conversationId)}/compare/${encodeURIComponent(compareId)}/pick`,
         { method: 'POST', body: JSON.stringify({ messageId: answer.id }) },
       );
-      onPicked(answer);
+      if (mounted.current) onPicked(answer);
     } finally {
       setPicking(null);
     }
