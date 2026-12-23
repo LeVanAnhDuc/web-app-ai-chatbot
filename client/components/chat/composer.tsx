@@ -242,7 +242,8 @@ export function Composer({
           ]}
           onPicked={() => textarea.current?.focus()}
         />
-        <div className="flex min-w-0 flex-1 items-start">
+        {/* On a phone a chip beside the text would leave it a very narrow column. */}
+        <div className="flex min-w-0 flex-1 flex-col items-start sm:flex-row">
           {skill && (
             <button
               type="button"
@@ -252,7 +253,7 @@ export function Composer({
                 setSkill(null);
                 textarea.current?.focus();
               }}
-              className="focus-visible:outline-ring flex h-11 max-w-[45%] shrink-0 items-center rounded-sm px-1 focus-visible:outline-2"
+              className="focus-visible:outline-ring flex h-11 max-w-full shrink-0 sm:max-w-[45%] items-center rounded-sm px-1 focus-visible:outline-2"
             >
               <SkillChip name={skill.name} />
             </button>
@@ -280,7 +281,7 @@ export function Composer({
                 options.length > 0 ? optionId(listId, activeIndex) : undefined,
             })}
             style={{ maxHeight: MAX_HEIGHT_PX }}
-            className="min-h-11 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-[9px] leading-[26px] outline-none"
+            className="min-h-11 w-full min-w-0 resize-none sm:w-auto sm:flex-1 overflow-y-auto bg-transparent px-1 py-[9px] leading-[26px] outline-none"
           />
         </div>
         {showAction && (

@@ -278,6 +278,16 @@ describe('Composer skill chip', () => {
     return s;
   }
 
+  // jsdom has no layout, so this pins the classes that make it.
+  it('is on its own line above the text below 640px, beside it from there', async () => {
+    const { box } = await withChip();
+    const button = chip('dich')!;
+    expect(button.nextElementSibling).toBe(box);
+    expect(box.parentElement).toHaveClass('flex-col', 'sm:flex-row');
+    expect(button).toHaveClass('max-w-full', 'sm:max-w-[45%]');
+    expect(box).toHaveClass('w-full', 'sm:w-auto', 'sm:flex-1');
+  });
+
   it('needs text too: no send button and no Enter with the chip alone', async () => {
     const { box, user, onSend } = await withChip();
     expect(sendButton()).toBeNull();

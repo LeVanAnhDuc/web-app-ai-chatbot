@@ -135,7 +135,7 @@ White surface, `--radius-xl`, `--shadow-float`, 1px `--color-input-border`. One 
 
 ### Slash menu and skill chip
 Typing `/` first opens a list above the composer: full width on phones, 400px from 700px, `--radius-md`, `--shadow-pop`. Rows 44px min: `/name` in 600, description in `--text-xs` muted; the active row is `--color-primary-tint`. "Tạo skill mới" is always last, after a divider. The focus never leaves the textarea.
-The chosen skill is a chip before the text: `--color-primary-tint` bg, `--color-primary` text 14/600, `--radius-sm`. The same chip, on white, opens the bubble of a message that used one.
+The chosen skill is a chip inside the box: beside the text from 640px, on its own line above it below that, left-aligned with it. Look: `--color-primary-tint` bg, `--color-primary` text 14/600, `--radius-sm`. The same chip, on white, opens the bubble of a message that used one.
 
 ### Messages
 - User: right-aligned, `--color-primary-tint` bubble, `--radius-lg`, max 80% width.
