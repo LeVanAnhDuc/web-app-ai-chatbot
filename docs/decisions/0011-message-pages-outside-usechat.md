@@ -28,7 +28,6 @@ sách thì từ chối bằng `409 CONVERSATION_CHANGED`, không xoá tin ngư�
 | Chèn tin cũ vào đầu danh sách của `useChat` bằng `setMessages` | Đụng với stream đang ghi tin cuối trong cùng danh sách |
 | Để TanStack Query giữ mọi trang, `useChat` chỉ giữ tin đang chạy | Phải tự chuyển tin từ bên này sang bên kia lúc stream xong; hai nguồn cho cùng một tin |
 | Phân trang theo số thứ tự trang | Tin mới chen vào giữa hai lần tải làm lệch trang; con trỏ theo `seq` thì không |
-
 | Sửa tin chỉ gửi id tin mới nhất client biết | Tab cũ gửi thêm một tin hoặc "Tạo lại" là biết tin mới nhất, dù còn tin chưa thấy ở giữa |
 
 ## 4. Hệ quả
