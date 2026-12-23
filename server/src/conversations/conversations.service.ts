@@ -98,7 +98,7 @@ const textParts = (text: string) => [{ type: 'text', text }];
  * `createWithFirstMessage`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
- * `replaceLastAssistant`, `lastMessage`) are chat-internal: they trust that the
+ * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`) are chat-internal: they trust that the
  * caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -272,10 +272,14 @@ export class ConversationsService {
   async findMessage(
     conversationId: string,
     id: string,
-  ): Promise<{ conversationId: string; seq: bigint } | null> {
+  ): Promise<{
+    conversationId: string;
+    seq: bigint;
+    role: 'user' | 'assistant';
+  } | null> {
     return this.prisma.message.findUnique({
       where: { conversationId_id: { conversationId, id } },
-      select: { conversationId: true, seq: true },
+      select: { conversationId: true, seq: true, role: true },
     });
   }
 
@@ -290,14 +294,7 @@ export class ConversationsService {
       this.prisma.conversation.create({
         data: { id, userId, title, lastMessageAt: new Date() },
       }),
-      this.prisma.message.create({
-        data: {
-          id: msg.id,
-          conversationId: id,
-          role: 'user',
-          parts: textParts(msg.text),
-        },
-      }),
+      this.insertUser(id, msg),
     ]);
   }
 
@@ -317,16 +314,31 @@ export class ConversationsService {
     msg: { id: string; text: string },
   ): Promise<void> {
     await this.prisma.$transaction([
-      this.prisma.message.create({
-        data: {
-          id: msg.id,
-          conversationId,
-          role: 'user',
-          parts: textParts(msg.text),
-        },
-      }),
+      this.insertUser(conversationId, msg),
       this.touch(conversationId),
     ]);
+  }
+
+  /**
+   * Edit: `targetId` and every message after it give way to `msg`, all or
+   * nothing. `missing` (nothing changed) when the target is not there. Call it
+   * inside the conversation lock.
+   */
+  async replaceFromMessage(
+    conversationId: string,
+    targetId: string,
+    msg: { id: string; text: string },
+  ): Promise<'replaced' | 'missing'> {
+    const target = await this.findMessage(conversationId, targetId);
+    if (!target) return 'missing';
+    await this.prisma.$transaction([
+      this.prisma.message.deleteMany({
+        where: { conversationId, seq: { gte: target.seq } },
+      }),
+      this.insertUser(conversationId, msg),
+      this.touch(conversationId),
+    ]);
+    return 'replaced';
   }
 
   async saveAssistant(
@@ -363,6 +375,21 @@ export class ConversationsService {
       where: { conversationId },
       orderBy: { seq: 'desc' },
       select: { id: true, role: true, status: true },
+    });
+  }
+
+  /** Every user message is written here, every assistant one just below. */
+  private insertUser(
+    conversationId: string,
+    msg: { id: string; text: string },
+  ) {
+    return this.prisma.message.create({
+      data: {
+        id: msg.id,
+        conversationId,
+        role: 'user',
+        parts: textParts(msg.text),
+      },
     });
   }
 

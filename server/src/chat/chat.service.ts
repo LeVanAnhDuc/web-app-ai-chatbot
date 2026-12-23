@@ -121,7 +121,12 @@ export class ChatService {
     try {
       let replaceId: string | undefined;
       if (message) {
-        if (!userSaved) await this.saveUserTurn(id, message.id, text);
+        const turn = { id: message.id, text };
+        if (body.replaceFrom) {
+          await this.replaceUserTurn(id, body.replaceFrom, turn);
+        } else if (!userSaved) {
+          await this.saveUserTurn(id, turn);
+        }
       } else {
         const last = await this.conversations.lastMessage(id);
         if (!last) throw new ApiException(400, { code: 'VALIDATION_FAILED' });
@@ -185,16 +190,45 @@ export class ChatService {
     }
   }
 
+  /**
+   * Edit: the new message takes the place of the target and of everything after
+   * it. A target that is already gone means an earlier attempt went through, so
+   * the request goes on like any retry of the new message (NFR-REL-02).
+   */
+  private async replaceUserTurn(
+    conversationId: string,
+    targetId: string,
+    turn: { id: string; text: string },
+  ): Promise<void> {
+    const target = await this.conversations.findMessage(
+      conversationId,
+      targetId,
+    );
+    if (target?.role === 'assistant') {
+      throw new ApiException(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { replaceFrom: 'REQUIRED' },
+      });
+    }
+    const outcome = await this.storing(() =>
+      this.conversations.replaceFromMessage(conversationId, targetId, turn),
+    );
+    if (outcome === 'replaced') return;
+    if (!(await this.conversations.findMessage(conversationId, turn.id))) {
+      throw new ApiException(404, { code: 'NOT_FOUND' });
+    }
+    await this.saveUserTurn(conversationId, turn);
+  }
+
   /** Idempotent by message id (NFR-REL-02). */
   private async saveUserTurn(
     conversationId: string,
-    messageId: string,
-    text: string,
+    turn: { id: string; text: string },
   ): Promise<void> {
     // Ids are scoped to the conversation, so this can only ever see our own.
     const existing = await this.conversations.findMessage(
       conversationId,
-      messageId,
+      turn.id,
     );
     if (existing) {
       const answered = await this.conversations.hasAssistantAfter(
@@ -204,11 +238,15 @@ export class ChatService {
       if (answered) throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
       return; // stored, but never answered: answer it, do not store it twice
     }
+    await this.storing(() =>
+      this.conversations.saveUserMessage(conversationId, turn),
+    );
+  }
+
+  /** Runs a write of a user message, turning what a race can break into API errors. */
+  private async storing<T>(write: () => Promise<T>): Promise<T> {
     try {
-      await this.conversations.saveUserMessage(conversationId, {
-        id: messageId,
-        text,
-      });
+      return await write();
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new ApiException(409, { code: 'CHAT_DUPLICATE' });

@@ -1,4 +1,10 @@
-import { IsBoolean, IsIn, IsString, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  ValidateIf,
+} from 'class-validator';
 import { MESSAGE_MAX } from '@ai-chatbot/shared';
 import { FieldRule } from '../common/field-rule.js';
 import { isMessageId } from '../common/message-id.js';
@@ -44,6 +50,21 @@ function messageError(value: unknown): string | null {
   return null;
 }
 
+/**
+ * An edit replaces a stored message by a new one: it needs a conversation that
+ * exists, a submit, and a new id (reusing the old one would make a retry delete
+ * its own answer).
+ */
+function replaceFromError(value: unknown, body: object): string | null {
+  const { isNew, trigger, message } = body as Partial<ChatRequestDto>;
+  return isMessageId(value) &&
+    isNew === false &&
+    trigger === 'submit-message' &&
+    value !== message?.id
+    ? null
+    : 'REQUIRED';
+}
+
 /** Body of `POST /api/chat` (design 5.3). History is never part of it. */
 export class ChatRequestDto {
   @FieldRule((value) =>
@@ -71,6 +92,11 @@ export class ChatRequestDto {
   @ValidateIf((o: ChatRequestDto) => o.trigger !== 'regenerate-message')
   @FieldRule((value) => messageError(value))
   message?: ChatMessageInput;
+
+  /** Edit: the sent message to drop, together with everything after it. */
+  @IsOptional()
+  @FieldRule(replaceFromError)
+  replaceFrom?: string;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */

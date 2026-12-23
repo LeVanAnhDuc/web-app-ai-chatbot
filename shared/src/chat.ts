@@ -25,6 +25,8 @@ export interface ChatRequestBody {
     role: 'user';
     parts: { type: 'text'; text: string }[];
   };
+  /** Edit: id of the sent message that `message` replaces, with everything after it. */
+  replaceFrom?: string;
 }
 
 export const MESSAGE_MAX = 20_000;
