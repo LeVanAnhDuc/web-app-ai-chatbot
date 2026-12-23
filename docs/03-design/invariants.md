@@ -2,7 +2,7 @@
 
 > **Trả lời:** Sửa gì thì hệ thống sai **âm thầm** — test vẫn xanh mà kết quả vẫn sai?
 > **Trạng thái:** 🟡 mặc định đề xuất, chưa rà theo dự án
-> **Cập nhật:** 2026-12-21 · commit —
+> **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** phát hiện một bất biến mới — thường là ngay sau khi ai đó vừa phá nó
 
 <!-- CÁCH ĐIỀN
@@ -38,3 +38,4 @@ KHÔNG chứa: quy ước format/naming (-> lint config), kiến trúc (-> archi
 | 14 | `Conversation.lastMessageAt` chỉ do **ghi tin nhắn** đặt (`touch`). Đổi tên cuộc chat không được chạm nó; không bao giờ thêm `@updatedAt` | Đổi tên làm cuộc chat nhảy lên đầu danh sách lịch sử — test không bắt được, người dùng thấy thứ tự sai |
 | 15 | `Message.id` do client sinh và chỉ **duy nhất trong một cuộc chat** (khoá `conversationId + id`, ADR-0006). Tra tin nhắn luôn kèm `conversationId` | Tra theo `id` trơn sẽ trúng tin của người khác (lộ sự tồn tại), hoặc báo trùng nhầm giữa hai cuộc chat |
 | 16 | `QueryClient` là **một cho mỗi tab**, tạo trong component (`useState`), không bao giờ ở cấp module — client cấp module bị dùng chung giữa các request SSR | Lịch sử chat của người dùng này lộ sang người dùng khác khi render phía server — test jsdom vẫn xanh |
+| 17 | Trang tin cũ **không bao giờ** vào `useChat` (ADR-0011). Tính trên cả cuộc chat (đếm, cắt, tìm tin) thì xét cả `older` lẫn `messages`; thay `messages` bằng dữ liệu server thì `reset` luôn `older` | Mất hoặc lặp tin khi tải tin cũ giữa lúc stream; sửa tin mà tin cũ vẫn hiện — test không stream vẫn xanh |

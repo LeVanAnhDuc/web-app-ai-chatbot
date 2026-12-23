@@ -131,7 +131,10 @@ This is the one bold thing. Everything around it stays neutral.
 White surface, `--radius-xl`, `--shadow-float`, 1px `--color-input-border`. Textarea grows to 8 lines then scrolls. Model picker sits bottom-left inside it (desktop/tablet); on mobile the picker moves to the top bar.
 
 ### Messages
-- User: right-aligned, `--color-primary-tint` bubble, `--radius-lg`, max 80% width.
+- User: right-aligned, `--color-primary-tint` bubble, `--radius-lg`, max 80% width. Under it, right-aligned: copy and edit icon buttons (44px, muted), shown on hover or focus and always shown where there is no hover (touch); shown with opacity, so nothing moves. Edit is disabled while a reply is running.
+- Editing a user message: the bubble gives way to a full-width box — surface background, 1px `--color-input-border`, `--radius-lg`, focus ring, at least 2 lines, grows to 8. Below the text: "N tin phía sau sẽ bị xoá và hỏi lại." (muted, `--text-sm`; absent when N is 0), ghost "Huỷ", primary "Gửi lại". Messages after it go to 40% opacity meanwhile.
+- Older messages: a 44px line above the first message, always reserved while older ones exist — 16px spinner + "Đang tải tin cũ hơn…", or "Không tải được tin cũ hơn" + ghost "Thử lại".
+- A message opened from a search result: 2px `--color-primary` outline, 4px offset, for 2 seconds; fades at the end, no fade under `prefers-reduced-motion`. The view jumps there, it does not glide.
 - Assistant: no bubble, full column width, provider rail on the left, actions (copy, regenerate) under the reply in muted icon buttons.
 - Code block: `#F5F6F8` bg, `--radius-md`, JetBrains Mono 14/22, header row with language + copy button.
 
