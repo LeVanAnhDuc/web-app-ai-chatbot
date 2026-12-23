@@ -270,6 +270,7 @@ describe.skipIf(!hasDb)('/api/projects (e2e)', () => {
         { defaultModelId: 'MODEL_UNAVAILABLE' },
       ],
       [{ defaultModelId: 5 }, { defaultModelId: 'MODEL_UNAVAILABLE' }],
+      [{ defaultModelId: '' }, { defaultModelId: 'MODEL_UNAVAILABLE' }],
       [{ name: '' }, { name: 'REQUIRED' }],
       [{ name: null }, { name: 'REQUIRED' }],
       [{ instructions: 'x'.repeat(2001) }, { instructions: 'TEXT_TOO_LONG' }],

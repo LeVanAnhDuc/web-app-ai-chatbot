@@ -196,7 +196,10 @@ export class ProjectsService {
     changes: ProjectChanges,
   ): Promise<ProjectDetail | null> {
     const { name, defaultModelId } = changes;
-    if (defaultModelId && !this.catalog.resolve(defaultModelId)) {
+    if (
+      typeof defaultModelId === 'string' &&
+      !this.catalog.resolve(defaultModelId)
+    ) {
       throw new ApiException(400, {
         code: 'VALIDATION_FAILED',
         fields: { defaultModelId: 'MODEL_UNAVAILABLE' },
