@@ -189,7 +189,7 @@ Server chạy trên DB thật như các phần trước; nhà cung cấp AI luô
 - Worktree `.worktrees/<nhóm>/`, branch `feat/search`, `feat/messages`, `feat/skills`, `feat/projects`, `feat/compare`. Plan: `docs/specs/wave-2/plan-<a…e>.md`.
 - Mỗi worktree dùng **DB dev, DB test và cổng riêng**: ba nhánh có migration khác nhau trên cùng một DB sẽ làm Prisma đòi reset. Không đụng DB `aichatbot` của người dùng cho tới khi merge.
 - Mỗi PR: test, lint, type-check, build xanh → review bằng subagent độc lập → tự merge. Người dùng đã đồng ý không dừng ở từng commit.
-- Mỗi PR tự cập nhật phần của mình: `scope.md`, `glossary.md`, `architecture.md`, `nfr.md`, `backlog.md`, `MASTER.md`, README, và ADR. Số ADR giữ trước: 0007 tìm kiếm (A) · 0008 skill chép vào tin (C) · 0009 tài liệu project gửi toàn bộ (D) · 0010 so sánh (E).
+- Mỗi PR tự cập nhật phần của mình: `scope.md`, `glossary.md`, `architecture.md`, `nfr.md`, `backlog.md`, `MASTER.md`, README, và ADR. Số ADR giữ trước: 0007 tìm kiếm (A) · 0008 skill chép vào tin (C) · 0009 tài liệu project gửi toàn bộ (D) · 0010 so sánh (E) · 0011 trang tin cũ ngoài `useChat` (B).
 
 ## 10. Hoàn thành khi
 
