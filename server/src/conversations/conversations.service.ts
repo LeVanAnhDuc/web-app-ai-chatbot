@@ -14,6 +14,7 @@ import type {
 import { ApiException } from '../common/api-exception.js';
 import type { Message } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { normalizeSearch } from '../search/normalize.js';
 import { decodeCursor, encodeCursor } from './cursor.js';
 import { decodeMessageCursor, encodeMessageCursor } from './message-cursor.js';
 
@@ -158,7 +159,7 @@ export class ConversationsService {
   ): Promise<SharedConversationSummary | null> {
     const { count } = await this.prisma.conversation.updateMany({
       where: { id, userId },
-      data: { title },
+      data: { title, titleSearch: normalizeSearch(title) },
     });
     if (count === 0) return null;
     const row = await this.findOwned(userId, id);
@@ -292,7 +293,13 @@ export class ConversationsService {
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.conversation.create({
-        data: { id, userId, title, lastMessageAt: new Date() },
+        data: {
+          id,
+          userId,
+          title,
+          titleSearch: normalizeSearch(title),
+          lastMessageAt: new Date(),
+        },
       }),
       this.insertUser(id, msg),
     ]);
@@ -389,6 +396,7 @@ export class ConversationsService {
         conversationId,
         role: 'user',
         parts: textParts(msg.text),
+        searchText: normalizeSearch(msg.text),
       },
     });
   }
@@ -400,6 +408,7 @@ export class ConversationsService {
         conversationId,
         role: 'assistant',
         parts: textParts(msg.text),
+        searchText: normalizeSearch(msg.text),
         modelId: msg.modelId,
         status: msg.status,
         errorCode: msg.errorCode ?? null,

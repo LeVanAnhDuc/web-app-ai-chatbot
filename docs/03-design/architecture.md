@@ -1,7 +1,7 @@
 # Kiến trúc
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
-> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; phân trang tin nhắn và sửa tin (đợt 2, nhóm B) đã có
+> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn và sửa tin
 > **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 
@@ -55,6 +55,7 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | `ai` (phần 2, đã có) | Danh mục model (`models.config.ts`), tạo model AI SDK từ cấu hình + key trong env, chuẩn hoá lỗi nhà cung cấp | — | `prisma` |
 | `chat` (phần 2, đã có) | Nhận tin nhắn, gọi `ai`, stream về client, lưu tin khi xong | `ai`, `conversations` | `users` trực tiếp |
 | `conversations` (đã có: đọc một cuộc chat theo trang `GET /conversations/:id[?around=]` + `GET /conversations/:id/messages`, liệt kê `GET /conversations`, đổi tên `PATCH /conversations/:id`, xoá `DELETE /conversations/:id`) | Cuộc chat + tin nhắn của người sở hữu | `prisma` | `ai` |
+| `search` (đợt 2, đã có) | Tìm cuộc chat theo tên và nội dung tin nhắn (`GET /search`); giữ hàm chuẩn hoá chữ mà `conversations` gọi khi ghi (ADR-0007) | `prisma`, hàm đọc con trỏ trang của `conversations` | `ai`, `chat` |
 
 **client/** — `app/(auth)/` trang đăng nhập/đăng ký · `app/(app)/` khung app cần đăng nhập · `lib/api` gọi server · `components/ui` (shadcn) · `messages/vi.json` chuỗi hiển thị.
 

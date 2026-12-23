@@ -54,6 +54,47 @@ export interface ConversationPage {
   nextCursor: string | null;
 }
 
+/** UTF-16 ranges `[start, end)` of the matching letters in the text beside them. */
+export type SearchMatches = [number, number][];
+
+/** One search result; each conversation appears at most once. Dates are ISO 8601 strings. */
+export type SearchHit =
+  | {
+      kind: 'title';
+      id: string;
+      title: string;
+      lastMessageAt: string;
+      matches: SearchMatches;
+    }
+  | {
+      kind: 'message';
+      id: string;
+      title: string;
+      lastMessageAt: string;
+      messageId: string;
+      role: 'user' | 'assistant';
+      snippet: string;
+      matches: SearchMatches;
+    };
+
+export interface SearchPage {
+  items: SearchHit[];
+  nextCursor: string | null;
+}
+
+export const SEARCH_QUERY_MIN = 2;
+export const SEARCH_QUERY_MAX = 100;
+
+/**
+ * A search query as both sides judge it: null when it is too short or too long. Composed
+ * first, so a decomposed accent does not count as a character of its own.
+ */
+export function cleanSearchQuery(raw: string): string | null {
+  const q = raw.replaceAll('\u0000', '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  const length = Array.from(q).length;
+  return length >= SEARCH_QUERY_MIN && length <= SEARCH_QUERY_MAX ? q : null;
+}
+
 /** Longest title a user may set, in graphemes (the column also caps code points). */
 export const TITLE_EDIT_MAX = 100;
 export const LIST_DEFAULT = 20;

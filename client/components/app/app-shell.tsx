@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
@@ -14,6 +14,8 @@ import { TopBarSlotContext } from './top-bar-slot';
 export function AppShell({ user, children }: { user: PublicUser; children: ReactNode }) {
   const t = useTranslations('app');
   const [open, setOpen] = useState(false);
+  // The page focuses the message it opens; the closing drawer must not take the focus back.
+  const openedMessage = useRef(false);
   const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
   return (
     <QueryProvider>
@@ -33,6 +35,12 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
           side="left"
           closeLabel={t('closeHistory')}
           className="w-[300px] gap-0 p-0"
+          onOpenAutoFocus={() => {
+            openedMessage.current = false;
+          }}
+          onCloseAutoFocus={(e) => {
+            if (openedMessage.current) e.preventDefault();
+          }}
           // Esc in an open rename input only cancels the rename; the drawer stays.
           onEscapeKeyDown={(e) => {
             if (isRenameActive()) e.preventDefault();
@@ -40,7 +48,13 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
         >
           <SheetTitle className="sr-only">{t('historyTitle')}</SheetTitle>
           <SheetDescription className="sr-only">{t('historyTitle')}</SheetDescription>
-          <Sidebar user={user} onNavigate={() => setOpen(false)} />
+          <Sidebar
+            user={user}
+            onNavigate={(opened) => {
+              openedMessage.current = opened?.message ?? false;
+              setOpen(false);
+            }}
+          />
         </SheetContent>
       </Sheet>
       <Toaster containerAriaLabel={t('notifications')} />

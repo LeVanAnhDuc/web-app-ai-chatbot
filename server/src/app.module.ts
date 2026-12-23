@@ -9,6 +9,7 @@ import { ENV } from './config/env.token.js';
 import type { Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SearchModule } from './search/search.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({})
@@ -26,6 +27,7 @@ export class AppModule {
         AiModule,
         ConversationsModule,
         ChatModule,
+        SearchModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

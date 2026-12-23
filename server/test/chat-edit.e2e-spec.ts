@@ -131,6 +131,9 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     const stored = await rows();
     expect(stored.map((r) => r.id).slice(0, 3)).toEqual(['u1', 'a1', 'n1']);
     expect(stored).toHaveLength(4);
+    // Search finds the edited text (invariant 17).
+    expect(stored[2]!.searchText).toBe('hoi 2 da sua');
+    expect(stored[3]!.searchText).toBe('cau moi');
     expect(stored[3]).toMatchObject({ role: 'assistant', status: 'complete' });
 
     const prompt = JSON.stringify(model.doStreamCalls[0]!.prompt);
