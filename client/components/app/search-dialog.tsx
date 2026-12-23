@@ -1,6 +1,6 @@
 'use client';
 
-import { MessageSquare, Search, X } from 'lucide-react';
+import { Folder, MessageSquare, Search, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import {
@@ -32,7 +32,8 @@ interface Row {
   href: string;
   title: ReactNode;
   snippet?: ReactNode;
-  lastMessageAt: string;
+  /** At the end of the row: a date, or the text itself. */
+  end: { at: string } | string;
 }
 
 interface SearchDialogProps {
@@ -44,7 +45,7 @@ interface SearchDialogProps {
   returnFocusRef: RefObject<HTMLElement | null>;
 }
 
-/** Finds a conversation by its name or by any message in it (FR-12). */
+/** Finds a project by its name, a conversation by its name or by any message in it (FR-12). */
 export function SearchDialog({ open, onOpenChange, onNavigate, returnFocusRef }: SearchDialogProps) {
   const t = useTranslations('search');
   // The page moves focus to the message it opens; the closing dialog must not take it back.
@@ -101,7 +102,7 @@ function SearchPanel({ onOpened }: { onOpened: (row: Row) => void }) {
         group: 'recent',
         href: `/c/${item.id}`,
         title: item.title,
-        lastMessageAt: item.lastMessageAt,
+        end: { at: item.lastMessageAt },
       }));
     }
     // Results of an earlier query are dropped the moment the words change.
@@ -114,7 +115,10 @@ function SearchPanel({ onOpened }: { onOpened: (row: Row) => void }) {
         id: hit.id,
         group: hit.kind,
         href: hitHref(hit),
-        lastMessageAt: hit.lastMessageAt,
+        end:
+          hit.kind === 'project'
+            ? t('conversationCount', { count: hit.conversationCount })
+            : { at: hit.lastMessageAt },
         ...(hit.kind === 'message'
           ? {
               title: hit.title,
@@ -127,7 +131,14 @@ function SearchPanel({ onOpened }: { onOpened: (row: Row) => void }) {
                 </>
               ),
             }
-          : { title: <Highlight text={hit.title} matches={hit.matches} /> }),
+          : {
+              title: (
+                <Highlight
+                  text={hit.kind === 'project' ? hit.name : hit.title}
+                  matches={hit.matches}
+                />
+              ),
+            }),
       }));
   }, [searching, recentItems, term, settled, pages, t]);
 
@@ -262,6 +273,7 @@ function Results({
   const [now] = useState(() => new Date());
   const headings: Record<GroupKind, string> = {
     recent: t('recent'),
+    project: t('projects'),
     title: t('titles'),
     message: t('messages'),
   };
@@ -292,40 +304,40 @@ function Results({
           >
             {headings[kind]}
           </div>
-          {items.map(({ row, index }) => (
-            <Link
-              key={row.id}
-              id={optionId(index)}
-              role="option"
-              aria-selected={index === activeIndex}
-              tabIndex={-1}
-              href={row.href}
-              // Typing would otherwise prefetch every conversation that comes and goes.
-              prefetch={false}
-              onClick={(e) => open(e, row)}
-              className={cn(
-                'hover:bg-ghost-hover flex min-h-11 items-start gap-3 rounded-sm px-3 text-sm transition-colors duration-150',
-                row.snippet ? 'py-2.5' : 'py-3',
-                index === activeIndex && 'bg-primary-tint hover:bg-primary-tint',
-              )}
-            >
-              <MessageSquare
-                aria-hidden="true"
-                className="text-muted-foreground mt-0.5 size-4 shrink-0"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{row.title}</span>
-                {row.snippet ? (
-                  <span className="text-muted-foreground mt-0.5 line-clamp-2 break-words">
-                    {row.snippet}
-                  </span>
-                ) : null}
-              </span>
-              <span className="text-muted-foreground shrink-0 text-xs leading-5">
-                {dayLabel(row.lastMessageAt, now, locale, words)}
-              </span>
-            </Link>
-          ))}
+          {items.map(({ row, index }) => {
+            const Icon = kind === 'project' ? Folder : MessageSquare;
+            return (
+              <Link
+                key={row.id}
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === activeIndex}
+                tabIndex={-1}
+                href={row.href}
+                // Typing would otherwise prefetch every conversation that comes and goes.
+                prefetch={false}
+                onClick={(e) => open(e, row)}
+                className={cn(
+                  'hover:bg-ghost-hover flex min-h-11 items-start gap-3 rounded-sm px-3 text-sm transition-colors duration-150',
+                  row.snippet ? 'py-2.5' : 'py-3',
+                  index === activeIndex && 'bg-primary-tint hover:bg-primary-tint',
+                )}
+              >
+                <Icon aria-hidden="true" className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{row.title}</span>
+                  {row.snippet ? (
+                    <span className="text-muted-foreground mt-0.5 line-clamp-2 break-words">
+                      {row.snippet}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="text-muted-foreground shrink-0 text-xs leading-5">
+                  {typeof row.end === 'string' ? row.end : dayLabel(row.end.at, now, locale, words)}
+                </span>
+              </Link>
+            );
+          })}
         </div>
       ))}
     </div>

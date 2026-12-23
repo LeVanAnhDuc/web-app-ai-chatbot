@@ -34,8 +34,9 @@ export function useDebounced<T>(value: T, ms: number): T {
   return settled;
 }
 
-/** A name opens the conversation at its end, a message opens it at that message. */
+/** A project opens its page, a title the conversation at its end, a message at that message. */
 export function hitHref(hit: SearchHit): string {
+  if (hit.kind === 'project') return `/projects/${hit.id}`;
   return hit.kind === 'message'
     ? `/c/${hit.id}?m=${encodeURIComponent(hit.messageId)}`
     : `/c/${hit.id}`;

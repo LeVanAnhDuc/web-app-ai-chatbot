@@ -15,11 +15,19 @@ import { SearchDialog } from './search-dialog';
 const m = messages.search;
 const today = new Date().toISOString();
 const conv = (i: number) => ({ id: `r${i}`, title: `Gần ${i}`, lastMessageAt: today });
+const PROJECT = {
+  kind: 'project' as const,
+  id: 'p1',
+  name: 'Học React: cấu hình',
+  matches: [[11, 14]] as [number, number][],
+  conversationCount: 4,
+};
 const TITLE = {
   kind: 'title' as const,
   id: 't1',
   title: 'Cấu hình ESLint cho React',
   lastMessageAt: today,
+  project: null,
   matches: [[0, 3]] as [number, number][],
 };
 const MESSAGE = {
@@ -27,6 +35,7 @@ const MESSAGE = {
   id: 'c2',
   title: 'Dựng dự án Vite',
   lastMessageAt: today,
+  project: null,
   messageId: 'msg-7',
   role: 'user' as const,
   snippet: '…chưa nhận file cấu hình…',
@@ -166,6 +175,24 @@ describe('SearchDialog', () => {
     expect(found[0]).toHaveAttribute('href', '/c/c2?m=msg-7');
     expect(found[1]).toHaveTextContent('AI: …chưa nhận file cấu hình…');
     expect(screen.queryByRole('group', { name: m.recent })).not.toBeInTheDocument();
+  });
+
+  it('shows projects first, with their conversation count, and opens the project', async () => {
+    onSearch = () => Promise.resolve({ items: [PROJECT, TITLE], nextCursor: null });
+    const { user, input } = await setup();
+    await user.type(input, 'cau');
+    const group = await screen.findByRole('group', { name: m.projects });
+    const row = within(group).getByRole('option');
+    expect(row).toHaveTextContent('Học React: cấu hình4 cuộc chat');
+    expect(within(row).getByText('cấu').tagName).toBe('MARK');
+    expect(row).toHaveAttribute('href', '/projects/p1');
+    expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-labelledby'))).toEqual([
+      expect.stringContaining('project'),
+      expect.stringContaining('title'),
+    ]);
+    await user.keyboard('{Enter}');
+    expect(opened).toEqual(['/projects/p1']);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'mở' })).toHaveFocus());
   });
 
   it('never shows a late answer to an earlier query', async () => {

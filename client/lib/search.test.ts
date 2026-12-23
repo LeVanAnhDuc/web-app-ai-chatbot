@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { SearchHit } from '@ai-chatbot/shared';
 import { dayLabel, hitHref } from './search';
 
 const words = { today: 'Hôm nay', yesterday: 'Hôm qua' };
@@ -20,11 +19,14 @@ describe('dayLabel', () => {
 });
 
 describe('hitHref', () => {
-  const base = { id: 'c1', title: 't', lastMessageAt: '', matches: [] };
-  it('opens a title at the end and a message at the message', () => {
-    expect(hitHref({ kind: 'title', ...base } as SearchHit)).toBe('/c/c1');
+  const base = { id: 'c1', title: 't', lastMessageAt: '', project: null, matches: [] };
+  it('opens a project, a title at the end and a message at the message', () => {
+    expect(hitHref({ kind: 'title', ...base })).toBe('/c/c1');
     expect(
-      hitHref({ kind: 'message', ...base, messageId: 'a b&c', role: 'user', snippet: '' } as SearchHit),
+      hitHref({ kind: 'project', id: 'p1', name: 'p', matches: [], conversationCount: 0 }),
+    ).toBe('/projects/p1');
+    expect(
+      hitHref({ kind: 'message', ...base, messageId: 'a b&c', role: 'user', snippet: '' }),
     ).toBe('/c/c1?m=a%20b%26c');
   });
 });

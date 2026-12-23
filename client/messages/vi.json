@@ -121,6 +121,8 @@
     "close": "Đóng tìm kiếm",
     "results": "Kết quả tìm kiếm",
     "recent": "Gần đây",
+    "projects": "Project",
+    "conversationCount": "{count} cuộc chat",
     "titles": "Tên cuộc chat",
     "messages": "Trong tin nhắn",
     "byUser": "Bạn:",
@@ -168,7 +170,8 @@
     "TEXT_TOO_LONG": "Nội dung quá dài.",
     "NAME_INVALID": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang, tối đa 32 ký tự.",
     "NAME_TAKEN": "Bạn đã có một skill tên này.",
-    "SKILL_NOT_FOUND": "Skill này không còn. Chọn skill khác rồi gửi lại."
+    "SKILL_NOT_FOUND": "Skill này không còn. Chọn skill khác rồi gửi lại.",
+    "DOCUMENTS_TOO_LONG": "Tài liệu của một project không quá 20.000 ký tự. Rút gọn hoặc xoá bớt."
   },
   "errorBodies": {
     "PROVIDER_RATE_LIMITED": "Thử lại sau khoảng 1 phút, hoặc gửi lại bằng model khác.",
