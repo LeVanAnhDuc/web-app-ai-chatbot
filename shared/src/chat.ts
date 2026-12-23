@@ -13,6 +13,13 @@ export interface AssistantMetadata {
   modelId: string;
   status: 'complete' | 'stopped' | 'error';
   errorCode?: ErrorCode;
+  /** One of two answers to the same question; `picked` is null until the user has chosen. */
+  compare?: { id: string; picked: boolean | null };
+}
+
+/** Whether the user can go on with this answer of a pair. A failed one is no context. */
+export function isPickable(answer: { status: AssistantMetadata['status']; text: string }): boolean {
+  return answer.status !== 'error' && answer.text.length > 0;
 }
 
 /** A user message carries it only when a skill was used; its instructions never leave the server. */
