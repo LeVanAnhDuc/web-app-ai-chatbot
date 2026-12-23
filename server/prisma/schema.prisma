@@ -21,6 +21,7 @@ model User {
 
   conversations Conversation[]
   skills        Skill[]
+  projects      Project[]
 }
 
 enum MessageRole {
@@ -45,10 +46,15 @@ model Conversation {
   lastMessageAt DateTime @db.Timestamptz(3)
   // normalizeSearch(title): every write of title must write this too.
   titleSearch   String   @default("") @db.Text
+  // Set when the conversation is created and never changed; null outside projects.
+  projectId     String?  @db.Uuid
+  project       Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   messages Message[]
 
-  @@index([userId, lastMessageAt(sort: Desc), id])
+  @@index([userId, projectId, lastMessageAt(sort: Desc), id(sort: Desc)])
+  // For the cascade, which looks conversations up by project alone.
+  @@index([projectId])
   @@index([titleSearch(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
@@ -91,4 +97,40 @@ model Skill {
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
   @@unique([userId, name])
+}
+
+model Project {
+  id                     String   @id @default(uuid()) @db.Uuid
+  userId                 String   @db.Uuid
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                   String   @db.VarChar(100)
+  description            String   @default("") @db.VarChar(200)
+  instructions           String   @default("")
+  useAccountInstructions Boolean  @default(true)
+  // An app model id (models.config.ts), which may stop being offered later.
+  defaultModelId         String?
+  // normalizeSearch(name): every write of name must write this too.
+  nameSearch             String   @default("")
+  createdAt              DateTime @default(now()) @db.Timestamptz(3)
+  // Also set when a message is sent in one of its conversations: the list sorts by it.
+  updatedAt              DateTime @updatedAt @db.Timestamptz(3)
+
+  documents     ProjectDocument[]
+  conversations Conversation[]
+
+  @@index([userId, updatedAt(sort: Desc), id(sort: Desc)])
+}
+
+// Plain text, sent whole with every turn of the project's conversations (ADR-0009).
+model ProjectDocument {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String   @db.VarChar(120)
+  content   String
+  // Code points of content, so the limit is checked without reading the texts.
+  charCount Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([projectId, createdAt, id])
 }
