@@ -9,14 +9,15 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { LIST_DEFAULT } from '@ai-chatbot/shared';
+import { LIST_DEFAULT, MESSAGES_PAGE } from '@ai-chatbot/shared';
 import type { ConversationPage, ConversationSummary } from '@ai-chatbot/shared';
 import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
 import { ApiException } from '../common/api-exception.js';
 import { ConversationsService } from './conversations.service.js';
-import type { ChatUIMessage } from './conversations.service.js';
+import type { LoadedPage, MessagePage } from './conversations.service.js';
 import { ListQueryDto } from './dto/list-query.dto.js';
+import { MessagesQueryDto, ReadQueryDto } from './dto/messages-query.dto.js';
 import { RenameDto, cleanTitle } from './dto/rename.dto.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,15 +47,29 @@ export class ConversationsController {
   async read(
     @CurrentUserId() userId: string,
     @Param('id') id: string,
-  ): Promise<{
-    conversation: { id: string; title: string; lastMessageAt: Date };
-    messages: ChatUIMessage[];
-  }> {
-    const loaded = UUID.test(id)
-      ? await this.conversations.load(userId, id)
-      : null;
+    @Query() query: ReadQueryDto,
+  ): Promise<LoadedPage & { aroundFound?: boolean }> {
+    if (!UUID.test(id)) throw notFound();
+    const loaded = query.around
+      ? await this.conversations.loadAround(userId, id, query.around)
+      : await this.conversations.loadPage(userId, id, { limit: MESSAGES_PAGE });
     if (!loaded) throw notFound();
     return loaded;
+  }
+
+  @Get(':id/messages')
+  async messages(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+    @Query() query: MessagesQueryDto,
+  ): Promise<MessagePage> {
+    if (!UUID.test(id)) throw notFound();
+    const loaded = await this.conversations.loadPage(userId, id, {
+      cursor: query.cursor,
+      limit: query.limit === undefined ? MESSAGES_PAGE : Number(query.limit),
+    });
+    if (!loaded) throw notFound();
+    return { messages: loaded.messages, olderCursor: loaded.olderCursor };
   }
 
   @Patch(':id')

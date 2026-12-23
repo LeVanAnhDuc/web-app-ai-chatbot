@@ -128,9 +128,11 @@ export class ChatService {
         if (last.role === 'assistant') replaceId = last.id;
       }
 
-      const loaded = await this.conversations.load(userId, id);
-      if (!loaded) throw new ApiException(404, { code: 'NOT_FOUND' });
-      const history = loaded.messages.filter((m) => m.id !== replaceId);
+      const stored = await this.conversations.loadContext(id);
+      // At least the message above was there: the conversation was just deleted.
+      if (stored.length === 0)
+        throw new ApiException(404, { code: 'NOT_FOUND' });
+      const history = stored.filter((m) => m.id !== replaceId);
       const context = buildContext(history, resolved.config.contextChars);
       if (context.length === 0) {
         throw new ApiException(400, { code: 'VALIDATION_FAILED' });

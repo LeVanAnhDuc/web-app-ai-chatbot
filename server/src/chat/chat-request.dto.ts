@@ -1,9 +1,9 @@
 import { IsBoolean, IsIn, IsString, ValidateIf } from 'class-validator';
 import { MESSAGE_MAX } from '@ai-chatbot/shared';
 import { FieldRule } from '../common/field-rule.js';
+import { isMessageId } from '../common/message-id.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MESSAGE_ID_MAX = 128;
 const MODEL_ID_MAX = 100;
 
 const NUL = '\u0000';
@@ -28,11 +28,7 @@ export interface ChatMessageInput {
 function messageError(value: unknown): string | null {
   if (typeof value !== 'object' || value === null) return 'REQUIRED';
   const m = value as Record<string, unknown>;
-  if (typeof m.id !== 'string' || m.id.length === 0) return 'REQUIRED';
-  if (m.id.length > MESSAGE_ID_MAX || m.role !== 'user') return 'REQUIRED';
-  // Postgres rejects NUL in text: refuse it here, never let it reach the DB.
-  // A lone surrogate is not valid UTF-8: jsonb refuses it, so it must not become a 500.
-  if (m.id.includes(NUL) || !m.id.isWellFormed()) return 'REQUIRED';
+  if (!isMessageId(m.id) || m.role !== 'user') return 'REQUIRED';
   if (!Array.isArray(m.parts) || m.parts.length === 0) return 'REQUIRED';
   let text = '';
   for (const part of m.parts as unknown[]) {
@@ -40,6 +36,7 @@ function messageError(value: unknown): string | null {
     if (p?.type !== 'text' || typeof p.text !== 'string') return 'REQUIRED';
     text += p.text;
   }
+  // A lone surrogate is not valid UTF-8: jsonb refuses it, so it must not become a 500.
   if (!text.isWellFormed()) return 'REQUIRED';
   const trimmed = cleanText(text);
   if (trimmed.length === 0) return 'MESSAGE_EMPTY';
