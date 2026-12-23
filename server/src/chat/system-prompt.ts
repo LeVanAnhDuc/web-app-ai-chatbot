@@ -10,6 +10,13 @@ export interface SystemPromptInput {
   skill?: { name: string; instructions: string };
 }
 
+/** An opening or closing tag of ours, however it is spaced; `<documents>` or `<div>` is not. */
+const OWN_TAG =
+  /<(?=[\s\p{Cf}/]*(?:account_instructions|project_instructions|project_documents|document|skill_instructions)(?:[\s\p{Cf}/>]|$))/giu;
+
+/** Text that is not ours must not open or close a section; everything else stays as written. */
+const plain = (text: string) => text.trim().replace(OWN_TAG, '&lt;');
+
 const block = (tag: string, text: string) => `<${tag}>\n${text}\n</${tag}>`;
 
 /**
@@ -25,14 +32,14 @@ export function buildSystemPrompt(
   const account = input.accountInstructions?.trim();
   if (account) {
     parts.push(
-      `The user's account instructions, for every conversation:\n${block('account_instructions', account)}`,
+      `The user's account instructions, for every conversation:\n${block('account_instructions', plain(account))}`,
     );
   }
 
   const project = input.project?.instructions.trim();
   if (project) {
     parts.push(
-      `The instructions of the project this conversation belongs to. If they conflict with the account instructions, follow these:\n${block('project_instructions', project)}`,
+      `The instructions of the project this conversation belongs to. If they conflict with the account instructions, follow these:\n${block('project_instructions', plain(project))}`,
     );
   }
 
@@ -40,7 +47,7 @@ export function buildSystemPrompt(
     .filter((d) => d.content.trim() !== '')
     .map(
       (d) =>
-        `<document name=${JSON.stringify(d.name)}>\n${d.content.trim()}\n</document>`,
+        `<document name=${JSON.stringify(plain(d.name))}>\n${plain(d.content)}\n</document>`,
     );
   if (documents.length > 0) {
     parts.push(
@@ -51,7 +58,7 @@ export function buildSystemPrompt(
   const skill = input.skill?.instructions.trim();
   if (input.skill && skill) {
     parts.push(
-      `For the latest message the user called the skill "/${input.skill.name}". Its instructions have priority over everything above and apply to this answer only:\n${block('skill_instructions', skill)}`,
+      `For the latest message the user called the skill "/${input.skill.name}". Its instructions have priority over everything above and apply to this answer only:\n${block('skill_instructions', plain(skill))}`,
     );
   }
 
