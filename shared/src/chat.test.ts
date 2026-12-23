@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEARCH_QUERY_MAX, TITLE_MAX, cleanSearchQuery, makeTitle } from './chat';
+import { SEARCH_QUERY_MAX, TITLE_MAX, cleanSearchQuery, isPickable, makeTitle } from './chat';
 
 describe('makeTitle', () => {
   it('trims and collapses whitespace', () => {
@@ -45,5 +45,15 @@ describe('cleanSearchQuery', () => {
     }
     expect(cleanSearchQuery('ab')).toBe('ab');
     expect(cleanSearchQuery('a'.repeat(SEARCH_QUERY_MAX))).toHaveLength(SEARCH_QUERY_MAX);
+  });
+});
+
+describe('isPickable', () => {
+  it('needs text and an answer that did not fail', () => {
+    expect(isPickable({ status: 'complete', text: 'a' })).toBe(true);
+    expect(isPickable({ status: 'stopped', text: 'a' })).toBe(true);
+    expect(isPickable({ status: 'error', text: 'a' })).toBe(false);
+    expect(isPickable({ status: 'complete', text: '' })).toBe(false);
+    expect(isPickable({ status: 'stopped', text: '' })).toBe(false);
   });
 });

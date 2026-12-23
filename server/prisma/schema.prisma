@@ -73,12 +73,18 @@ model Message {
   errorCode      String?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   seq            BigInt        @default(autoincrement()) @unique
-  // normalizeSearch(text of parts): every write of parts must write this too.
+  // normalizeSearch(text of parts): every write of parts must write this too. Stays
+  // '' for an answer of a pair until it is picked.
   searchText     String        @default("") @db.Text
 
   // Copy of the skill the user called, taken when the message was sent (ADR-0008).
   skillName         String? @db.VarChar(32)
   skillInstructions String?
+
+  // Two answers to one question share a compareId (ADR-0010). picked: null while the
+  // user has not chosen; a message with a compareId counts only when picked is true.
+  compareId String?  @db.Uuid
+  picked    Boolean?
 
   @@id([conversationId, id])
   @@index([conversationId, seq])

@@ -4,6 +4,7 @@ import {
   AROUND_BEFORE,
   CONVERSATION_LOAD_LIMIT,
   MESSAGES_PAGE,
+  isPickable,
 } from '@ai-chatbot/shared';
 import type {
   AssistantMetadata,
@@ -92,6 +93,9 @@ function toUIMessage(row: Message): ChatUIMessage {
       modelId: row.modelId ?? '',
       status: row.status,
       ...(row.errorCode ? { errorCode: row.errorCode as ErrorCode } : {}),
+      ...(row.compareId
+        ? { compare: { id: row.compareId, picked: row.picked } }
+        : {}),
     },
   };
 }
@@ -112,7 +116,31 @@ function toPage(
   };
 }
 
+/** Not an answer of a pair that the user did not (or not yet) pick. */
+const COUNTS = { OR: [{ compareId: null }, { picked: true }] };
+
+/** Whether two neighbouring messages are the two answers of one pair. */
+const samePair = (a?: Message, b?: Message) =>
+  a !== undefined && a.compareId !== null && a.compareId === b?.compareId;
+
+/**
+ * How many of `newestFirst` make a page of `limit`: one more when the page would
+ * otherwise end between the two answers of a pair. `after` is the message that
+ * follows them.
+ */
+function pageLength(
+  newestFirst: Message[],
+  limit: number,
+  after?: Message,
+): number {
+  const oldest = limit > 0 ? newestFirst[limit - 1] : after;
+  return samePair(oldest, newestFirst[limit]) ? limit + 1 : limit;
+}
+
 const textParts = (text: string) => [{ type: 'text', text }];
+
+const textOf = (row: Message) =>
+  (row.parts as { text?: string }[]).map((p) => p.text ?? '').join('');
 
 const skillColumns = (skill: SkillCopy | undefined) => ({
   skillName: skill?.name ?? null,
@@ -130,11 +158,11 @@ const toSkillCopy = (row: {
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
  * (`findOwned`, `list`, `rename`, `remove`, `loadPage`, `loadAround`,
- * `createWithFirstMessage`),
+ * `createWithFirstMessage`, `pickAnswer`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
  * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
- * `hasUnseenAfter`, `projectOf`) are internal: they trust that the
+ * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`) are internal: they trust that the
  * caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -276,27 +304,34 @@ export class ConversationsService {
     const before = await this.prisma.message.findMany({
       where: { conversationId: id, seq: { lt: target.seq } },
       orderBy: { seq: 'desc' },
-      take: room + 1,
+      take: room + 2,
     });
-    const shown = [...before.slice(0, room).reverse(), ...rows];
+    const length = pageLength(before, room, rows[0]);
+    const shown = [...before.slice(0, length).reverse(), ...rows];
     return {
       conversation,
-      ...toPage(id, shown, before.length > room),
+      ...toPage(id, shown, before.length > length),
       aroundFound: true,
     };
   }
 
-  /** What the AI may read, oldest first: never tied to the page on screen. */
+  /**
+   * What the AI may read, oldest first: never tied to the page on screen, and
+   * never an answer that was not picked.
+   */
   async loadContext(conversationId: string): Promise<ChatUIMessage[]> {
-    const { messages } = await this.pageBefore(
-      conversationId,
-      undefined,
-      CONVERSATION_LOAD_LIMIT,
-    );
-    return messages;
+    const rows = await this.prisma.message.findMany({
+      where: { conversationId, ...COUNTS },
+      orderBy: { seq: 'desc' },
+      take: CONVERSATION_LOAD_LIMIT,
+    });
+    return rows.reverse().map(toUIMessage);
   }
 
-  /** The `limit` newest messages older than `before`; one more tells whether any are left. */
+  /**
+   * The `limit` newest messages older than `before`, one more when that keeps a
+   * pair whole; another one tells whether any are left.
+   */
   private async pageBefore(
     conversationId: string,
     before: bigint | undefined,
@@ -308,12 +343,13 @@ export class ConversationsService {
         ...(before === undefined ? {} : { seq: { lt: before } }),
       },
       orderBy: { seq: 'desc' },
-      take: limit + 1,
+      take: limit + 2,
     });
+    const length = pageLength(rows, limit);
     return toPage(
       conversationId,
-      rows.slice(0, limit).reverse(),
-      rows.length > limit,
+      rows.slice(0, length).reverse(),
+      rows.length > length,
     );
   }
 
@@ -414,28 +450,104 @@ export class ConversationsService {
     ]);
   }
 
-  /** Regenerate: the old assistant row is swapped for the new one atomically. */
+  /**
+   * Two answers to one question, both or neither, waiting for the user to pick.
+   * They are found by no search until then (invariant 22).
+   */
+  async savePair(
+    conversationId: string,
+    compareId: string,
+    pair: [StoredAssistant, StoredAssistant],
+  ): Promise<void> {
+    await this.prisma.$transaction([
+      this.insertAssistant(conversationId, pair[0], compareId),
+      this.insertAssistant(conversationId, pair[1], compareId),
+      this.touch(conversationId),
+    ]);
+  }
+
+  /** The pair the user still has to pick from, if any. */
+  async pendingCompare(conversationId: string): Promise<string | null> {
+    const row = await this.prisma.message.findFirst({
+      where: { conversationId, compareId: { not: null }, picked: null },
+      select: { compareId: true },
+    });
+    return row?.compareId ?? null;
+  }
+
+  /**
+   * Goes on with one answer of a pair. The first pick wins: `taken` when the
+   * other answer was picked before. Null when the user has no such pair.
+   */
+  async pickAnswer(
+    userId: string,
+    conversationId: string,
+    compareId: string,
+    messageId: string,
+  ): Promise<'picked' | 'taken' | 'not-pickable' | null> {
+    if (!(await this.findOwned(userId, conversationId))) return null;
+    const pair = await this.prisma.message.findMany({
+      where: { conversationId, compareId },
+    });
+    if (pair.length === 0) return null;
+    const row = pair.find((m) => m.id === messageId);
+    const text = row ? textOf(row) : '';
+    if (!row || !isPickable({ status: row.status, text })) {
+      return 'not-pickable';
+    }
+    // One statement over both rows: of two picks at the same time, the second
+    // waits for the first and then finds nothing left to update.
+    const updated = await this.prisma.$executeRaw`
+      UPDATE "Message"
+      SET picked = (id = ${messageId}),
+          "searchText" = CASE WHEN id = ${messageId} THEN ${normalizeSearch(text)} ELSE '' END
+      WHERE "conversationId" = ${conversationId}::uuid
+        AND "compareId" = ${compareId}::uuid
+        AND picked IS NULL`;
+    if (updated > 0) return 'picked';
+    const now = await this.prisma.message.findUnique({
+      where: { conversationId_id: { conversationId, id: messageId } },
+      select: { picked: true },
+    });
+    if (!now) return null; // the question was edited meanwhile
+    return now.picked ? 'picked' : 'taken';
+  }
+
+  /**
+   * Regenerate: the old assistant row - both answers, when it was picked from a
+   * pair - is swapped for the new one atomically.
+   */
   async replaceLastAssistant(
     conversationId: string,
     oldId: string,
     msg: StoredAssistant,
   ): Promise<void> {
+    const old = await this.prisma.message.findUnique({
+      where: { conversationId_id: { conversationId, id: oldId } },
+      select: { compareId: true },
+    });
+    const { compareId } = old ?? { compareId: null };
     await this.prisma.$transaction([
       this.prisma.message.deleteMany({
-        where: { id: oldId, conversationId, role: 'assistant' },
+        where: {
+          conversationId,
+          role: 'assistant',
+          ...(compareId ? { compareId } : { id: oldId }),
+        },
       }),
       this.insertAssistant(conversationId, msg),
       this.touch(conversationId),
     ]);
   }
 
+  /** An answer that was not picked is never the last message. */
   async lastMessage(conversationId: string): Promise<{
     id: string;
     role: 'user' | 'assistant';
     status: string;
   } | null> {
     return this.prisma.message.findFirst({
-      where: { conversationId },
+      where: { conversationId, ...COUNTS },
       orderBy: { seq: 'desc' },
       select: { id: true, role: true, status: true },
     });
@@ -455,6 +567,7 @@ export class ConversationsService {
    * True when a message after `seq` is not in `known`. One stopped or failed
    * answer right after a known user message (or the one at `seq`) does not
    * count: the client may have lost that stream before the answer's id arrived.
+   * An answer of a pair always counts.
    */
   async hasUnseenAfter(
     conversationId: string,
@@ -464,7 +577,7 @@ export class ConversationsService {
     const rows = await this.prisma.message.findMany({
       where: { conversationId, seq: { gte: seq } },
       orderBy: { seq: 'asc' },
-      select: { id: true, role: true, status: true },
+      select: { id: true, role: true, status: true, compareId: true },
     });
     const ids = new Set(known);
     const unseen = rows.flatMap((row, i) =>
@@ -477,6 +590,7 @@ export class ConversationsService {
     const lostAnswer =
       row.role === 'assistant' &&
       row.status !== 'complete' &&
+      row.compareId === null &&
       asked.role === 'user';
     // `asked` is known: it comes before the first unseen message.
     return unseen.length > 1 || !lostAnswer;
@@ -496,14 +610,19 @@ export class ConversationsService {
     });
   }
 
-  private insertAssistant(conversationId: string, msg: StoredAssistant) {
+  private insertAssistant(
+    conversationId: string,
+    msg: StoredAssistant,
+    compareId: string | null = null,
+  ) {
     return this.prisma.message.create({
       data: {
         id: msg.id,
         conversationId,
         role: 'assistant',
         parts: textParts(msg.text),
-        searchText: normalizeSearch(msg.text),
+        searchText: compareId ? '' : normalizeSearch(msg.text),
+        compareId,
         modelId: msg.modelId,
         status: msg.status,
         errorCode: msg.errorCode ?? null,

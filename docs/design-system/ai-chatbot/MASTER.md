@@ -88,7 +88,7 @@ Sentence case everywhere. No all-caps labels. Weight 600 is the heaviest used.
 | `--space-xl` | 32px | chat column top/bottom padding |
 | `--space-2xl` | 48px | empty-state vertical rhythm |
 
-Layout: sidebar 272px fixed on ≥1024px, drawer below. Chat column max-width 760px, centred in the pane, text inside it left-aligned.
+Layout: sidebar 272px fixed on ≥1024px, drawer below. Chat column max-width 760px, centred in the pane, text inside it left-aligned. Two answers waiting for a pick may take 960px.
 
 ## Radius (by hierarchy, not one value)
 
@@ -132,7 +132,15 @@ This is the one bold thing. Everything around it stays neutral.
 White surface, `--radius-xl`, `--shadow-float`, 1px `--color-input-border`. One row, 58px min height, 6px padding: a round 44px "+" button, the textarea, the action button — both buttons stay at the bottom while the textarea grows to 8 lines, then it scrolls.
 - **Action button:** only there when there is text to send, or while a reply streams (then it is stop, even with an empty box).
 - **"+" menu:** opens upward, 280px, items are icon + label + a small muted hint. Holds everything that is about the next message and is not text.
-- **Model picker:** exactly one, below the box, right-aligned, at every width. The top bar holds the conversation title; below 1024px also a 44px new-chat icon button at its right end.
+- **Model picker:** exactly one (two while comparing, see below), below the box, right-aligned, at every width. The top bar holds the conversation title; below 1024px also a 44px new-chat icon button at its right end.
+
+- **Locked:** while two answers run or wait for a pick the box is read-only and its placeholder says "Chọn một câu trả lời để chat tiếp"; "+" is disabled. The draft is hidden, not lost.
+
+### Compare
+- **Pickers:** below the box, model A, "và", model B, a 44px ✕ ("Tắt so sánh"). Where the row is narrower than 480px (phones, and beside the settings of a project page) no "và" and no chevron, `--text-xs`, 1px border, names cut with an ellipsis; still 44px tall. Taking the other picker's model swaps the two.
+- **Two answers:** two equal columns from 700px with a 24px gap, stacked below that. Each has its own provider rail. At the bottom of the column, at the same height in both: model name (`--text-xs` muted), copy, then the ghost button "Chọn câu này" with a check icon. Disabled until both have ended; absent on a side that failed. A failed side shows the error panel without buttons.
+- **After the pick:** the answer is a normal reply at normal width. Under it a 44px muted text button with a chevron, "Xem câu của <model>" / "Ẩn câu của <model>", opens the other one below. The picked answer does not move on screen when the other collapses.
+- **No answer:** "Đã dừng" or "Chưa có câu trả lời" in muted `--text-sm` with ghost "Thử lại".
 
 ### Slash menu and skill chip
 Typing `/` first opens a list above the composer: full width on phones, 400px from 700px, `--radius-md`, `--shadow-pop`. Rows 44px min: `/name` in 600, description in `--text-xs` muted; the active row is `--color-primary-tint`. "Tạo skill mới" is always last, after a divider. The focus never leaves the textarea.
@@ -178,7 +186,7 @@ Column max 760px. Tabs 44px tall with a 2px primary underline on the active one.
 
 ### Projects
 - List: column max 760px like Settings; cards in 1 column, 2 from 700px, 12px gap. Card: white, 1px border, `--radius-md`, 16px padding, name 16/24 600 on one line, description 14/20 muted on at most two, counts in `--text-xs` muted. The whole card is the link.
-- Project page: max 1100px. From 1024px two columns, the settings at the right in 320px; below that one column: header, composer, chats, settings. The composer fills its column here, and its slash menu opens downward.
+- Project page: max 1100px. From 1024px two columns, the settings at the right in 320px; below that one column: header, composer, chats, settings. The composer fills its column here, and its "+" menu and slash menu open downward.
 - Settings cards: white, 1px border, `--radius-md`, heading 14/600 with its one action at the right. Characters used: a 4px primary bar over `--color-border`, the numbers under it.
 - Chat rows on the project page: 52px, split by borders, title 500, day in `--text-xs` muted, ⋯ always shown.
 - Top bar in a chat of a project: `<project> / <title>`; the project is a muted link, at most 45% of the width. Both truncate.

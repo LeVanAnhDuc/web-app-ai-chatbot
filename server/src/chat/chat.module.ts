@@ -7,6 +7,7 @@ import { SkillsModule } from '../skills/skills.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { ChatController } from './chat.controller.js';
 import { ChatService } from './chat.service.js';
+import { CompareService } from './compare.service.js';
 
 @Module({
   imports: [
@@ -18,6 +19,6 @@ import { ChatService } from './chat.service.js';
     UsersModule,
   ],
   controllers: [ChatController],
-  providers: [ChatService],
+  providers: [ChatService, CompareService],
 })
 export class ChatModule {}

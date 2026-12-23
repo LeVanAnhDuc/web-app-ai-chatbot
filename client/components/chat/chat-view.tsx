@@ -3,6 +3,7 @@
 import { useChat } from '@ai-sdk/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { generateId } from 'ai';
+import { Columns2Icon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import {
@@ -16,7 +17,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { makeTitle } from '@ai-chatbot/shared';
+import { makeTitle, type ModelInfo } from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
 import { Button } from '@/components/ui/button';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -37,8 +38,11 @@ import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
 import { projectSettled } from '@/lib/projects';
 import { markRateLimited } from '@/lib/rate-limited-models';
 import { skillsKey, skillsQuery } from '@/lib/skills';
+import { useCompare, type CompareFailure, type CompareQuestion } from '@/lib/use-compare';
 import { useConversationTitle } from '@/lib/use-conversation-title';
+import { useMounted } from '@/lib/use-mounted';
 import { cn } from '@/lib/utils';
+import { ComparePickers } from './compare-pickers';
 import { Composer, type ComposerHandle, type SkillRef } from './composer';
 import { ConversationGone } from './conversation-gone';
 import { MessageList } from './message-list';
@@ -87,6 +91,14 @@ interface PendingEdit {
   uncertain: boolean;
   /** The server turned the first attempt down, or never got it: nothing was deleted. */
   refused: ChatErrorCode | 'NOT_SENT' | null;
+}
+
+/** The two chosen models, always different; null when there are not two to choose from. */
+function pairOf(ids: [string, string], models: ModelInfo[]): [ModelInfo, ModelInfo] | null {
+  const first = models.find((m) => m.id === ids[0]) ?? models.find((m) => m.id !== ids[1]);
+  const second =
+    models.find((m) => m.id === ids[1] && m !== first) ?? models.find((m) => m !== first);
+  return first && second ? [first, second] : null;
 }
 
 /** Latest values the (build-once) transport and the useChat callbacks need to see. */
@@ -223,9 +235,10 @@ export function ChatView({
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  // Set when the error panel opened the picker: the model that failed. Picking another
-  // one then resends (FR-07); closing the picker with no change drops it.
-  const resendFrom = useRef<string | null>(null);
+  // Set while the picker is open from the error panel; `model` is what the user chose there,
+  // which then resends (FR-07). Any other change of the selected model never does.
+  const switching = useRef<{ model: string | null } | null>(null);
+  const mounted = useMounted();
 
   // The transport is built once and reads the latest values from this mutable box, so a
   // model change or the end of the first exchange never rebuilds it (that would reset
@@ -245,8 +258,30 @@ export function ChatView({
     setUnsaved((unsavedIds) => new Set([...unsavedIds].filter((x) => !ids.has(x))));
   }
   const composer = useRef<ComposerHandle | null>(null);
+  /** After a button that is gone now. Not on touch screens, where it opens the keyboard. */
+  function focusComposer() {
+    if (!window.matchMedia?.('(pointer: coarse)').matches) composer.current?.focus();
+  }
+  // The conversation was deleted elsewhere, as a comparison or a pick found out.
+  const [goneElsewhere, setGone] = useState(false);
   // The error of an edit whose target is gone (edited or deleted elsewhere).
   const [staleEdit, setStaleEdit] = useState<unknown>(null);
+
+  /** The server took the message that was on its way. */
+  function confirmSent() {
+    const sent = live.takeSending();
+    if (sent !== null) {
+      setUnsaved((ids) => new Set([...ids].filter((unsavedId) => unsavedId !== sent)));
+    }
+  }
+  /** Its request ended: without a word from the server it may or may not be stored. */
+  function settleSent() {
+    const unconfirmed = live.takeSending();
+    if (unconfirmed !== null) setUnsaved((ids) => new Set(ids).add(unconfirmed));
+  }
+
+  /** Waits for project settings on their way to the server; false when one was not saved. */
+  const ready = async () => project === null || projectSettled(project.id);
 
   const [transport] = useState(() =>
     createChatTransport({
@@ -254,14 +289,11 @@ export function ChatView({
       getModelId: () => live.modelId,
       isNew: () => live.isNew,
       projectId: project?.id,
-      ready: async () => project === null || projectSettled(project.id),
+      ready,
       getEdit: () => live.edit,
       onAccepted: () => {
         live.setEdit(null);
-        const sent = live.takeSending();
-        if (sent !== null) {
-          setUnsaved((ids) => new Set([...ids].filter((unsavedId) => unsavedId !== sent)));
-        }
+        confirmSent();
       },
     }),
   );
@@ -291,8 +323,7 @@ export function ChatView({
       // ai 7 also calls onFinish for failed requests and aborts (flags say which).
       onFinish: ({ isError, isAbort }) => {
         if (isAbort) live.failEdit(null);
-        const unconfirmed = live.takeSending();
-        if (unconfirmed !== null) setUnsaved((ids) => new Set(ids).add(unconfirmed));
+        settleSent();
         if (!isError && !isAbort) live.markAccepted(id);
         if (!isError) live.keepSnapshot(null);
         // A request that failed before streaming changed nothing on the server.
@@ -302,10 +333,63 @@ export function ChatView({
 
   const olderPages = useOlderMessages(id, initialOlderCursor);
   const { older, reset: resetOlder } = olderPages;
-  const all = useMemo(() => [...older, ...messages], [older, messages]);
+
+  // The models of the next comparison; null while the mode is off.
+  const [compareIds, setCompareIds] = useState<[string, string] | null>(null);
+  const comparing = compareIds && pairOf(compareIds, models);
+  const compare = useCompare({
+    conversationId: id,
+    projectId: project?.id,
+    ready,
+    onPicked: (answer) => {
+      markChanged(id);
+      switching.current = null;
+      setMessages((now) =>
+        now.map((m) =>
+          m.metadata?.compare && m.metadata.compare.id === answer.metadata?.compare?.id
+            ? {
+                ...m,
+                metadata: {
+                  ...m.metadata,
+                  compare: { ...m.metadata.compare, picked: m.id === answer.id },
+                },
+              }
+            : m,
+        ),
+      );
+      setCompareIds(null);
+      const modelId = answer.metadata?.modelId;
+      if (modelId && models.some((m) => m.id === modelId)) selectModel(modelId);
+      focusComposer();
+    },
+  });
+  // Handed over: for one render both lists may hold the two answers.
+  const handedOver = messages.some((m) => m.metadata?.compare?.id === compare.compareId);
+  const compareRunning = compare.question !== null && compare.failure === null && !handedOver;
+  // Answers of a failed comparison stay to be read, when there is anything in them.
+  const compared =
+    !handedOver &&
+    compare.answers &&
+    (compareRunning || compare.answers.some((m) => messageText(m) || m.metadata?.errorCode))
+      ? compare.answers
+      : null;
+  const all = useMemo(
+    () => [...older, ...messages, ...(compared ?? [])],
+    [older, messages, compared],
+  );
+  /** Two answers are there and none is picked: nothing else can be asked until then. */
+  const waitingForPick = messages.at(-1)?.metadata?.compare?.picked === null;
 
   // The sidebar's delete dialog stops this conversation's stream before deleting it.
-  useEffect(() => registerChatStop(id, () => stop()), [id, stop]);
+  const stopCompare = compare.stop;
+  useEffect(
+    () =>
+      registerChatStop(id, () => {
+        stopCompare();
+        return stop();
+      }),
+    [id, stop, stopCompare],
+  );
 
   // First chunk received: the server accepted the request (covers a stream that is
   // later stopped or errors, so a stopped chat is no longer new).
@@ -333,9 +417,11 @@ export function ChatView({
   const reloadFailed = reloadFailure !== null && reloadFailure.error === error;
   const targetGone = error !== undefined && staleEdit === error;
   const conflict = error !== undefined && chatErrorCode(error) === 'CONVERSATION_CHANGED';
+  // Compared in another tab: the pair has to be on screen before anything else can be asked.
+  const pickFirst = error !== undefined && chatErrorCode(error) === 'COMPARE_PENDING';
   const reloading =
     error !== undefined &&
-    (chatErrorCode(error) === 'CHAT_DUPLICATE' || targetGone || conflict) &&
+    (chatErrorCode(error) === 'CHAT_DUPLICATE' || targetGone || conflict || pickFirst) &&
     !reloadFailed;
 
   /** Unsent texts go back to the composer, with the skill of the first one that calls any. */
@@ -383,12 +469,21 @@ export function ChatView({
     if (rest.length > 0) giveBack(rest);
     if (reopen) setEditing({ ...first, id: edit.target });
   });
-  const takeStored = useEffectEvent((page: MessagePage) => {
+  function showStored(page: MessagePage) {
     markChanged(id); // the page as first loaded is out of date
     setStoredMessages(page.messages);
     setMessages(page.messages);
     resetOlder(page.olderCursor);
     confirmStored(page.messages);
+  }
+  const takeStored = useEffectEvent(showStored);
+  /** COMPARE_PENDING: a message that was not stored goes back to the box, for after the pick. */
+  const returnUnsent = useEffectEvent((stored: ChatMessage[]) => {
+    const ids = new Set(stored.map((m) => m.id));
+    toast(t('changedElsewhere'));
+    const lost = messages.filter((m) => unsaved.has(m.id) && !ids.has(m.id));
+    if (lost.length === 0) return;
+    giveBack(lost.map((m) => ({ id: m.id, text: messageText(m), metadata: m.metadata })));
   });
   useEffect(() => {
     if (!reloading) return;
@@ -404,6 +499,7 @@ export function ChatView({
         live.setEdit(null);
         clearError();
         if (edit) void recoverTexts(res.messages, edit);
+        else if (pickFirst) returnUnsent(res.messages);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -412,7 +508,7 @@ export function ChatView({
     return () => {
       cancelled = true;
     };
-  }, [reloading, error, id, live, clearError]);
+  }, [reloading, error, pickFirst, id, live, clearError]);
 
   // SKILL_NOT_FOUND: the skill was deleted since the list was loaded, and the server stored
   // nothing. Take the message back into the box instead of leaving one that cannot be retried.
@@ -469,9 +565,11 @@ export function ChatView({
   // Browser back/forward shows this page with the messages it first had. Skipped once
   // something else happened here: the server checks an edit made on old messages anyway.
   const takeIfNewer = useEffectEvent((page: MessagePage) => {
-    const lastId = messages.at(-1)?.id;
-    if (busy || editing || lastId !== initialMessages.at(-1)?.id) return;
-    if (page.messages.at(-1)?.id !== lastId) takeStored(page);
+    // A pick changes no id, only which of the two answers counts.
+    const end = (list: ChatMessage[]) =>
+      `${list.at(-1)?.id}|${list.at(-1)?.metadata?.compare?.picked}`;
+    if (busy || editing || end(messages) !== end(initialMessages)) return;
+    if (end(page.messages) !== end(messages)) takeStored(page);
   });
   useEffect(() => {
     if (isNew || !wasChangedHere(id)) return;
@@ -487,25 +585,35 @@ export function ChatView({
   }, [id, isNew]);
 
   // Announce completion once instead of per token (the reply text is not a live region).
-  const busy = status === 'submitted' || status === 'streaming';
+  const busy = status === 'submitted' || status === 'streaming' || compareRunning;
   const [wasBusy, setWasBusy] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   if (busy !== wasBusy) {
     setWasBusy(busy);
-    setAnnouncement(busy ? t('answering') : error || stopped ? '' : t('answered'));
+    setAnnouncement(
+      busy
+        ? t('answering')
+        : waitingForPick
+          ? t('compareReady')
+          : error || stopped || compare.failure
+            ? ''
+            : t('answered'),
+    );
   }
 
   const canSend = !busy && selected !== null;
 
   /** `messageId`: the user message to confirm; null when it is already stored. */
   function startRequest(messageId: string | null) {
+    switching.current = null;
+    setPickerOpen(false);
     live.setSending(messageId);
     // Before any answer: a request whose response is lost may still have been stored.
     markChanged(id);
   }
 
-  /** Resolves once the answer has ended, one way or another. */
-  function submit(text: string, metadata?: ChatMessage['metadata']): Promise<void> {
+  /** What every new question does to the screen, before it is sent. */
+  function beginQuestion(text: string) {
     const chatTitle = title ?? makeTitle(text);
     titledBySend.current = title === null;
     if (title === null) setTitle(chatTitle);
@@ -513,7 +621,13 @@ export function ChatView({
     setStopped(false);
     setFailedModelId(null);
     setEditing(null);
+    compare.clear();
     live.queueActivity({ id, title: chatTitle });
+  }
+
+  /** Resolves once the answer has ended, one way or another. */
+  function submit(text: string, metadata?: ChatMessage['metadata']): Promise<void> {
+    beginQuestion(text);
     const messageId = generateId();
     startRequest(messageId);
     live.edit?.sent.push({ id: messageId, text, metadata });
@@ -525,8 +639,139 @@ export function ChatView({
 
   function send(text: string, skill: SkillRef | null = null) {
     const clean = text.trim();
-    if (!canSend || clean === '') return;
-    void submit(clean, skill ? { skillName: skill.name, skillId: skill.id } : undefined);
+    if (!canSend || waitingForPick || clean === '') return;
+    const metadata = skill ? { skillName: skill.name, skillId: skill.id } : undefined;
+    // While an edit is unconfirmed, what is typed after it belongs to that edit, and an
+    // edit always asks one model.
+    if (comparing && !live.edit) {
+      beginQuestion(clean);
+      clearError();
+      const message: ChatMessage = {
+        id: generateId(),
+        role: 'user',
+        parts: [{ type: 'text', text: clean }],
+        metadata,
+      };
+      setMessages((now) => [...now, message]);
+      void askBoth({ message, modelIds: [comparing[0].id, comparing[1].id] });
+    } else {
+      void submit(clean, metadata);
+    }
+  }
+
+  /**
+   * Two models, one question that is already on screen. Resolves once both have ended.
+   * `again`: an earlier attempt failed, but the server may have the question.
+   */
+  async function askBoth(question: CompareQuestion, again = false) {
+    const { message } = question;
+    startRequest(message.id);
+    let accepted = false; // of this attempt
+    const stopped = await compare.ask(question, live.isNew, {
+      onAccepted: () => {
+        accepted = true;
+        confirmSent();
+        live.markAccepted(id);
+      },
+      onReady: (answers) => setMessages((now) => [...now, ...answers]),
+      onRefused: (refusal) => comparisonRefused(question, refusal, again),
+    });
+    settleSent();
+    // Stopped before the server answered: it may have stored the question all the same.
+    if (accepted || stopped) live.hooks.onStreamEnd?.(id);
+  }
+
+  /** See `CompareCallbacks.onRefused`. Nothing typed is lost whatever the reason is. */
+  async function comparisonRefused(
+    { message }: CompareQuestion,
+    refusal: unknown,
+    again: boolean,
+  ): Promise<true | CompareFailure> {
+    const code = chatErrorCode(refusal);
+    const text = { id: message.id, text: messageText(message), metadata: message.metadata };
+    if (refusal instanceof NotSentError) {
+      // A toast already said which setting was not saved.
+      if (again) return { code: null, stopped: true };
+      takeOff(text);
+      return true;
+    }
+    if (code === 'MODEL_UNAVAILABLE' || code === 'SKILL_NOT_FOUND') {
+      toast.error(tErrors(code));
+      if (code === 'MODEL_UNAVAILABLE') {
+        setCompareIds(null);
+        retryModels();
+      } else {
+        void qc.invalidateQueries({ queryKey: skillsKey });
+      }
+      // It may be stored, so it stays, and can be answered by one model. (A missing skill
+      // is only refused for a question that is not stored.)
+      if (code === 'MODEL_UNAVAILABLE' && again) return true;
+      takeOff(code === 'SKILL_NOT_FOUND' ? { ...text, metadata: undefined } : text);
+      return true;
+    }
+    if (chatErrorStatus(refusal) === 404) {
+      setGone(true);
+      return true;
+    }
+    if (code !== 'COMPARE_PENDING' && code !== 'CHAT_DUPLICATE') return { code, stopped: false };
+    const stored = await loadStored();
+    if (stored === null) return { code: 'NETWORK', stopped: false };
+    setCompareIds(null);
+    live.setSending(null);
+    if (!stored.some((m) => m.id === message.id)) {
+      toast(t('changedElsewhere'));
+      giveBack([text]);
+    }
+    return true;
+  }
+
+  /** A compared question that is not stored: off the screen and back into the box. */
+  function takeOff(question: SentText) {
+    live.setSending(null);
+    setMessages((now) => now.filter((m) => m.id !== question.id));
+    if (titledBySend.current) setTitle(null);
+    giveBack([question]);
+  }
+
+  /** Replaces what is shown by what is stored; null when that could not be read, or for nobody. */
+  async function loadStored(): Promise<ChatMessage[] | null> {
+    try {
+      const page = await apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}`);
+      if (!mounted.current) return null;
+      showStored(page);
+      return page.messages;
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) return null;
+      setGone(true);
+      return [];
+    }
+  }
+
+  function retryCompare() {
+    if (!canSend || !compare.question) return;
+    setEditing(null);
+    void askBoth(compare.question, true);
+  }
+
+  async function pickAnswer(answer: ChatMessage) {
+    markChanged(id); // even when the page is left before the server answers
+    try {
+      await compare.pick(answer);
+    } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0;
+      // Picked, edited or deleted elsewhere, or the server has other answers than this page
+      // (400: no text to pick there): show how it is now.
+      const stored = [400, 404, 409].includes(status) ? await loadStored() : null;
+      if (!mounted.current) return;
+      if (stored?.length === 0) return; // gone altogether, and shown as such
+      const still = stored?.at(-1)?.metadata?.compare?.picked === null;
+      if (stored === null || still) {
+        toast.error(t('pickFailed'));
+      } else {
+        setCompareIds(null);
+        toast(t('changedElsewhere'));
+      }
+    }
   }
 
   /** Edit: what follows the message goes away here at once, on the server when it accepts. */
@@ -580,12 +825,16 @@ export function ChatView({
     // request for a new answer would replace. Send the message (or the edit) again instead.
     if (last?.role === 'user' && (live.edit || unsaved.has(last.id))) return resend(last);
     live.keepSnapshot(messages);
+    compare.clear();
     startRequest(null);
     lastRequest.current = { unanswered: last?.role === 'user' };
     setEditing(null);
     setStopped(false);
     setFailedModelId(null);
-    void regenerate(last?.role === 'assistant' ? { messageId: last.id } : undefined);
+    // Of a pair both answers go: useChat drops everything from this message on.
+    const pair = last?.metadata?.compare?.id;
+    const from = pair ? messages.find((m) => m.metadata?.compare?.id === pair) : last;
+    void regenerate(from?.role === 'assistant' ? { messageId: from.id } : undefined);
   }
 
   /**
@@ -596,6 +845,7 @@ export function ChatView({
     setStopped(false);
     setFailedModelId(null);
     setEditing(null);
+    compare.clear();
     startRequest(message.id);
     lastRequest.current = { unanswered: true };
     void sendMessage({
@@ -616,6 +866,10 @@ export function ChatView({
   }
 
   async function stopAnswer() {
+    if (compareRunning) {
+      compare.stop();
+      return;
+    }
     const last = messages.at(-1);
     const kept = live.takeSnapshot();
     // Nothing of the new reply was received yet: the server keeps the old answer (it only
@@ -630,25 +884,32 @@ export function ChatView({
 
   /** "Gửi bằng model khác": open the picker, and resend once another model is picked. */
   function switchModelAndResend() {
-    resendFrom.current = selected?.id ?? null;
+    setCompareIds(null); // the picker of one model takes the place of the two
+    switching.current = { model: null };
     setPickerOpen(true);
+  }
+
+  function pickModel(modelId: string) {
+    if (switching.current && modelId !== selected?.id) switching.current.model = modelId;
+    selectModel(modelId);
+  }
+
+  // Radix reports the choice first, then that the menu closed.
+  function onPickerOpenChange(open: boolean) {
+    setPickerOpen(open);
+    if (!open && switching.current?.model === null) switching.current = null;
   }
 
   // `live.modelId` is synced by an effect declared above, so by the time this one runs
   // the request already carries the picked model.
   const selectedId = selected?.id ?? null;
   useEffect(() => {
-    const from = resendFrom.current;
-    if (from === null) return;
-    if (selectedId !== null && selectedId !== from) {
-      resendFrom.current = null;
-      retry();
-    } else if (!pickerOpen) {
-      resendFrom.current = null;
-    }
+    if (selectedId === null || switching.current?.model !== selectedId) return;
+    switching.current = null;
+    retry();
     // retry() reads the render's messages/status; it is deliberately not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, pickerOpen]);
+  }, [selectedId]);
 
   /** `page` runs from before `messageId` to the newest message; the live ones stay as they are. */
   function showAround(page: MessagePage, messageId: string): boolean {
@@ -684,27 +945,36 @@ export function ChatView({
     return true;
   }
 
-  const picker =
-    modelsStatus === 'error' ? (
-      <span className="flex items-center gap-2 text-sm">
-        <span className="text-destructive">{t('modelsError')}</span>
-        <Button type="button" variant="ghost" onClick={retryModels}>
-          {t('retry')}
-        </Button>
-      </span>
-    ) : (
-      <ModelPicker
-        models={models}
-        value={selected}
-        onChange={selectModel}
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-      />
-    );
+  const picker = comparing ? (
+    <ComparePickers
+      models={models}
+      value={comparing}
+      onChange={setCompareIds}
+      onClose={() => {
+        setCompareIds(null);
+        focusComposer();
+      }}
+    />
+  ) : modelsStatus === 'error' ? (
+    <span className="flex items-center gap-2 text-sm">
+      <span className="text-destructive">{t('modelsError')}</span>
+      <Button type="button" variant="ghost" onClick={retryModels}>
+        {t('retry')}
+      </Button>
+    </span>
+  ) : (
+    <ModelPicker
+      models={models}
+      value={selected}
+      onChange={pickModel}
+      open={pickerOpen}
+      onOpenChange={onPickerOpenChange}
+    />
+  );
 
   // A missing edit target only means "gone" once reading the conversation said so too.
   const gone = reloadFailed ? reloadFailure.gone : !targetGone && chatErrorStatus(error) === 404;
-  if (gone) return <ConversationGone />;
+  if (gone || goneElsewhere) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
   const failure = error && !reloading && !skillGone && !notSent
@@ -715,6 +985,16 @@ export function ChatView({
     : null;
 
   const atHome = home !== undefined && all.length === 0;
+
+  const unanswered =
+    all.at(-1)?.role === 'user' &&
+    !busy &&
+    !error &&
+    !stopped &&
+    !editing &&
+    !compare.failure &&
+    selected !== null;
+
   return (
     // The composer keeps its place in the tree in both layouts, and with it what is typed.
     <div
@@ -758,11 +1038,17 @@ export function ChatView({
           <div className="mx-auto flex min-h-full max-w-[760px] flex-col items-center justify-center gap-6 px-4 py-6">
             <div className="flex flex-col items-center gap-2 text-center">
               <h1 className="text-xl font-semibold">{tApp('greeting')}</h1>
-              {selected && (
-                <p className="text-muted-foreground flex items-center gap-2 text-sm">
-                  <ProviderDot provider={selected.provider} />
-                  {t('usingModel', { model: selected.label })}
+              {comparing ? (
+                <p className="text-muted-foreground text-sm">
+                  {t('comparingModels', { first: comparing[0].label, second: comparing[1].label })}
                 </p>
+              ) : (
+                selected && (
+                  <p className="text-muted-foreground flex items-center gap-2 text-sm">
+                    <ProviderDot provider={selected.provider} />
+                    {t('usingModel', { model: selected.label })}
+                  </p>
+                )
               )}
             </div>
             <Suggestions onPick={(text) => send(text)} />
@@ -788,6 +1074,14 @@ export function ChatView({
           onSubmitEdit={(text, keepSkill) => void submitEdit(text, keepSkill)}
           showAround={showAround}
           onJumpFailed={() => toast(t('jumpFailed'))}
+          compare={{
+            running: compareRunning,
+            failure: compare.failure,
+            picking: compare.picking,
+            onPick: (answer) => void pickAnswer(answer),
+            onRetry: retryCompare,
+          }}
+          unanswered={unanswered}
         />
       )}
       <div
@@ -802,8 +1096,25 @@ export function ChatView({
           onStop={() => void stopAnswer()}
           streaming={busy}
           disabled={selected === null}
+          locked={compareRunning || waitingForPick ? t('pickFirst') : null}
           belowSlot={picker}
-          menuItems={[]}
+          menuItems={[
+            {
+              id: 'compare',
+              icon: Columns2Icon,
+              label: t('compare'),
+              hint: comparing
+                ? t('compareIsOn')
+                : models.length < 2
+                  ? t('compareNeedsTwo', { count: models.length })
+                  : t('compareHint'),
+              disabled: comparing !== null || models.length < 2,
+              onSelect: () => {
+                const other = models.find((m) => m.id !== selected?.id);
+                if (selected && other) setCompareIds([selected.id, other.id]);
+              },
+            },
+          ]}
           placeholder={project ? tProjects('composerPlaceholder') : undefined}
           menuBelow={atHome}
         />

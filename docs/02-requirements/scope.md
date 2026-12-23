@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…19 xong, FR-20 (đợt 2) chưa
+> **Trạng thái:** 🟡 một phần — FR-01…20 xong
 > **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -43,4 +43,4 @@ Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (
 | FR-17 | Dùng skill cho một tin nhắn bằng lệnh `/` | US-02 | xong |
 | FR-18 | Project: chỉ dẫn, model mặc định và cuộc chat riêng, ngữ cảnh độc lập | US-04 | xong |
 | FR-19 | Tài liệu của project (dán chữ hoặc file .txt/.md) | US-04 | xong |
-| FR-20 | So sánh hai model trên cùng một câu hỏi, chọn một câu để chat tiếp | US-05 | chưa |
+| FR-20 | So sánh hai model trên cùng một câu hỏi, chọn một câu để chat tiếp | US-05 | xong |

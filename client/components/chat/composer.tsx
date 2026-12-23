@@ -46,12 +46,14 @@ export interface ComposerProps {
   streaming: boolean;
   /** No usable model: sending is off (stopping a running reply is not). */
   disabled: boolean;
+  /** Why nothing can be typed for now, shown in the box. A draft is kept and comes back. */
+  locked?: string | null;
   /** Under the box, right-aligned: the model picker. */
   belowSlot: ReactNode;
   /** Entries of the "+" menu above "Dùng skill", which the composer adds itself. */
   menuItems: ComposerMenuItem[];
   placeholder?: string;
-  /** The box is near the top of the page: the skill list opens under it. */
+  /** The box is near the top of the page: the "+" menu and the skill list open under it. */
   menuBelow?: boolean;
 }
 
@@ -61,6 +63,7 @@ export function Composer({
   onStop,
   streaming,
   disabled,
+  locked = null,
   belowSlot,
   menuItems,
   placeholder,
@@ -108,15 +111,15 @@ export function Composer({
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT_PX)}px`;
-  }, [draft]);
+  }, [draft, locked]);
 
   const text = draft.trim();
   const tooLong = text.length > MESSAGE_MAX;
-  const canSend = !streaming && !disabled && text !== '' && !tooLong;
+  const canSend = !streaming && !disabled && locked === null && text !== '' && !tooLong;
   const hintId = useId();
 
   const query = menuForced ? '' : command === null ? null : slashQuery(command);
-  const menuWanted = focused && !menuDismissed && query !== null;
+  const menuWanted = focused && locked === null && !menuDismissed && query !== null;
   const skills = useSkills(menuWanted);
   const found = matchSkills(skills.data ?? [], query ?? '');
   const loadingSkills = skills.data === undefined && skills.isFetching;
@@ -217,6 +220,7 @@ export function Composer({
     // An Enter that confirms an IME candidate (Vietnamese Telex/VNI, CJK) must not send or
     // pick: Chrome sets isComposing, Safari/Android report keyCode 229 instead.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (locked !== null) return;
     if (menuKey(e)) {
       e.preventDefault();
       return;
@@ -235,7 +239,7 @@ export function Composer({
   // The pressed button can vanish (sent, stopped, answer finished): do not drop the focus on
   // <body>. Not on touch screens, where focusing the box would open the keyboard.
   const actionFocused = useRef(false);
-  const showAction = streaming || text !== '';
+  const showAction = streaming || (text !== '' && locked === null);
   useLayoutEffect(() => {
     if (showAction || !actionFocused.current) return;
     actionFocused.current = false;
@@ -267,11 +271,13 @@ export function Composer({
               onSelect: openMenu,
             },
           ]}
+          disabled={locked !== null}
+          below={menuBelow}
           onPicked={() => textarea.current?.focus()}
         />
         {/* On a phone a chip beside the text would leave it a very narrow column. */}
         <div className="flex min-w-0 flex-1 flex-col items-start sm:flex-row">
-          {skill && (
+          {skill && locked === null && (
             <SkillChipButton
               name={skill.name}
               onRemove={() => {
@@ -284,9 +290,11 @@ export function Composer({
           <textarea
             ref={textarea}
             aria-label={t('composerLabel')}
-            placeholder={placeholder ?? t('composerPlaceholder')}
+            placeholder={locked ?? placeholder ?? t('composerPlaceholder')}
             rows={1}
-            value={draft}
+            // Read-only rather than disabled: it keeps the focus and says why.
+            readOnly={locked !== null}
+            value={locked === null ? draft : ''}
             onChange={(e) => changeDraft(e.target.value, e.target.selectionStart)}
             onFocus={() => setFocused(true)}
             onBlur={() => {
@@ -304,7 +312,7 @@ export function Composer({
                 options.length > 0 ? optionId(listId, activeIndex) : undefined,
             })}
             style={{ maxHeight: MAX_HEIGHT_PX }}
-            className="min-h-11 w-full min-w-0 resize-none sm:w-auto sm:flex-1 overflow-y-auto bg-transparent px-1 py-[9px] leading-[26px] outline-none"
+            className="min-h-11 w-full min-w-0 resize-none sm:w-auto sm:flex-1 overflow-y-auto bg-transparent px-1 py-[9px] leading-[26px] outline-none read-only:cursor-not-allowed"
           />
         </div>
         {showAction && (
@@ -326,7 +334,7 @@ export function Composer({
           </Button>
         )}
       </div>
-      {tooLong && (
+      {tooLong && locked === null && (
         <p id={hintId} className="text-destructive mx-auto mt-1 max-w-[760px] px-3 text-xs">
           {t('tooLong', { max: formatCount(MESSAGE_MAX) })}
         </p>

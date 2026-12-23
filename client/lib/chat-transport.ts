@@ -19,7 +19,7 @@ export type ChatMessage = UIMessage<
  * refresh sends the visitor to /login; the 401 response is still returned so the
  * transport raises its usual error.
  */
-const fetchWithRefresh: typeof fetch = async (input, init) => {
+export const fetchWithRefresh: typeof fetch = async (input, init) => {
   const res = await fetch(input, init);
   if (res.status !== 401) return res;
   if (await refreshOnce()) return fetch(input, init);

@@ -2,7 +2,7 @@
 
 > **Trả lời:** Đang làm gì, tiếp theo làm gì, và đang nợ những gì?
 > **Trạng thái:** 🟡 một phần
-> **Cập nhật:** 2026-12-23 · commit —
+> **Cập nhật:** 2026-12-24 · commit —
 > **Cập nhật khi:** bắt đầu/kết thúc một việc · brainstorm ra việc mới · cố ý đi đường tắt
 
 <!-- CÁCH ĐIỀN
@@ -18,8 +18,7 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20): spec đã viết, UI đã duyệt. Nhóm A, B, C (FR-12…17) đã
-merge vào `main`; nhóm D (FR-18, 19) xong trên `feat/projects`, chờ merge. E (FR-20) làm song song trên `feat/compare`, merge sau D. Key dev Gemini + OpenRouter chép tạm từ Match CV
+Không có việc nào dở. **Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20) đã xong cả năm nhóm A–E. Key dev Gemini + OpenRouter chép tạm từ Match CV
 `server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
 
 ## Việc tiếp theo
@@ -57,10 +56,16 @@ merge vào `main`; nhóm D (FR-18, 19) xong trên `feat/projects`, chờ merge. 
 | Client — rời Cài đặt khi chưa lưu chỉ dẫn (FR-15) | Hỏi trước khi rời bằng link, nút quay lại, đóng tab; **không** hỏi khi đăng xuất, hoặc khi giữ nút quay lại để nhảy nhiều trang một lúc; bấm quay lại hai lần thật nhanh mà không chạm vào trang thì Chrome có thể bỏ qua chốt chặn (chưa kiểm bằng nút thật) | App Router không có API chặn điều hướng; ba đường kia là những đường hay gặp | Khi có người mất chữ, hoặc khi Next.js có API chặn điều hướng |
 | Client — hộp tạo / sửa skill (FR-16) | Bấm Esc hoặc "Huỷ" là đóng luôn, chữ đã gõ mất, không hỏi lại (bấm ra ngoài thì không đóng) | Form ngắn, Esc là thao tác có chủ ý; hỏi lại thêm một hộp thoại chồng lên hộp thoại | Khi có người mất chữ, hoặc khi có hộp thoại khác cần hỏi trước khi đóng |
 | Client — chữ trả về ô chat khi tin đang sửa không còn (FR-14, FR-17) | Bản chép skill mất theo tin gốc, nên nhãn trả về gọi skill **đang có tên đó**; không còn skill nào thì mất nhãn, chữ vẫn còn | Bản chép không ra khỏi server; chỉ xảy ra khi tin gốc bị xoá hoặc sửa ở nơi khác | Khi có người gặp thường xuyên |
+| Client — bấm dừng khi so sánh rồi chọn ngay (FR-20) | Client tự dựng cặp câu trả lời từ phần đã nhận, không chờ server lưu xong. Chọn trước khi server lưu (cửa sổ rất hẹp) → báo "đã thay đổi ở nơi khác" và câu hỏi hiện "Chưa có câu trả lời"; bấm "Thử lại" hoặc tải lại trang thì thấy lại cặp đó. Phần server lưu có thể dài hơn vài chữ so với màn hình | Cùng loại với stop-race ở trên; khoá thật cần giao thức xác nhận dừng | Cùng lúc với dòng stop-race |
+| Client — tải lại hoặc rời trang khi so sánh đang chạy (FR-20) | Không nối lại được stream: mở lại ngay thì thấy câu hỏi với "Chưa có câu trả lời". Rời trang làm dừng cả hai câu (như câu trả lời thường) và server lưu phần đã có, nên tải lại lần nữa là thấy cặp để chọn | Câu trả lời thường cũng không nối lại được | Khi làm resume stream |
+| So sánh sau khi sửa tin (FR-20) | Sửa tin luôn hỏi một model, kể cả khi đang bật so sánh | Giữ đường sửa tin (`replaceFrom`, `removes`) chỉ có một bản | Khi có người cần so sánh lại câu đã sửa |
+| `GET /conversations/:id/messages` (FR-20) | Trang có thể dài hơn `limit` đúng một tin để không cắt đôi một cặp — lệch nhẹ với NFR-PERF-01 (tối đa 101) | Cắt đôi thì client phải ghép cặp qua hai trang | Khi cần giới hạn cứng |
 | `GET /skills` (FR-16) | Trả hết danh sách, không phân trang — ngoại lệ với NFR-PERF-01 | Tối đa 50 skill mỗi tài khoản, và menu `/` lọc ngay trên máy | Khi nâng trần 50 |
 | System prompt ngoài ngân sách 24 000 ký tự (đợt 2, FR-18, FR-19) | Chỉ dẫn riêng, chỉ dẫn + tài liệu của project và skill không tính vào ngân sách lịch sử: xấu nhất khoảng 52 000 ký tự một lượt | Trần tài liệu 20 000 ký tự đã được duyệt; chỉ project đầy tài liệu mới chạm tới (ADR-0009) | Khi có model ngữ cảnh nhỏ, hoặc project đầy tài liệu hay chạm hạn mức token/phút |
 | Client — hộp thoại của project (FR-18, FR-19) | Bấm Esc hoặc "Huỷ" là đóng luôn, chữ đã gõ mất, không hỏi lại — như hộp skill | Cùng lý do với hộp skill | Cùng lúc với hộp skill |
 | `POST /projects/:id/documents` — gửi lại sau khi mất phản hồi (FR-19) | Server đã lưu mà client không nhận được trả lời: thêm lại thì tài liệu được lưu **hai lần** (không có khoá idempotent, lệch với bất biến 6) | Thấy ngay trong danh sách và xoá được; trần 20 000 ký tự vẫn giữ | Khi có người gặp, hoặc khi thêm tài liệu tự động |
+| Client — câu đầu gửi vào project vừa bị xoá ở tab khác (FR-18, 20) | Màn hình thành "cuộc chat không còn", chữ vừa gõ và skill mất theo; hỏi thường và so sánh như nhau | Phải xoá project đúng lúc đang gõ ở tab kia | Khi có người mất chữ |
+| Client — nút dừng khi so sánh đang chờ lưu cài đặt project (FR-20) | Bấm dừng chưa có tác dụng cho tới khi lưu xong; sau đó không gửi gì đi | Chỉ xảy ra khi vừa đổi cài đặt project vừa gửi, và mạng chậm | Khi có người gặp |
 | Client — model mặc định của project (FR-18) | Chọn được model khác nhưng không bỏ về "chưa đặt" được trên UI (API nhận `null`) | Bản mockup đã duyệt chỉ có bộ chọn model | Khi có người cần |
 | `GET /conversations` — cursor/limit sai (phần 3) | Báo mã trường `REQUIRED` thay vì mã riêng cho con trỏ/giới hạn không hợp lệ | Client luôn gửi đúng; chỉ ảnh hưởng người gọi API trực tiếp | Khi mở API cho client khác |
 | `GET /search` — từ khoá, cursor, limit sai (đợt 2) | Cũng báo mã trường `REQUIRED`, như dòng trên | Client không gửi từ khoá dưới 2 hoặc trên 100 ký tự | Cùng lúc với dòng trên |

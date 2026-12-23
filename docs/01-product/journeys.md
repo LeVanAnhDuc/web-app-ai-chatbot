@@ -121,6 +121,11 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 
 **Điều gì có thể sai:**
 - Một model lỗi → vẫn chọn được câu còn lại.
+- Cả hai model lỗi → thấy lỗi của từng bên, hỏi lại được bằng cả hai model.
+- Bấm dừng → giữ phần đã nhận, câu nào đã có chữ thì chọn được.
 - Đóng trang trước khi chọn → mở lại vẫn chọn được.
+- Chưa chọn mà muốn hỏi tiếp → ô chat khoá và nói phải chọn một câu trước; chữ đang gõ dở không mất.
+- Đã chọn ở máy khác → hiện lựa chọn đã lưu, báo cuộc chat vừa thay đổi.
+- Chỉ còn một model dùng được → không bật được so sánh, nói rõ lý do.
 
 **Chức năng liên quan:** FR-20

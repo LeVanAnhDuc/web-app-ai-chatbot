@@ -1,7 +1,7 @@
 # Thuật ngữ
 
 > **Trả lời:** Khái niệm này gọi là gì trong code, và hiện ra sao trên UI?
-> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project và tài liệu (đợt 2)
+> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project, tài liệu và so sánh (đợt 2)
 > **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** xuất hiện một khái niệm nghiệp vụ mới trong code hoặc UI
 
@@ -29,5 +29,6 @@ KHÔNG chứa: giải thích nghiệp vụ dài (-> overview.md).
 | Skill | Hướng dẫn viết sẵn, gọi bằng `/tên` cho đúng một tin nhắn | `Skill` (bảng Prisma `Skill`; `name` lưu không có dấu `/`) · bản chép trên tin nhắn: `Message.skillName`, `skillInstructions` (ADR-0008) | Skill | — (chưa có bản EN) |
 | Project | Một việc dài hơi, có chỉ dẫn, tài liệu, model mặc định và cuộc chat riêng; một cuộc chat thuộc về một project từ lúc tạo, không chuyển được | `Project` (bảng Prisma `Project`; `Conversation.projectId`) · `ProjectSummary`, `ProjectDetail`, `ProjectRef` trong `@ai-chatbot/shared` | Project | — (chưa có bản EN) |
 | Tài liệu | Chữ thuần thuộc một project, gửi toàn bộ cho AI ở mọi lượt trong project đó (ADR-0009) | `ProjectDocument` (bảng Prisma) · `ProjectDocumentInfo` (không có nội dung) | Tài liệu | — (chưa có bản EN) |
+| So sánh | Một câu hỏi được hai model trả lời cạnh nhau; người dùng chọn một câu, cuộc chat đi tiếp từ câu đó | `compare` · `Message.compareId` (chung cho hai câu), `Message.picked` (`null` = chưa chọn) · `CompareEvent` trong `@ai-chatbot/shared` · `CompareService` · `useCompare`, `ComparePair` | So sánh 2 model (nút "Chọn câu này") | — (chưa có bản EN) |
 
 **Tên bị cấm:** gọi `Conversation` là `Chat`, `Thread` hay `Session` (trong code, route, bảng và UI — `Session` còn dễ lẫn với phiên đăng nhập; "chat" chỉ dùng như động từ/tên tính năng, không làm tên thực thể). Gọi `Message` là `Msg`/`Turn` trong tên công khai. Dùng `Provider`, không dùng `Vendor`/`Company`; dùng `Model`, không dùng `Bot`/`Engine`.

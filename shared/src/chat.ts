@@ -14,6 +14,13 @@ export interface AssistantMetadata {
   modelId: string;
   status: 'complete' | 'stopped' | 'error';
   errorCode?: ErrorCode;
+  /** One of two answers to the same question; `picked` is null until the user has chosen. */
+  compare?: { id: string; picked: boolean | null };
+}
+
+/** Whether the user can go on with this answer of a pair. A failed one is no context. */
+export function isPickable(answer: { status: AssistantMetadata['status']; text: string }): boolean {
+  return answer.status !== 'error' && answer.text.length > 0;
 }
 
 /** A user message carries it only when a skill was used; its instructions never leave the server. */
@@ -46,6 +53,29 @@ export interface ChatRequestBody {
   /** With `replaceFrom`: the new message takes over the stored skill copy of the edited one. */
   keepSkill?: boolean;
 }
+
+/** `POST /chat/compare`: the question of a submit, for two different models. */
+export type CompareRequestBody = Pick<
+  ChatRequestBody,
+  'conversationId' | 'isNew' | 'message' | 'projectId' | 'skillId'
+> & { modelIds: [string, string] };
+
+/**
+ * The events of a `POST /chat/compare` stream, one JSON object each. `side` is the place in
+ * `modelIds`. Both answers are stored before `done`; without `done` nothing is known.
+ */
+export type CompareEvent =
+  | {
+      type: 'start';
+      compareId: string;
+      sides: [
+        { messageId: string; modelId: string },
+        { messageId: string; modelId: string },
+      ];
+    }
+  | { type: 'delta'; side: 0 | 1; text: string }
+  | { type: 'end'; side: 0 | 1; status: AssistantMetadata['status']; errorCode?: ErrorCode }
+  | { type: 'done' };
 
 export const MESSAGE_MAX = 20_000;
 /** Most ids in `ChatRequestBody.removes`. */

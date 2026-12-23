@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -24,6 +25,7 @@ import { ConversationsService } from './conversations.service.js';
 import type { LoadedPage, MessagePage } from './conversations.service.js';
 import { ConversationsQueryDto } from './dto/list-query.dto.js';
 import { MessagesQueryDto, ReadQueryDto } from './dto/messages-query.dto.js';
+import { PickDto } from './dto/pick.dto.js';
 import { RenameDto, cleanTitle } from './dto/rename.dto.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,6 +107,35 @@ export class ConversationsController {
       : null;
     if (!conversation) throw notFound();
     return { conversation };
+  }
+
+  /** Goes on with one of two compared answers; picking the same one again is fine. */
+  @Post(':id/compare/:compareId/pick')
+  @HttpCode(200)
+  async pick(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+    @Param('compareId') compareId: string,
+    @Body() { messageId }: PickDto,
+  ): Promise<{ messageId: string }> {
+    if (!UUID.test(id) || !UUID.test(compareId)) throw notFound();
+    const outcome = await this.conversations.pickAnswer(
+      userId,
+      id,
+      compareId,
+      messageId,
+    );
+    if (outcome === null) throw notFound();
+    if (outcome === 'not-pickable') {
+      throw new ApiException(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { messageId: 'REQUIRED' },
+      });
+    }
+    if (outcome === 'taken') {
+      throw new ApiException(409, { code: 'CONVERSATION_CHANGED' });
+    }
+    return { messageId };
   }
 
   @Delete(':id')

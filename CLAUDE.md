@@ -8,7 +8,9 @@ this file is the English command reference.
 
 **AI Chatbot** — a ChatGPT-style app where a signed-in user chats with several free AI
 providers (Gemini, Groq, OpenRouter) in one box, can switch model mid-conversation, and keeps
-every conversation per account. Auth + app shell, chat and history (parts 1 to 3) are done.
+every conversation per account. Auth + app shell, chat and history (parts 1 to 3) are done, and
+so is wave 2: search, message paging and editing, instructions and skills, projects, comparing
+two models.
 Scope and status: `docs/02-requirements/scope.md`, `docs/04-state/backlog.md`.
 
 A pnpm 10 monorepo (Node >= 22), no Docker:
