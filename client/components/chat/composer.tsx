@@ -52,6 +52,9 @@ export interface ComposerProps {
   belowSlot: ReactNode;
   /** Entries of the "+" menu above "Dùng skill", which the composer adds itself. */
   menuItems: ComposerMenuItem[];
+  placeholder?: string;
+  /** The box is near the top of the page: the skill list opens under it. */
+  menuBelow?: boolean;
 }
 
 export function Composer({
@@ -63,6 +66,8 @@ export function Composer({
   locked = null,
   belowSlot,
   menuItems,
+  placeholder,
+  menuBelow = false,
 }: ComposerProps) {
   const t = useTranslations('chat');
   const tSkills = useTranslations('skills');
@@ -250,6 +255,7 @@ export function Composer({
             options={options}
             active={activeIndex}
             loading={loadingSkills}
+            below={menuBelow}
             onActive={setActive}
             onPick={pick}
           />
@@ -283,7 +289,7 @@ export function Composer({
           <textarea
             ref={textarea}
             aria-label={t('composerLabel')}
-            placeholder={locked ?? t('composerPlaceholder')}
+            placeholder={locked ?? placeholder ?? t('composerPlaceholder')}
             rows={1}
             // Read-only rather than disabled: it keeps the focus and says why.
             readOnly={locked !== null}

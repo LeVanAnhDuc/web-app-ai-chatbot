@@ -165,7 +165,7 @@ Khung sửa mở ra thì cuộn vừa đủ để thấy trọn; gửi xong tậ
 cuộc chat (tải dần, menu ⋯ như thanh bên); cột phải 320px ở ≥1024px, xếp xuống dưới ở cỡ nhỏ hơn: Chỉ dẫn · Tài liệu (thanh đo
 ký tự) · Model mặc định. Menu ⋯: Đổi tên và mô tả · Xoá project, hộp xác nhận nói rõ số cuộc chat và tài liệu sẽ mất.
 - Khung Chỉ dẫn có phần "Dùng cả chỉ dẫn chung" với công tắc, mặc định bật. Bật: trích 3 dòng chỉ dẫn chung + "Xem và sửa trong Cài đặt". Tắt: "Đang tắt. AI chỉ theo chỉ dẫn của project này." Tài khoản chưa có chỉ dẫn chung: "Bạn chưa có chỉ dẫn chung" + nút viết, không có công tắc. Chữ dưới ô ở Cài đặt: "Áp dụng cho mọi cuộc chat, trừ project đã tắt." (trước khi có D: "Áp dụng cho mọi cuộc chat, với mọi model.").
-- Gửi từ trang project mở cuộc chat ngay tại chỗ và đổi URL thành `/c/<id>` mà không ngắt stream, cùng cách `/` đang làm.
+- Gửi từ trang project mở cuộc chat ngay tại chỗ và đổi URL thành `/c/<id>` mà không ngắt stream. Khác với `/` (thay mục lịch sử hiện tại), trang project **thêm** một mục lịch sử, nên nút quay lại của trình duyệt đưa về trang project với ô chat trống.
 - Trong cuộc chat, thanh trên là `<project> / <tên cuộc chat>`, tên project là liên kết. Dòng "Project" ở thanh bên được chọn.
 - Cuộc chat mới trong project bắt đầu bằng model mặc định của project. Mở lại cuộc chat cũ trong project thì dùng model của câu trả lời cuối; model đó không còn thì lần lượt lùi về mặc định của project, rồi lựa chọn chung. Suy ra từ dữ liệu có sẵn, không lưu thêm gì. Đổi model trong project không đổi lựa chọn chung.
 - Thêm tài liệu: file `.txt`/`.md` đọc ở trình duyệt thành chữ (UTF-8, sai mã thì báo lỗi), điền vào ô nội dung để xem trước khi thêm.

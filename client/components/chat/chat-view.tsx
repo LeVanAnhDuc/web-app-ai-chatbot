@@ -5,7 +5,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { generateId } from 'ai';
 import { Columns2Icon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { makeTitle, type ModelInfo } from '@ai-chatbot/shared';
@@ -15,15 +24,24 @@ import { ApiError, apiFetch } from '@/lib/api';
 import { markChanged, wasChangedHere } from '@/lib/changed-conversations';
 import { chatErrorCode, type ChatErrorCode } from '@/lib/chat-errors';
 import { registerChatStop } from '@/lib/chat-stops';
-import { chatErrorStatus, createChatTransport, type ChatMessage } from '@/lib/chat-transport';
+import {
+  chatErrorStatus,
+  createChatTransport,
+  NotSentError,
+  type ChatMessage,
+} from '@/lib/chat-transport';
+import { initialModel, lastAnswerModel } from '@/lib/initial-model';
 import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
+import { startNewChatOnClick } from '@/lib/new-chat';
 import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
+import { projectSettled } from '@/lib/projects';
 import { markRateLimited } from '@/lib/rate-limited-models';
 import { skillsKey, skillsQuery } from '@/lib/skills';
 import { useCompare, type CompareQuestion } from '@/lib/use-compare';
 import { useConversationTitle } from '@/lib/use-conversation-title';
 import { useMounted } from '@/lib/use-mounted';
+import { cn } from '@/lib/utils';
 import { ComparePickers } from './compare-pickers';
 import { Composer, type ComposerHandle, type SkillRef } from './composer';
 import { ConversationGone } from './conversation-gone';
@@ -40,6 +58,10 @@ export interface ChatViewProps {
   initialTitle: string | null;
   /** True for `/`: the conversation does not exist until the first message is sent. */
   isNew: boolean;
+  /** The project the conversation belongs to, or will be created in (FR-18). */
+  project?: { id: string; name: string; defaultModelId: string | null } | null;
+  /** The page around the composer until the first message, instead of the greeting. */
+  home?: { above: ReactNode; below: ReactNode };
   /** Hook for part 3 (history list). Called when a message is sent. */
   onConversationActivity?(e: { id: string; title: string }): void;
   /** Hook for part 3. Called when an assistant response has finished streaming. */
@@ -67,8 +89,8 @@ interface PendingEdit {
   dropped: SentText[];
   /** An attempt ended without an answer from the server, so it may have gone through. */
   uncertain: boolean;
-  /** The server turned the first attempt down, so nothing was deleted. */
-  refused: ChatErrorCode | null;
+  /** The server turned the first attempt down, or never got it: nothing was deleted. */
+  refused: ChatErrorCode | 'NOT_SENT' | null;
 }
 
 /** The two chosen models, always different; null when there are not two to choose from. */
@@ -92,6 +114,7 @@ class LiveState {
 
   constructor(
     public isNew: boolean,
+    private readonly inProject: boolean,
     private readonly startedNew: boolean = isNew,
   ) {}
 
@@ -117,8 +140,11 @@ class LiveState {
     if (this.startedNew && !this.urlSynced) {
       this.urlSynced = true;
       // Not a navigation: the App Router follows the native history call and this
-      // component stays mounted, so useChat keeps its state and the stream.
-      window.history.replaceState(null, '', `/c/${id}`);
+      // component stays mounted, so useChat keeps its state and the stream. A project page
+      // keeps its own entry: "back" returns to it.
+      const url = `/c/${id}`;
+      if (this.inProject) window.history.pushState(null, '', url);
+      else window.history.replaceState(null, '', url);
     }
   }
 
@@ -136,7 +162,7 @@ class LiveState {
   }
 
   /** Classifies a request that failed or was stopped while an edit was waiting. */
-  failEdit(refused: ChatErrorCode | null): void {
+  failEdit(refused: PendingEdit['refused']): void {
     if (!this.pendingEdit) return;
     if (refused !== null && !this.pendingEdit.uncertain) this.pendingEdit.refused = refused;
     else this.pendingEdit.uncertain = true;
@@ -177,9 +203,12 @@ export function ChatView({
   initialOlderCursor,
   initialTitle,
   isNew,
+  project = null,
+  home,
   onConversationActivity,
   onStreamEnd,
 }: ChatViewProps) {
+  const tProjects = useTranslations('projects');
   const t = useTranslations('chat');
   const tApp = useTranslations('app');
   const tProviders = useTranslations('providers');
@@ -187,7 +216,21 @@ export function ChatView({
   const qc = useQueryClient();
   const topBarSlot = useContext(TopBarSlotContext);
   const { models, status: modelsStatus, retry: retryModels } = useModels();
-  const [selected, selectModel] = useSelectedModel(models);
+  const [globalModel, selectGlobalModel] = useSelectedModel(models);
+  // A pick inside a project is for this chat only and leaves the remembered choice alone.
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  // The newest messages known to be stored: the page may have come out of date (see Back below).
+  const [storedMessages, setStoredMessages] = useState(initialMessages);
+  const selected = project
+    ? (models.find((m) => m.id === pickedId) ??
+      initialModel({
+        models,
+        lastAnswerModelId: lastAnswerModel(storedMessages),
+        projectDefault: project.defaultModelId,
+        globalChoice: globalModel?.id ?? null,
+      }))
+    : globalModel;
+  const selectModel = project ? setPickedId : selectGlobalModel;
   const [title, setTitle] = useConversationTitle(id, initialTitle);
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
@@ -200,7 +243,7 @@ export function ChatView({
   // The transport is built once and reads the latest values from this mutable box, so a
   // model change or the end of the first exchange never rebuilds it (that would reset
   // useChat). Only effects and event handlers write to it.
-  const [live] = useState(() => new LiveState(isNew));
+  const [live] = useState(() => new LiveState(isNew, project !== null));
   useEffect(() => {
     live.sync(selected?.id ?? '', { onConversationActivity, onStreamEnd });
   });
@@ -242,6 +285,8 @@ export function ChatView({
       conversationId: id,
       getModelId: () => live.modelId,
       isNew: () => live.isNew,
+      projectId: project?.id,
+      ready: async () => project === null || projectSettled(project.id),
       getEdit: () => live.edit,
       onAccepted: () => {
         live.setEdit(null);
@@ -256,6 +301,11 @@ export function ChatView({
       messages: initialMessages,
       transport,
       onError: (e) => {
+        if (e instanceof NotSentError) {
+          // An earlier attempt of this edit may have gone through: that stays open.
+          if (live.edit && !live.edit.uncertain) live.failEdit('NOT_SENT');
+          return;
+        }
         setFailedModelId(live.modelId);
         // The model is flagged so the picker can warn about it for a minute (FR-05).
         if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(live.modelId);
@@ -416,6 +466,7 @@ export function ChatView({
   });
   function showStored(page: MessagePage) {
     markChanged(id); // the page as first loaded is out of date
+    setStoredMessages(page.messages);
     setMessages(page.messages);
     resetOlder(page.olderCursor);
     confirmStored(page.messages);
@@ -478,6 +529,33 @@ export function ChatView({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (skillGone) takeBackUnsent();
   }, [skillGone]);
+
+  // Not sent, because a project setting it had to wait for could not be saved (a toast said
+  // so). A new message goes back into the box; anything else is left as it was before.
+  const notSent = error instanceof NotSentError;
+  // The message `submit` just added, or whether a repeated request had no answer to replace.
+  const lastRequest = useRef<{ added: SentText } | { unanswered: boolean } | null>(null);
+  const undoUnsent = useEffectEvent(() => {
+    const request = lastRequest.current;
+    const { edit } = live;
+    clearError();
+    // The first attempt of an edit: submitEdit puts everything back, with its box.
+    if (edit?.refused) return;
+    if (!request) return;
+    if ('added' in request) {
+      const { added } = request;
+      setMessages(messages.filter((m) => m.id !== added.id));
+      if (edit) live.setEdit({ ...edit, sent: edit.sent.filter((m) => m.id !== added.id) });
+      giveBack([added]);
+      if (messages.at(-2)?.role === 'user') setStopped(true);
+      if (titledBySend.current) setTitle(null);
+    } else if (request.unanswered) setStopped(true);
+  });
+  useEffect(() => {
+    // Once per error: clearError ends it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (notSent) undoUnsent();
+  }, [notSent]);
 
   // Browser back/forward shows this page with the messages it first had. Skipped once
   // something else happened here: the server checks an edit made on old messages anyway.
@@ -548,6 +626,7 @@ export function ChatView({
     const messageId = generateId();
     startRequest(messageId);
     live.edit?.sent.push({ id: messageId, text, metadata });
+    lastRequest.current = { added: { id: messageId, text, metadata } };
     // `parts` rather than `text`: the message then joins the list in this very tick, so an
     // edit of the first message never shows an empty chat in between.
     return sendMessage({ id: messageId, role: 'user', parts: [{ type: 'text', text }], metadata });
@@ -718,7 +797,8 @@ export function ChatView({
     clearError();
     setFailedModelId(null);
     setEditing({ id: target, text, metadata });
-    toast.error(tErrors(edit.refused, { provider: '' }));
+    // NOT_SENT: the setting that could not be saved already has its own toast.
+    if (edit.refused !== 'NOT_SENT') toast.error(tErrors(edit.refused, { provider: '' }));
   }
 
   function regenerateLast() {
@@ -730,6 +810,7 @@ export function ChatView({
     live.keepSnapshot(messages);
     compare.clear();
     startRequest(null);
+    lastRequest.current = { unanswered: last?.role === 'user' };
     setEditing(null);
     setStopped(false);
     setFailedModelId(null);
@@ -749,6 +830,7 @@ export function ChatView({
     setEditing(null);
     compare.clear();
     startRequest(message.id);
+    lastRequest.current = { unanswered: true };
     void sendMessage({
       text: messageText(message),
       messageId: message.id,
@@ -835,6 +917,7 @@ export function ChatView({
     const stored = new Set(page.messages.map((m) => m.id));
     const unsent = messages.filter((m) => unsaved.has(m.id) && !stored.has(m.id));
     markChanged(id);
+    setStoredMessages(page.messages);
     setMessages([...page.messages, ...unsent]);
     resetOlder(page.olderCursor);
     confirmStored(page.messages);
@@ -877,12 +960,14 @@ export function ChatView({
   if (gone || goneElsewhere) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
-  const failure = error && !reloading && !skillGone
+  const failure = error && !reloading && !skillGone && !notSent
     ? {
         code: chatErrorCode(error),
         provider: failedModel ? tProviders(failedModel.provider) : '',
       }
     : null;
+
+  const atHome = home !== undefined && all.length === 0;
 
   const unanswered =
     all.at(-1)?.role === 'user' &&
@@ -894,16 +979,44 @@ export function ChatView({
     selected !== null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // The composer keeps its place in the tree in both layouts, and with it what is typed.
+    <div
+      className={cn(
+        'min-h-0 flex-1',
+        atHome
+          ? 'grid grid-cols-[minmax(0,1fr)] content-start gap-x-8 overflow-y-auto px-4 pt-5 pb-10 min-[700px]:px-6 min-[700px]:pt-7 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_auto_1fr] lg:px-[max(24px,calc((100%-1100px)/2+24px))] lg:pt-8'
+          : 'flex flex-col',
+      )}
+    >
       {topBarSlot &&
         createPortal(
-          <span className="truncate px-1.5 text-sm font-medium">{title}</span>,
+          <>
+            {project && !atHome && (
+              <>
+                <Link
+                  href={`/projects/${project.id}`}
+                  onClick={startNewChatOnClick}
+                  className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex h-11 max-w-[45%] shrink-0 items-center rounded-sm px-1.5 text-sm focus-visible:outline-2"
+                >
+                  <span className="truncate">{project.name}</span>
+                </Link>
+                <span aria-hidden="true" className="text-muted-foreground -mx-2 text-sm">
+                  {' / '}
+                </span>
+              </>
+            )}
+            <span className="truncate px-1.5 text-sm font-medium">
+              {atHome && project ? project.name : title}
+            </span>
+          </>,
           topBarSlot,
         )}
       <div role="status" className="sr-only">
         {announcement}
       </div>
-      {all.length === 0 ? (
+      {atHome ? (
+        home.above
+      ) : all.length === 0 ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex min-h-full max-w-[760px] flex-col items-center justify-center gap-6 px-4 py-6">
             <div className="flex flex-col items-center gap-2 text-center">
@@ -954,7 +1067,12 @@ export function ChatView({
           unanswered={unanswered}
         />
       )}
-      <div className="shrink-0 px-2 pb-1 min-[700px]:px-6 min-[700px]:pb-2">
+      <div
+        className={cn(
+          'shrink-0',
+          atHome ? 'mt-4 [&>div>*]:max-w-none' : 'px-2 pb-1 min-[700px]:px-6 min-[700px]:pb-2',
+        )}
+      >
         <Composer
           ref={composer}
           onSend={send}
@@ -980,8 +1098,11 @@ export function ChatView({
               },
             },
           ]}
+          placeholder={project ? tProjects('composerPlaceholder') : undefined}
+          menuBelow={atHome}
         />
       </div>
+      {atHome && home.below}
     </div>
   );
 }

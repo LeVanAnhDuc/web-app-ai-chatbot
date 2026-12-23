@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { ACCESS_COOKIE, type PublicUser } from '@ai-chatbot/shared';
+import { ACCESS_COOKIE, type ProjectRef, type PublicUser } from '@ai-chatbot/shared';
 import { API_URL } from './api';
 import type { MessagePage } from './older-messages';
 
@@ -10,7 +10,11 @@ export interface ConversationSummary {
 }
 
 export type ConversationResult =
-  | ({ status: 'ok'; conversation: ConversationSummary } & MessagePage)
+  | ({
+      status: 'ok';
+      conversation: ConversationSummary;
+      project: ProjectRef | null;
+    } & MessagePage)
   /** 404: absent, deleted or someone else's. The only case that means "gone". */
   | { status: 'gone' }
   /** 401 or no cookie: the session may just have expired, so this is NOT "gone" (R3). */
@@ -32,12 +36,16 @@ export async function getConversation(id: string): Promise<ConversationResult> {
   if (res.status === 401) return { status: 'unauthenticated' };
   if (res.status === 404) return { status: 'gone' };
   if (!res.ok) throw new Error(`GET /conversations/:id failed with HTTP ${res.status}`);
-  const data = (await res.json()) as { conversation: ConversationSummary } & MessagePage;
+  const data = (await res.json()) as {
+    conversation: ConversationSummary;
+    project: ProjectRef | null;
+  } & MessagePage;
   return {
     status: 'ok',
     conversation: data.conversation,
     messages: data.messages,
     olderCursor: data.olderCursor,
+    project: data.project,
   };
 }
 

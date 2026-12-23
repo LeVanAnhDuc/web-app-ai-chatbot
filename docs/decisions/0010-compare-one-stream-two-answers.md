@@ -33,7 +33,7 @@ Client giữ hai câu ngoài `useChat` (`useCompare`) khi đang chạy, xong m�
 **Được:** dừng, khoá, lưu và lỗi dùng chung đường của `POST /chat`; tải lại trang vẫn chọn được.
 
 **Mất / phải chấp nhận:**
-- Mọi truy vấn hỏi "tin cuối" hoặc nạp ngữ cảnh phải bỏ câu chưa được chọn (bất biến 21).
+- Mọi truy vấn hỏi "tin cuối" hoặc nạp ngữ cảnh phải bỏ câu chưa được chọn (bất biến 22).
 - Một cặp không bị cắt đôi giữa hai trang, nên một trang có thể dài hơn `limit` một tin.
 - Cuộc chat đang chờ chọn từ chối tin mới bằng `409 COMPARE_PENDING`; sửa một tin cũ thì vẫn được.
 - Cả hai câu không có gì để chọn thì không lưu câu nào: câu hỏi còn đó, hỏi lại được.

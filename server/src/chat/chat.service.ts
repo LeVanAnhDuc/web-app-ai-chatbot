@@ -10,12 +10,14 @@ import { makeTitle } from '@ai-chatbot/shared';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
 import { mapProviderError } from '../ai/provider-errors.js';
 import { ApiException } from '../common/api-exception.js';
+import { isUuid } from '../common/uuid.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import type {
   NewUserMessage,
   SkillCopy,
   StoredAssistant,
 } from '../conversations/conversations.service.js';
+import { ProjectsService } from '../projects/projects.service.js';
 import { SkillsService } from '../skills/skills.service.js';
 import { UsersService } from '../users/users.service.js';
 import {
@@ -71,6 +73,7 @@ export class ChatService {
     private readonly conversations: ConversationsService,
     private readonly users: UsersService,
     private readonly skills: SkillsService,
+    private readonly projects: ProjectsService,
   ) {}
 
   /** Test-only: shorten the provider timeouts; no argument restores the defaults. */
@@ -131,6 +134,7 @@ export class ChatService {
       userId,
       id,
       body.isNew ? turn : undefined,
+      body.projectId,
     );
 
     if (!this.lock.tryAcquire(id)) {
@@ -181,11 +185,11 @@ export class ChatService {
       await answer({
         conversationId: id,
         messages: await convertToModelMessages(context),
-        // Read on every turn, so a change applies to the very next answer.
-        instructions: buildSystemPrompt({
-          accountInstructions: await this.users.getInstructions(userId),
-          skill: await this.conversations.lastUserSkill(id),
-        }),
+        instructions: await this.instructionsFor(
+          userId,
+          id,
+          turn !== undefined,
+        ),
         replaceId,
         regenerate,
         release,
@@ -193,6 +197,33 @@ export class ChatService {
     } finally {
       release();
     }
+  }
+
+  /**
+   * The system prompt of this turn. Everything in it is read on every turn, so a
+   * change applies to the very next answer; the project comes from the stored
+   * conversation, never from the request. `sent`: this turn sends a message.
+   */
+  private async instructionsFor(
+    userId: string,
+    conversationId: string,
+    sent: boolean,
+  ): Promise<string | undefined> {
+    const ref = await this.conversations.projectOf(conversationId);
+    const project = ref && (await this.projects.loadForPrompt(ref.id));
+    // The conversation, or its project, was deleted since the message was stored.
+    if (ref === undefined || (ref && !project)) {
+      throw new ApiException(404, { code: 'NOT_FOUND' });
+    }
+    if (ref && sent) await this.projects.touch(ref.id);
+    return buildSystemPrompt({
+      accountInstructions:
+        project?.useAccountInstructions === false
+          ? undefined
+          : await this.users.getInstructions(userId),
+      project: project ?? undefined,
+      skill: await this.conversations.lastUserSkill(conversationId),
+    });
   }
 
   /**
@@ -224,25 +255,40 @@ export class ChatService {
   /**
    * Creates the conversation together with its first message when `first` is
    * given (`isNew` submit) - one transaction, so a failure leaves no empty
-   * conversation. Every other absent case is a 404. Returns true when the
-   * first message was stored here.
+   * conversation. Every other absent case is a 404, and so is a `projectId` that
+   * is not the user's; it is only looked at here, when the conversation is
+   * created. Returns true when the first message was stored here.
    */
   private async ensureOwned(
     userId: string,
     id: string,
     first: NewUserMessage | undefined,
+    projectId: unknown,
   ): Promise<boolean> {
     if (await this.conversations.findOwned(userId, id)) return false;
     if (!first) throw new ApiException(404, { code: 'NOT_FOUND' });
+    const project =
+      projectId === undefined || projectId === null
+        ? undefined
+        : isUuid(projectId) &&
+          (await this.projects.findOwned(userId, projectId));
+    if (project === false || project === null) {
+      throw new ApiException(404, { code: 'NOT_FOUND' });
+    }
     try {
       await this.conversations.createWithFirstMessage(
         userId,
         id,
         makeTitle(first.text),
         first,
+        project?.id,
       );
       return true;
     } catch (err) {
+      // The project was deleted since the check above.
+      if (isConversationGone(err)) {
+        throw new ApiException(404, { code: 'NOT_FOUND' });
+      }
       if (!isUniqueViolation(err)) throw err;
       // The id exists: ours when a parallel first send just created it, else
       // another user's - which must look exactly like "not found".

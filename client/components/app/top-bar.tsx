@@ -3,7 +3,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { BrandMark } from '@/components/brand-mark';
 import { SheetTrigger } from '@/components/ui/sheet';
-import { startNewChat } from '@/lib/new-chat';
+import { startNewChatOnClick } from '@/lib/new-chat';
 
 /**
  * Always visible. Below 1024px it also holds the history and new-chat buttons (the fixed
@@ -30,7 +30,7 @@ export function TopBar({ slotRef }: { slotRef?: (el: HTMLElement | null) => void
       <Link
         href="/"
         aria-label={t('newChat')}
-        onClick={startNewChat}
+        onClick={startNewChatOnClick}
         className="hover:bg-accent focus-visible:outline-ring inline-flex size-11 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 focus-visible:outline-2 lg:hidden"
       >
         <SquarePen aria-hidden="true" className="size-5" />

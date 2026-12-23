@@ -19,6 +19,7 @@ import {
   renameInCache,
 } from './conversations';
 import { apiErrorKey, errorKey } from './error-message';
+import { openProjectPath } from './open-project';
 import { startNewChat } from './new-chat';
 import { useConversationTitle } from './use-conversation-title';
 
@@ -80,7 +81,7 @@ export function useRenameConversation(item: ConversationSummary): (raw: string) 
         removeConversation(qc, item.id);
         if (pathname === `/c/${item.id}`) {
           startNewChat();
-          router.replace('/');
+          router.replace(openProjectPath());
         }
       }
       const field = err instanceof ApiError ? err.body?.fields?.title : undefined;
@@ -130,7 +131,7 @@ export function useDeleteConversation(): (item: ConversationSummary) => Promise<
     refreshList(qc);
     if (isOpen) {
       startNewChat();
-      router.replace('/');
+      router.replace(openProjectPath());
     }
     return true;
   };

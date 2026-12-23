@@ -11,6 +11,7 @@ import type {
   ConversationPage,
   ConversationSummary as SharedConversationSummary,
   ErrorCode,
+  ProjectRef,
   UserMetadata,
 } from '@ai-chatbot/shared';
 import { ApiException } from '../common/api-exception.js';
@@ -161,7 +162,7 @@ const toSkillCopy = (row: {
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
  * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
- * `hasUnseenAfter`, `savePair`, `pendingCompare`) are chat-internal: they trust that the
+ * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`) are internal: they trust that the
  * caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -179,19 +180,32 @@ export class ConversationsService {
     });
   }
 
+  /** The project the conversation belongs to, null for none; undefined when it is gone. */
+  async projectOf(
+    conversationId: string,
+  ): Promise<ProjectRef | null | undefined> {
+    const row = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { project: { select: { id: true, name: true } } },
+    });
+    return row?.project;
+  }
+
   /**
    * One page of the user's conversations, newest first. Keyset pagination on
    * `(lastMessageAt, id)`: a conversation created mid-paging cannot shift or
-   * repeat rows. Fetches limit+1 to know whether another page exists.
+   * repeat rows. Fetches limit+1 to know whether another page exists. Without
+   * `projectId`: only those outside every project.
    */
   async list(
     userId: string,
-    opts: { cursor?: string; limit: number },
+    opts: { cursor?: string; limit: number; projectId?: string },
   ): Promise<ConversationPage> {
     const after = opts.cursor ? decodeCursor(opts.cursor) : null;
     const rows = await this.prisma.conversation.findMany({
       where: {
         userId,
+        projectId: opts.projectId ?? null,
         ...(after
           ? {
               OR: [
@@ -360,12 +374,14 @@ export class ConversationsService {
     id: string,
     title: string,
     msg: NewUserMessage,
+    projectId?: string,
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.conversation.create({
         data: {
           id,
           userId,
+          projectId,
           title,
           titleSearch: normalizeSearch(title),
           lastMessageAt: new Date(),
@@ -436,7 +452,7 @@ export class ConversationsService {
 
   /**
    * Two answers to one question, both or neither, waiting for the user to pick.
-   * They are found by no search until then (invariant 21).
+   * They are found by no search until then (invariant 22).
    */
   async savePair(
     conversationId: string,

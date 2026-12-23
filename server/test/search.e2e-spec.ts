@@ -8,6 +8,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { SearchHit, SearchPage } from '@ai-chatbot/shared';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ConversationsService } from '../src/conversations/conversations.service.js';
+import { ProjectsService } from '../src/projects/projects.service.js';
 import { normalizeSearch } from '../src/search/normalize.js';
 import { createTestApp } from './utils/test-app.js';
 import { resetDb } from './utils/db.js';
@@ -28,7 +29,11 @@ async function register(app: INestApplication, email: string): Promise<string> {
 
 /** The highlighted pieces of a hit. */
 const marked = (hit: SearchHit): string[] => {
-  const text = hit.kind === 'message' ? hit.snippet : hit.title;
+  const text = {
+    project: () => (hit as { name: string }).name,
+    title: () => (hit as { title: string }).title,
+    message: () => (hit as { snippet: string }).snippet,
+  }[hit.kind]();
   return hit.matches.map(([a, b]) => text.slice(a, b));
 };
 
@@ -36,6 +41,7 @@ describe.skipIf(!hasDb)('GET /api/search (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let conversations: ConversationsService;
+  let projects: ProjectsService;
   let cookieA: string;
   let cookieB: string;
   let userA: string;
@@ -56,7 +62,7 @@ describe.skipIf(!hasDb)('GET /api/search (e2e)', () => {
   async function seed(
     title: string,
     texts: string[] = ['...'],
-    opts: { userId?: string; at?: number } = {},
+    opts: { userId?: string; at?: number; projectId?: string } = {},
   ): Promise<string> {
     const id = randomUUID();
     await conversations.createWithFirstMessage(
@@ -80,10 +86,30 @@ describe.skipIf(!hasDb)('GET /api/search (e2e)', () => {
         });
       }
     }
-    if (opts.at !== undefined) {
+    if (opts.at !== undefined || opts.projectId !== undefined) {
       await prisma.conversation.update({
         where: { id },
-        data: { lastMessageAt: new Date(opts.at) },
+        data: {
+          projectId: opts.projectId,
+          ...(opts.at === undefined
+            ? {}
+            : { lastMessageAt: new Date(opts.at) }),
+        },
+      });
+    }
+    return id;
+  }
+
+  /** Through the service too, for the same reason. */
+  async function seedProject(
+    name: string,
+    opts: { userId?: string; at?: number } = {},
+  ): Promise<string> {
+    const { id } = await projects.create(opts.userId ?? userA, { name });
+    if (opts.at !== undefined) {
+      await prisma.project.update({
+        where: { id },
+        data: { updatedAt: new Date(opts.at) },
       });
     }
     return id;
@@ -93,6 +119,7 @@ describe.skipIf(!hasDb)('GET /api/search (e2e)', () => {
     app = await createTestApp();
     prisma = app.get(PrismaService);
     conversations = app.get(ConversationsService);
+    projects = app.get(ProjectsService);
     await resetDb(prisma);
     // Registering is rate limited: do it once, then only clear conversations.
     cookieA = await register(app, 'a@example.com');
@@ -104,6 +131,7 @@ describe.skipIf(!hasDb)('GET /api/search (e2e)', () => {
   });
   beforeEach(async () => {
     await prisma.conversation.deleteMany();
+    await prisma.project.deleteMany();
   });
   afterAll(async () => {
     await app.close();
@@ -237,6 +265,84 @@ describe.skipIf(!hasDb)('GET /api/search (e2e)', () => {
     }
     // Exactly full with nothing left: no empty extra page.
     expect((await search('react', { limit: '6' })).nextCursor).toBeNull();
+  });
+
+  it('lists projects first, with their conversation count', async () => {
+    const id = await seedProject('Học React: cấu hình và triển khai');
+    const inside = await seed('Cấu hình ESLint cho React', ['...'], {
+      projectId: id,
+      at: T0,
+    });
+    const byMessage = await seed('Dựng dự án', ['react chưa nhận cấu hình'], {
+      projectId: id,
+    });
+    const outside = await seed('React, cấu hình', ['...'], { at: T0 + 1 });
+    await seedProject('Ôn IELTS');
+    const { items } = await search('cau hinh react');
+    expect(items.map((h) => [h.kind, h.id])).toEqual([
+      ['project', id],
+      ['title', outside],
+      ['title', inside],
+      ['message', byMessage],
+    ]);
+    expect(items[0]).toEqual({
+      kind: 'project',
+      id,
+      name: 'Học React: cấu hình và triển khai',
+      matches: expect.any(Array),
+      conversationCount: 2,
+    });
+    expect(marked(items[0]!)).toEqual(['React', 'cấu', 'hình']);
+    const ref = { id, name: 'Học React: cấu hình và triển khai' };
+    expect(items[1]).toMatchObject({ project: null });
+    expect(items[2]).toMatchObject({ project: ref });
+    expect(items[3]).toMatchObject({ project: ref });
+  });
+
+  it('pages one by one across the three kinds without duplicates', async () => {
+    const expected: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      expected.push(await seedProject(`react ${i}`, { at: T0 }));
+      expected.push(await seed(`react ${i}`, ['...'], { at: T0 }));
+      expected.push(await seed(`khác ${i}`, ['react'], { at: T0 }));
+    }
+    for (const limit of ['1', '2', '3', '4']) {
+      const seen: SearchHit[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: SearchPage = await search('react', {
+          limit,
+          ...(cursor ? { cursor } : {}),
+        });
+        seen.push(...page.items);
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(seen.map((h) => h.kind)).toEqual(
+        ['project', 'title', 'message'].flatMap((k) => [k, k, k]),
+      );
+      expect(new Set(seen.map((h) => h.id))).toEqual(new Set(expected));
+    }
+  });
+
+  it('a renamed project is found by its new name only', async () => {
+    const id = await seedProject('Tên cũ');
+    const inside = await seed('react', ['...'], { projectId: id });
+    await request(app.getHttpServer())
+      .patch(`/api/projects/${id}`)
+      .set('Cookie', cookieA)
+      .send({ name: 'Đồ án' })
+      .expect(200);
+    expect((await search('ten cu')).items).toEqual([]);
+    expect((await search('do an')).items.map((h) => h.id)).toEqual([id]);
+    expect((await search('react')).items).toMatchObject([
+      { id: inside, project: { id, name: 'Đồ án' } },
+    ]);
+  });
+
+  it("never returns another user's projects", async () => {
+    await seedProject('React của B', { userId: userB });
+    expect((await search('react')).items).toEqual([]);
+    expect((await search('react', {}, cookieB)).items).toHaveLength(1);
   });
 
   it('a rename moves the hit to the new name', async () => {

@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…17 và FR-20 xong, FR-18…19 (đợt 2) chưa
+> **Trạng thái:** 🟡 một phần — FR-01…20 xong
 > **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -35,12 +35,12 @@ Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (
 | FR-09 | Tự đặt tên cuộc chat từ tin nhắn đầu, đổi tên | US-03 | xong |
 | FR-10 | Xoá cuộc chat, có xác nhận | US-03 | xong |
 | FR-11 | Gợi ý câu hỏi ở cuộc chat mới | US-02 | xong |
-| FR-12 | Tìm theo tên project, tên cuộc chat và nội dung tin nhắn (đủ từ, không cần dấu), mở đúng tin | US-03 | xong (tên project: cùng FR-18) |
+| FR-12 | Tìm theo tên project, tên cuộc chat và nội dung tin nhắn (đủ từ, không cần dấu), mở đúng tin | US-03 | xong |
 | FR-13 | Mở cuộc chat chỉ tải tin mới nhất, cuộn lên tải tin cũ | US-03 | xong |
 | FR-14 | Sửa tin nhắn đã gửi rồi hỏi lại | US-02 | xong |
 | FR-15 | Chỉ dẫn riêng của tài khoản, áp dụng cho mọi model | US-02 | xong |
 | FR-16 | Tạo, sửa, xoá skill | US-02 | xong |
 | FR-17 | Dùng skill cho một tin nhắn bằng lệnh `/` | US-02 | xong |
-| FR-18 | Project: chỉ dẫn, model mặc định và cuộc chat riêng, ngữ cảnh độc lập | US-04 | chưa |
-| FR-19 | Tài liệu của project (dán chữ hoặc file .txt/.md) | US-04 | chưa |
+| FR-18 | Project: chỉ dẫn, model mặc định và cuộc chat riêng, ngữ cảnh độc lập | US-04 | xong |
+| FR-19 | Tài liệu của project (dán chữ hoặc file .txt/.md) | US-04 | xong |
 | FR-20 | So sánh hai model trên cùng một câu hỏi, chọn một câu để chat tiếp | US-05 | xong |

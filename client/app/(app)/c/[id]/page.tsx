@@ -25,6 +25,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       initialOlderCursor={result.olderCursor}
       initialTitle={result.conversation.title}
       isNew={false}
+      project={result.project}
     />
   );
 }
