@@ -1,0 +1,296 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NextIntlClientProvider } from 'next-intl';
+import type { ModelInfo } from '@ai-chatbot/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import messages from '@/messages/vi.json';
+import type { ChatMessage } from '@/lib/chat-transport';
+
+const MODEL: ModelInfo = {
+  id: 'gemini-flash-lite',
+  provider: 'gemini',
+  label: 'Gemini Flash Lite',
+  descriptionKey: 'models.gemini-flash-lite.description',
+};
+vi.mock('@/lib/models', () => ({
+  useModels: () => ({ models: [MODEL], status: 'ready', retry: vi.fn() }),
+  useSelectedModel: () => [MODEL, vi.fn()],
+}));
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+
+import { ChatView } from './chat-view';
+
+const fetchMock = vi.fn();
+const t = messages.chat;
+
+let reportNear = () => {};
+class FakeObserver {
+  constructor(cb: IntersectionObserverCallback) {
+    reportNear = () =>
+      cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+  }
+  observe() {}
+  disconnect() {}
+}
+
+const user = (id: string): ChatMessage => ({
+  id,
+  role: 'user',
+  parts: [{ type: 'text', text: `hỏi ${id}` }],
+});
+const reply = (id: string): ChatMessage => ({
+  id,
+  role: 'assistant',
+  parts: [{ type: 'text', text: `đáp ${id}` }],
+  metadata: { modelId: MODEL.id, status: 'complete' },
+});
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+function streamResponse(text: string): Response {
+  const chunks = [
+    { type: 'start', messageId: `r-${text}` },
+    { type: 'text-start', id: 't1' },
+    { type: 'text-delta', id: 't1', delta: text },
+    { type: 'text-end', id: 't1' },
+    { type: 'finish' },
+  ];
+  return new Response(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join(''), {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+  });
+}
+/** Answers `/chat` with `answers` in turn and any page of older messages with u1, a1. */
+function serve(...answers: (() => Response | Promise<Response>)[]) {
+  fetchMock.mockImplementation(async (url: string) =>
+    url.endsWith('/chat')
+      ? answers.shift()!()
+      : json({ messages: [user('u1'), reply('a1')], olderCursor: null }),
+  );
+}
+const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  toast.mockReset();
+  toast.error.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('IntersectionObserver', FakeObserver);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function setup(cursor: string | null = null) {
+  const view = render(
+    <NextIntlClientProvider locale="vi" messages={messages}>
+      <ChatView
+        id={crypto.randomUUID()}
+        initialMessages={[user('u2'), reply('a2'), user('u3'), reply('a3')]}
+        initialOlderCursor={cursor}
+        initialTitle="T"
+        isNew={false}
+      />
+    </NextIntlClientProvider>,
+  );
+  return { ...view, user: userEvent.setup({ delay: null }) };
+}
+type U = ReturnType<typeof userEvent.setup>;
+
+const row = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-message-row]')!;
+const editButton = (text: string) => within(row(text)).getByRole('button', { name: t.edit });
+const editBox = () => screen.getByRole('textbox', { name: t.edit });
+const texts = () =>
+  screen.getAllByRole('article').map((a) => a.textContent!.match(/(hỏi|đáp) \w\d|mới(-đáp)?/)?.[0]);
+const chatBodies = () =>
+  fetchMock.mock.calls
+    .filter((c) => String(c[0]).endsWith('/chat'))
+    .map((c) => JSON.parse((c[1] as RequestInit).body as string));
+
+async function edit(u: U, text: string, next: string) {
+  await u.click(editButton(text));
+  await u.clear(editBox());
+  await u.type(editBox(), `${next}{Enter}`);
+}
+
+describe('ChatView: editing a sent message', () => {
+  it('has copy and edit under every user message, always visible without hover', () => {
+    setup();
+    const actions = editButton('hỏi u2').parentElement!;
+    expect(within(actions).getByRole('button', { name: t.copy })).toBeInTheDocument();
+    expect(actions.className).toContain('[@media(hover:none)]:opacity-100');
+    expect(actions.className).toContain('focus-within:opacity-100');
+  });
+
+  it('dims what follows while editing, and Esc or "Huỷ" gives focus back to the button', async () => {
+    const { user: u } = setup();
+    await u.click(editButton('hỏi u2'));
+    expect(editBox()).toHaveValue('hỏi u2');
+    expect(screen.getByText('3 tin phía sau sẽ bị xoá và hỏi lại.')).toBeInTheDocument();
+    expect(row('đáp a2').className).toContain('opacity-40');
+    expect(row('đáp a3').className).toContain('opacity-40');
+
+    await u.keyboard('{Escape}');
+    expect(editButton('hỏi u2')).toHaveFocus();
+    expect(row('đáp a2').className).not.toContain('opacity-40');
+
+    await u.click(editButton('hỏi u2'));
+    await u.click(screen.getByRole('button', { name: t.editCancel }));
+    expect(editButton('hỏi u2')).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('replaces the message and drops what followed, under a new id', async () => {
+    serve(() => streamResponse('mới-đáp'));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await screen.findByText('mới-đáp');
+    expect(texts()).toEqual(['hỏi u2', 'đáp a2', 'mới', 'mới-đáp']);
+    const [body] = chatBodies();
+    expect(body).toMatchObject({
+      trigger: 'submit-message',
+      isNew: false,
+      replaceFrom: 'u3',
+      message: { parts: [{ type: 'text', text: 'mới' }] },
+    });
+    expect(body.message.id).not.toBe('u3');
+  });
+
+  it('counts and drops across the older pages and the live list', async () => {
+    serve(() => streamResponse('mới-đáp'));
+    const { user: u } = setup('c1');
+    act(() => reportNear());
+    await screen.findByText('hỏi u1');
+    await u.click(editButton('hỏi u1'));
+    expect(screen.getByText('5 tin phía sau sẽ bị xoá và hỏi lại.')).toBeInTheDocument();
+    await u.clear(editBox());
+    await u.type(editBox(), 'mới{Enter}');
+    await screen.findByText('mới-đáp');
+    expect(texts()).toEqual(['mới', 'mới-đáp']);
+    expect(chatBodies()[0].replaceFrom).toBe('u1');
+  });
+
+  it('forgets the edit once accepted: the next message replaces nothing', async () => {
+    serve(
+      () => streamResponse('mới-1'),
+      () => streamResponse('mới-2'),
+    );
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'sửa');
+    await screen.findByText('mới-1');
+    await u.type(screen.getByRole('textbox', { name: t.composerLabel }), 'tiếp{Enter}');
+    await screen.findByText('mới-2');
+    expect(chatBodies()[1]).not.toHaveProperty('replaceFrom');
+    // A message answered here can be edited in turn.
+    expect(editButton('sửa')).toBeEnabled();
+  });
+
+  it('cannot edit while an answer is running', async () => {
+    serve(() => new Promise(() => {}));
+    const { user: u } = setup();
+    await u.type(screen.getByRole('textbox', { name: t.composerLabel }), 'tiếp{Enter}');
+    await waitFor(() => expect(editButton('hỏi u2')).toBeDisabled());
+  });
+
+  it('a lost request is retried with the same id and the same target', async () => {
+    serve(lost, () => streamResponse('mới-đáp'));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(messages.errors.NETWORK);
+    // It may never have reached the server, so there is nothing to edit yet.
+    expect(editButton('mới')).toBeDisabled();
+    await u.click(within(alert).getByRole('button', { name: t.retry }));
+    await screen.findByText('mới-đáp');
+    const [first, second] = chatBodies();
+    expect(second).toEqual(first);
+    expect(texts()).toEqual(['hỏi u2', 'đáp a2', 'mới', 'mới-đáp']);
+  });
+
+  it('typing something new after a lost edit still replaces the old messages', async () => {
+    serve(lost, () => streamResponse('mới-đáp'));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await screen.findByRole('alert');
+    await u.type(screen.getByRole('textbox', { name: t.composerLabel }), 'khác{Enter}');
+    await screen.findByText('mới-đáp');
+    expect(chatBodies()[1].replaceFrom).toBe('u3');
+  });
+
+  it.each([
+    [409, { code: 'CHAT_BUSY' }, messages.errors.CHAT_BUSY],
+    [
+      400,
+      { code: 'VALIDATION_FAILED', fields: { modelId: 'MODEL_UNAVAILABLE' } },
+      messages.errors.MODEL_UNAVAILABLE,
+    ],
+  ])('a refusal (%i) puts everything back and keeps the typed text', async (status, body, text) => {
+    serve(
+      () => json(body, status),
+      () => streamResponse('mới-đáp'),
+    );
+    const { user: u } = setup('c1');
+    act(() => reportNear());
+    await screen.findByText('hỏi u1');
+    await edit(u, 'hỏi u1', 'mới');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(text));
+    expect(editBox()).toHaveValue('mới');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await u.keyboard('{Escape}');
+    expect(texts()).toEqual(['hỏi u1', 'đáp a1', 'hỏi u2', 'đáp a2', 'hỏi u3', 'đáp a3']);
+    // Nothing is left over: a plain message replaces nothing.
+    await u.type(screen.getByRole('textbox', { name: t.composerLabel }), 'tiếp{Enter}');
+    await screen.findByText('mới-đáp');
+    expect(chatBodies()[1]).not.toHaveProperty('replaceFrom');
+  });
+
+  it('a busy answer to a retry keeps the edit: the first try may have gone through', async () => {
+    serve(lost, () => json({ code: 'CHAT_BUSY' }, 409));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await u.click(within(await screen.findByRole('alert')).getByRole('button', { name: t.retry }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(messages.errors.CHAT_BUSY),
+    );
+    expect(texts()).toEqual(['hỏi u2', 'đáp a2', 'mới']);
+  });
+
+  it('a target that is gone shows what is stored now instead of "conversation gone"', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/chat')
+        ? json({ code: 'NOT_FOUND' }, 404)
+        : json({ messages: [user('u9'), reply('a9')], olderCursor: null }),
+    );
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await screen.findByText('hỏi u9');
+    expect(texts()).toEqual(['hỏi u9', 'đáp a9']);
+    expect(toast).toHaveBeenCalledWith(t.changedElsewhere);
+  });
+
+  it('says the conversation is gone when it really is', async () => {
+    fetchMock.mockImplementation(async () => json({ code: 'NOT_FOUND' }, 404));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    expect(await screen.findByText(t.goneTitle)).toBeInTheDocument();
+  });
+
+  it('"Tạo lại" after stopping an edit the server never confirmed sends the edit again', async () => {
+    fetchMock.mockImplementationOnce(
+      (_url: string, init: RequestInit) =>
+        new Promise((_, reject) =>
+          init.signal!.addEventListener('abort', () =>
+            reject(new DOMException('x', 'AbortError')),
+          ),
+        ),
+    );
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await u.click(await screen.findByRole('button', { name: t.stop }));
+    serve(() => streamResponse('mới-đáp'));
+    await u.click(await screen.findByRole('button', { name: t.regenerate }));
+    await screen.findByText('mới-đáp');
+    const [first, second] = chatBodies();
+    expect(second).toEqual(first);
+  });
+});

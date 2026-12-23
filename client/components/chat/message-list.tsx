@@ -9,6 +9,7 @@ import type { ChatErrorCode } from '@/lib/chat-errors';
 import type { ChatMessage } from '@/lib/chat-transport';
 import type { useOlderMessages } from '@/lib/older-messages';
 import { useStickToBottom } from '@/lib/use-stick-to-bottom';
+import { cn } from '@/lib/utils';
 import { AssistantMessage, Rail } from './assistant-message';
 import { ErrorPanel } from './error-panel';
 import { OlderLoader } from './older-loader';
@@ -29,6 +30,12 @@ export interface MessageListProps {
   onRegenerate(): void;
   onRetry(): void;
   onSwitchModel(): void;
+  /** The sent message being edited, with the text its box opens on. */
+  editing: { id: string; text: string } | null;
+  canEdit(message: ChatMessage): boolean;
+  onEdit(message: ChatMessage): void;
+  onCancelEdit(): void;
+  onSubmitEdit(text: string): void;
 }
 
 const STOPPED_ID = 'stopped-placeholder';
@@ -44,6 +51,11 @@ export function MessageList({
   onRegenerate,
   onRetry,
   onSwitchModel,
+  editing,
+  canEdit,
+  onEdit,
+  onCancelEdit,
+  onSubmitEdit,
 }: MessageListProps) {
   const t = useTranslations('chat');
   const { ref, atBottom, scrollToBottom } = useStickToBottom(
@@ -72,6 +84,7 @@ export function MessageList({
           },
         ]
       : messages;
+  const editingAt = editing ? messages.findIndex((m) => m.id === editing.id) : -1;
   const lastShown = shown.at(-1);
 
   const waiting = status === 'submitted' && last?.role === 'user';
@@ -94,10 +107,30 @@ export function MessageList({
             />
           )}
           {shown.map((m, i) => {
+            // Sending the edit deletes what follows it, so that is dimmed meanwhile.
+            const rowClass = cn(
+              'transition-opacity duration-150',
+              editingAt !== -1 && i > editingAt && 'opacity-40',
+            );
             if (m.role === 'user') {
               return (
-                <div key={m.id} data-message-row>
-                  <UserMessage message={m} />
+                <div key={m.id} data-message-row className={rowClass}>
+                  <UserMessage
+                    message={m}
+                    canEdit={canEdit(m)}
+                    editing={
+                      editing && i === editingAt
+                        ? {
+                            text: editing.text,
+                            laterCount: messages.length - 1 - i,
+                            disabled: selected === null,
+                          }
+                        : null
+                    }
+                    onEdit={() => onEdit(m)}
+                    onCancelEdit={onCancelEdit}
+                    onSubmitEdit={onSubmitEdit}
+                  />
                 </div>
               );
             }
@@ -108,7 +141,7 @@ export function MessageList({
             const model = models.find((x) => x.id === modelId);
             const provider: ProviderId | null = model?.provider ?? null;
             return (
-              <div key={m.id} data-message-row>
+              <div key={m.id} data-message-row className={rowClass}>
                 <AssistantMessage
                   message={m}
                   provider={provider}

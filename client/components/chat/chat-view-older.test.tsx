@@ -112,6 +112,7 @@ describe('ChatView: older messages', () => {
     near();
     await screen.findByText('tin b');
     // Watching starts over after each page, which is what reports "still in range".
+    await waitFor(() => expect(FakeObserver.live.size).toBe(1));
     near();
     await screen.findByText('tin a');
     expect(shown()).toEqual(['tin a', 'tin b', 'tin q', 'tin r']);
@@ -206,6 +207,7 @@ describe('ChatView: older messages', () => {
     await user.type(screen.getByRole('textbox', { name: t.composerLabel }), 'hỏi{Enter}');
     await screen.findByText('tin x');
     expect(shown()).toEqual(['tin x', 'tin y']);
+    await waitFor(() => expect(FakeObserver.live.size).toBe(1));
     near();
     await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toContain('cursor=c5'));
   });
