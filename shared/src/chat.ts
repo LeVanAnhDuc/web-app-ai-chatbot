@@ -25,14 +25,30 @@ export interface ChatRequestBody {
     role: 'user';
     parts: { type: 'text'; text: string }[];
   };
+  /** Edit: id of the sent message that `message` replaces, with everything after it. */
+  replaceFrom?: string;
+  /**
+   * Required with `replaceFrom`: ids of every message the client has after that one, stored or
+   * not. When the server holds one that is not listed, nothing is deleted and the answer is
+   * 409 CONVERSATION_CHANGED.
+   */
+  removes?: string[];
 }
 
 export const MESSAGE_MAX = 20_000;
+/** Most ids in `ChatRequestBody.removes`. */
+export const REMOVES_MAX = 10_000;
 export const TITLE_MAX = 60;
 /** Conversation.title is VARCHAR(100); Postgres counts code points. */
 const TITLE_DB_MAX = 100;
 export const CONTEXT_CHARS_DEFAULT = 24_000;
+/** Most messages read in one go: the AI context, and a page opened around a message. */
 export const CONVERSATION_LOAD_LIMIT = 500;
+/** Messages per page of a conversation (FR-13), and the most a caller may ask for. */
+export const MESSAGES_PAGE = 30;
+export const MESSAGES_PAGE_MAX = 100;
+/** Messages shown before the one a conversation is opened at. */
+export const AROUND_BEFORE = 10;
 
 /** A row of the history list; `lastMessageAt` is an ISO 8601 string. */
 export interface ConversationSummary {

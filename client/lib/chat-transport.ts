@@ -32,11 +32,22 @@ export function createChatTransport(opts: {
   conversationId: string;
   getModelId(): string;
   isNew(): boolean;
+  /**
+   * Edit: the sent message a submit replaces, and the messages after it that go with it.
+   * Until `onAccepted`; null for a plain send.
+   */
+  getEdit(): { target: string; removes: string[] } | null;
+  /** The server took the request (HTTP 200): the message is stored, the answer is on its way. */
+  onAccepted?(): void;
 }): DefaultChatTransport<ChatMessage> {
   return new DefaultChatTransport<ChatMessage>({
     api: `${API_URL}/chat`,
     credentials: 'include',
-    fetch: fetchWithRefresh,
+    fetch: async (input, init) => {
+      const res = await fetchWithRefresh(input, init);
+      if (res.ok) opts.onAccepted?.();
+      return res;
+    },
     prepareSendMessagesRequest: ({ messages, trigger }) => {
       const body: ChatRequestBody = {
         conversationId: opts.conversationId,
@@ -53,6 +64,11 @@ export function createChatTransport(opts: {
             part.type === 'text' ? [{ type: 'text' as const, text: part.text }] : [],
           ),
         };
+        const edit = opts.getEdit();
+        if (edit) {
+          body.replaceFrom = edit.target;
+          body.removes = edit.removes;
+        }
       }
       return { body };
     },

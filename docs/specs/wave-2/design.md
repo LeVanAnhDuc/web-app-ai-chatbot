@@ -102,6 +102,7 @@ Tất cả cần đăng nhập; lấy `userId` từ token; không thuộc ngư�
 - `GET /conversations/:id?around=<messageId>` trả một đoạn liền mạch từ 10 tin trước tin đó tới tin mới nhất, tối đa 500 tin (ngoại lệ NFR-PERF-01, ghi vào `backlog.md`). Tin không còn hoặc xa hơn mức đó → trả trang mới nhất như thường, client báo "Không mở được đúng tin này".
 - Ngữ cảnh cho AI đọc bằng truy vấn riêng, không phụ thuộc trang đang hiển thị.
 - `POST /chat` thêm `replaceFrom?: string` (chỉ với `submit-message`, tin gốc phải là của người dùng). Trong khoá của cuộc chat, một transaction: xoá tin gốc và mọi tin sau, thêm tin mới với id mới. Gửi lại cùng id mới khi tin gốc đã mất → coi như thử lại bình thường (NFR-REL-02). Cả hai đều không có → `404`. Tên cuộc chat giữ nguyên.
+- `replaceFrom` bắt buộc đi kèm `removes: string[]`: id của mọi tin client có sau tin gốc, đã xác nhận hay chưa (tối đa 10 000; thân JSON tối đa 512kb). Trong khoá, khi tin gốc còn mà server có một tin phía sau không nằm trong danh sách → không xoá gì, `409 CONVERSATION_CHANGED`. Id server không có thì bỏ qua. Ngoại lệ: **một** câu trả lời bị dừng hoặc lỗi nằm ngay sau tin gốc hoặc sau một tin người dùng có trong danh sách (client có thể chưa kịp nhận id của nó). Tin gốc đã mất thì không so, để lần gửi lại không thành xung đột.
 
 ### C
 - `GET` / `PUT /settings/instructions` `{ instructions }`.
@@ -158,6 +159,7 @@ thái đang tải, lỗi + "Thử lại", "Không tìm thấy cuộc chat nào c
 Dưới tin người dùng: sao chép, sửa (hiện khi rê chuột/tập trung, luôn hiện ở màn cảm ứng). Khung sửa thay bong bóng: "N tin
 phía sau sẽ bị xoá và hỏi lại." · Huỷ · Gửi lại; tin phía sau mờ đi. N lấy số tin thật phía sau; không có tin sau thì bỏ câu này. Esc
 huỷ; Enter gửi, Shift+Enter xuống dòng. Khoá nút sửa khi đang trả lời. Dùng model đang chọn.
+Khung sửa mở ra thì cuộn vừa đủ để thấy trọn; gửi xong tập trung chuyển về ô chat. Cuộc chat đã thay đổi ở nơi khác → tải bản đang lưu, báo "Cuộc chat này đã thay đổi ở nơi khác. Đang hiện bản mới nhất.", chữ vừa gõ trở lại khung sửa, hoặc vào ô chat nếu tin đó không còn. Tin gõ sau một lần sửa chưa xác nhận mà lần sửa đó đã được lưu → tải lại rồi tự gửi tin đó.
 
 **Project (D).** `/projects`: lưới thẻ, "Tạo project" (hộp thoại tên + mô tả), trạng thái trống. `/projects/[id]`: tên, mô tả, ô chat, danh sách
 cuộc chat (tải dần, menu ⋯ như thanh bên); cột phải 320px ở ≥1024px, xếp xuống dưới ở cỡ nhỏ hơn: Chỉ dẫn · Tài liệu (thanh đo
@@ -178,7 +180,7 @@ model đang dùng. Chỉ còn một model khả dụng thì mục "So sánh" m�
 Server chạy trên DB thật như các phần trước; nhà cung cấp AI luôn giả lập. Mỗi nhóm bắt buộc có test chéo người dùng cho **mọi** endpoint mới, và một test cho mỗi dòng "thất bại dù chạy được" (§2) thuộc nhóm đó.
 
 - **A:** có dấu/không dấu/`đ`; đủ từ sai thứ tự; các từ nằm ở hai tin khác nhau thì không khớp; không lặp cuộc chat giữa hai nhóm; `%` và `_`; phân trang không trùng khi có cuộc chat mới chen vào; vị trí khớp đúng trên chữ có dấu, kể cả dạng tổ hợp; dữ liệu cũ sau migration tìm ra được.
-- **B:** `around` với tin đầu, tin giữa, tin đã xoá, tin của người khác; 65 tin → 30/30/5 không trùng, không sót; sửa tin giữa cuộc chat; gửi lại sau khi mất mạng; sửa tin của AI → `400`; gửi khi đang bận → `409` và không xoá gì.
+- **B:** `around` với tin đầu, tin giữa, tin đã xoá, tin của người khác; 65 tin → 30/30/5 không trùng, không sót; sửa tin giữa cuộc chat; gửi lại sau khi mất mạng; sửa tin của AI → `400`; gửi khi đang bận hoặc khi có tin client chưa thấy → `409` và không xoá gì; chữ đã gõ không bao giờ mất; Back của trình duyệt không hiện lại tin đã xoá.
 - **C:** `buildSystemPrompt` đủ tổ hợp; tin sau tin có skill không mang hướng dẫn; sửa/xoá skill rồi "Tạo lại" vẫn dùng bản chép; bàn phím menu `/`; bộ gõ tiếng Việt không làm Enter chọn nhầm.
 - **D:** công tắc chỉ dẫn chung tắt/bật; ngữ cảnh hai project không lẫn; hai tài liệu thêm đồng thời không vượt trần; xoá project mất đúng dữ liệu của nó; danh sách ngoài không có cuộc chat trong project.
 - **E:** lỗi một bên, lỗi cả hai, dừng giữa chừng; chờ chọn rồi tải lại trang; câu không chọn không vào ngữ cảnh; tạo lại sau khi chọn.

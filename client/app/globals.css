@@ -169,6 +169,23 @@
   animation: rail-draw 600ms ease-out both;
 }
 
+/* The message a search result opened: outlined for 2s (lib/use-jump-to-message.ts). */
+@keyframes jump-outline {
+  0%,
+  88% {
+    outline-color: var(--color-primary);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+
+[data-jumped] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+  animation: jump-outline 2s ease-out both;
+}
+
 /*
  * Code highlighting (rehype-highlight / highlight.js class names) in MASTER tokens only.
  * Every colour is >= 4.5:1 on the code block background (--color-background).
@@ -220,7 +237,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail-draw {
+  .rail-draw,
+  [data-jumped] {
     animation: none;
   }
 

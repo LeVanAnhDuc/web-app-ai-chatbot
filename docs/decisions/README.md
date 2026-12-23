@@ -15,6 +15,7 @@
 | [ADR-0005](0005-csrf-json-only-and-origin-check.md) | Chặn CSRF bằng "chỉ nhận JSON" + kiểm tra header Origin ở mọi request đổi trạng thái | 2026-12-21 | accepted |
 | [ADR-0006](0006-message-id-scoped-per-conversation.md) | Khoá chính của Message là (conversationId, id): id tin nhắn chỉ duy nhất trong một cuộc chat | 2026-12-21 | accepted |
 | [ADR-0007](0007-search-normalized-columns-trigram.md) | Tìm không dấu bằng cột chữ đã chuẩn hoá do server ghi, index trigram | 2026-12-23 | accepted |
+| [ADR-0011](0011-message-pages-outside-usechat.md) | Trang tin cũ nằm ngoài `useChat`, màn hình hiện `[...tin cũ, ...tin của useChat]` | 2026-12-23 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`
