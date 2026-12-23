@@ -118,6 +118,14 @@ const skillColumns = (skill: SkillCopy | undefined) => ({
   skillInstructions: skill?.instructions ?? null,
 });
 
+const toSkillCopy = (row: {
+  skillName: string | null;
+  skillInstructions: string | null;
+}): SkillCopy | undefined =>
+  row.skillName && row.skillInstructions
+    ? { name: row.skillName, instructions: row.skillInstructions }
+    : undefined;
+
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
  * (`findOwned`, `list`, `rename`, `remove`, `loadPage`, `loadAround`,
@@ -354,21 +362,27 @@ export class ConversationsService {
 
   /**
    * Edit: `targetId` and every message after it give way to `msg`, all or
-   * nothing. `missing` (nothing changed) when the target is not there. Call it
-   * inside the conversation lock.
+   * nothing. `keepSkill` hands the target's skill copy to `msg` as it was stored
+   * (ADR-0008). `missing` (nothing changed) when the target is not there. Call
+   * it inside the conversation lock.
    */
   async replaceFromMessage(
     conversationId: string,
     targetId: string,
     msg: NewUserMessage,
+    keepSkill = false,
   ): Promise<'replaced' | 'missing'> {
-    const target = await this.findMessage(conversationId, targetId);
+    const target = await this.prisma.message.findUnique({
+      where: { conversationId_id: { conversationId, id: targetId } },
+      select: { seq: true, skillName: true, skillInstructions: true },
+    });
     if (!target) return 'missing';
+    const skill = keepSkill ? toSkillCopy(target) : msg.skill;
     await this.prisma.$transaction([
       this.prisma.message.deleteMany({
         where: { conversationId, seq: { gte: target.seq } },
       }),
-      this.insertUser(conversationId, msg),
+      this.insertUser(conversationId, { ...msg, skill }),
       this.touch(conversationId),
     ]);
     return 'replaced';
@@ -418,9 +432,7 @@ export class ConversationsService {
       orderBy: { seq: 'desc' },
       select: { skillName: true, skillInstructions: true },
     });
-    return row?.skillName && row.skillInstructions
-      ? { name: row.skillName, instructions: row.skillInstructions }
-      : undefined;
+    return row ? toSkillCopy(row) : undefined;
   }
 
   /**

@@ -82,13 +82,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(cursor: string | null = null) {
+function setup(
+  cursor: string | null = null,
+  initial = [user('u2'), reply('a2'), user('u3'), reply('a3')],
+) {
   const view = render(
     <NextIntlClientProvider locale="vi" messages={messages}>
       <QueryClientProvider client={new QueryClient()}>
         <ChatView
           id={crypto.randomUUID()}
-          initialMessages={[user('u2'), reply('a2'), user('u3'), reply('a3')]}
+          initialMessages={initial}
           initialOlderCursor={cursor}
           initialTitle="T"
           isNew={false}
@@ -561,6 +564,110 @@ describe('ChatView: editing a sent message', () => {
       await u.click(await screen.findByRole('button', { name: t.regenerate }));
       await screen.findByText('mới-đáp');
       expect(chatBodies()[2]).toEqual(chatBodies()[0]);
+    });
+
+    const skilled = (id: string): ChatMessage => ({
+      ...user(id),
+      metadata: { skillName: 'dich' },
+    });
+    const WITH_SKILL = [user('u2'), reply('a2'), skilled('u3'), reply('a3')];
+    const editChip = () => within(boxRow()).queryByRole('button', { name: 'Bỏ skill /dich' });
+    const boxRow = () => editBox().closest<HTMLElement>('[data-message-row]')!;
+
+    it('an edit keeps the skill of the message, not the current one of that name', async () => {
+      serveSkills(() => streamResponse('mới-đáp'));
+      const { user: u } = setup(null, WITH_SKILL);
+      await u.click(editButton('hỏi u3'));
+      expect(editChip()).toBeInTheDocument();
+      await u.clear(editBox());
+      await u.type(editBox(), 'mới{Enter}');
+      await screen.findByText('mới-đáp');
+      expect(chatBodies()[0]).toMatchObject({ replaceFrom: 'u3', keepSkill: true });
+      expect(chatBodies()[0]).not.toHaveProperty('skillId');
+      expect(within(row('mới')).getByText('/dich')).toBeInTheDocument();
+      // And an edit of the edit still knows it.
+      await u.click(editButton('mới'));
+      expect(editChip()).toBeInTheDocument();
+    });
+
+    it('also right after sending, when the skill id is still known', async () => {
+      serveSkills(
+        () => streamResponse('mới-1'),
+        () => streamResponse('mới-2'),
+      );
+      const { user: u } = setup();
+      await sendWithSkill(u, 'khác');
+      await screen.findByText('mới-1');
+      await edit(u, 'khác', 'nữa');
+      await screen.findByText('mới-2');
+      expect(chatBodies()[1]).toMatchObject({ keepSkill: true });
+      expect(chatBodies()[1]).not.toHaveProperty('skillId');
+    });
+
+    it('an edit without the chip drops the skill', async () => {
+      serveSkills(() => streamResponse('mới-đáp'));
+      const { user: u } = setup(null, WITH_SKILL);
+      await u.click(editButton('hỏi u3'));
+      await u.click(editChip()!);
+      await u.clear(editBox());
+      await u.type(editBox(), 'mới{Enter}');
+      await screen.findByText('mới-đáp');
+      expect(chatBodies()[0]).not.toHaveProperty('keepSkill');
+      expect(within(row('mới')).queryByText('/dich')).toBeNull();
+    });
+
+    it.each([true, false])('a refused edit opens again with the chip as it was (%s)', async (kept) => {
+      serveSkills(() => json({ code: 'CHAT_BUSY' }, 409));
+      const { user: u } = setup(null, WITH_SKILL);
+      await u.click(editButton('hỏi u3'));
+      if (!kept) await u.click(editChip()!);
+      await u.type(editBox(), '!{Enter}');
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(editBox()).toHaveValue('hỏi u3!');
+      expect(editChip() !== null).toBe(kept);
+      // Cancelled: the message itself still has it.
+      await u.keyboard('{Escape}');
+      expect(within(row('hỏi u3')).getByText('/dich')).toBeInTheDocument();
+    });
+
+    it('a conflict opens the box again with the chip', async () => {
+      serveSkills(conflict);
+      stored = [...WITH_SKILL, user('u4'), reply('a4')];
+      const { user: u } = setup(null, WITH_SKILL);
+      await edit(u, 'hỏi u3', 'mới');
+      await waitFor(() => expect(editBox()).toHaveValue('mới'));
+      expect(editChip()).toBeInTheDocument();
+    });
+
+    it('a message typed after an unconfirmed edit does not take over the skill', async () => {
+      serveSkills(lost, () => streamResponse('mới-đáp'));
+      const { user: u } = setup(null, WITH_SKILL);
+      await edit(u, 'hỏi u3', 'mới');
+      await screen.findByRole('alert');
+      await u.type(composer(), 'khác{Enter}');
+      await screen.findByText('mới-đáp');
+      expect(chatBodies()[0]).toMatchObject({ keepSkill: true });
+      expect(chatBodies()[1]).toMatchObject({ replaceFrom: 'u3' });
+      expect(chatBodies()[1]).not.toHaveProperty('keepSkill');
+    });
+
+    it.each([
+      ['with the skill of that name', true],
+      ['without the skill when it no longer exists', false],
+    ])('the message is gone: the text goes to the composer %s', async (_, exists) => {
+      serveSkills(
+        () => json({ code: 'NOT_FOUND' }, 404),
+        () => streamResponse('mới-đáp'),
+      );
+      stored = [user('u9'), reply('a9')];
+      if (!exists) skills = [];
+      const { user: u } = setup(null, WITH_SKILL);
+      await edit(u, 'hỏi u3', 'mới');
+      await waitFor(() => expect(composer()).toHaveValue('mới'));
+      expect(chip() !== null).toBe(exists);
+      await u.type(composer(), '{Enter}');
+      await screen.findByText('mới-đáp');
+      expect(chatBodies()[1].skillId).toBe(exists ? 'sk-1' : undefined);
     });
   });
 

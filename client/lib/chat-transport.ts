@@ -7,9 +7,10 @@ import { API_URL, redirectToLogin, refreshOnce } from '@/lib/api';
  * A live stream only announces `modelId` (at `start`); `status` is known for stored messages
  * and for the ones the client builds itself, so here it is optional. A user message carries
  * the name of the skill it used; `skillId` only until a reload, for sending it (again).
+ * `skillFrom`: an edit that keeps the skill of the message with that id, as it was stored.
  */
 export type ChatMessage = UIMessage<
-  Partial<AssistantMetadata> & UserMetadata & { skillId?: string }
+  Partial<AssistantMetadata> & UserMetadata & { skillId?: string; skillFrom?: string }
 >;
 
 /**
@@ -67,11 +68,14 @@ export function createChatTransport(opts: {
             part.type === 'text' ? [{ type: 'text' as const, text: part.text }] : [],
           ),
         };
-        if (last.metadata?.skillId) body.skillId = last.metadata.skillId;
+        const { skillId, skillFrom } = last.metadata ?? {};
+        // The kept copy may differ from the skill of that id by now, which may even be gone.
+        if (skillId && !skillFrom) body.skillId = skillId;
         const edit = opts.getEdit();
         if (edit) {
           body.replaceFrom = edit.target;
           body.removes = edit.removes;
+          if (skillFrom === edit.target) body.keepSkill = true;
         }
       }
       return { body };

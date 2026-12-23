@@ -218,6 +218,70 @@ describe.skipIf(!hasDb)('POST /api/chat with instructions and skills', () => {
     expect(system()).toContain('SKILL-V1');
   });
 
+  describe('editing a message that used a skill', () => {
+    /** u1 (with the skill) and its answer; returns the ids the client would list. */
+    const start = async () => {
+      const skillId = await makeSkill();
+      await send({ skillId, message: userMessage('dịch đi', 'u1') }).expect(
+        200,
+      );
+      const { id } = await prisma.message.findFirstOrThrow({
+        where: { conversationId: conv, role: 'assistant' },
+      });
+      return [id];
+    };
+    const edit = (removes: string[], over: Record<string, unknown> = {}) =>
+      send({
+        isNew: false,
+        message: userMessage('Dịch LẠI đi', 'n1'),
+        replaceFrom: 'u1',
+        removes,
+        ...over,
+      });
+    const stored = () =>
+      prisma.message.findFirstOrThrow({
+        where: { conversationId: conv, role: 'user' },
+      });
+
+    it('keeps the copy although the skill is gone, and searches the typed text only', async () => {
+      const removes = await start();
+      await prisma.skill.deleteMany();
+      await edit(removes, { keepSkill: true }).expect(200);
+      expect(await stored()).toMatchObject({
+        id: 'n1',
+        skillName: 'dich',
+        skillInstructions: 'SKILL-V1',
+        searchText: 'dich lai di',
+      });
+      expect(system()).toContain('SKILL-V1');
+    });
+
+    it('a retry that no longer finds the edited message keeps the copy too', async () => {
+      const removes = await start();
+      await edit(removes, { keepSkill: true }).expect(200);
+      await prisma.message.deleteMany({ where: { role: 'assistant' } });
+      await edit(removes, { keepSkill: true }).expect(200);
+      expect(system()).toContain('SKILL-V1');
+    });
+
+    it('drops the skill unless it is asked to stay', async () => {
+      const removes = await start();
+      await edit(removes).expect(200);
+      expect(await stored()).toMatchObject({
+        id: 'n1',
+        skillName: null,
+        skillInstructions: null,
+      });
+      expect(system()).toBeUndefined();
+    });
+
+    it('400 when keepSkill is not a boolean, and nothing changes', async () => {
+      const removes = await start();
+      await edit(removes, { keepSkill: 'yes' }).expect(400);
+      expect(await stored()).toMatchObject({ id: 'u1', skillName: 'dich' });
+    });
+  });
+
   it('a failed skill turn does not leak its skill into the next plain one', async () => {
     useModel(failingModel());
     await send({ skillId: await makeSkill() }).expect(200);

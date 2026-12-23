@@ -137,7 +137,10 @@ export class ChatService {
       let replaceId: string | undefined;
       if (turn) {
         if (body.replaceFrom) {
-          await this.replaceUserTurn(id, body.replaceFrom, body.removes!, turn);
+          await this.replaceUserTurn(id, turn, body.replaceFrom, {
+            removes: body.removes!,
+            keepSkill: body.keepSkill ?? false,
+          });
         } else if (!userSaved) {
           await this.saveUserTurn(id, turn);
         }
@@ -244,9 +247,9 @@ export class ChatService {
    */
   private async replaceUserTurn(
     conversationId: string,
-    targetId: string,
-    removes: string[],
     turn: NewUserMessage,
+    targetId: string,
+    { removes, keepSkill }: { removes: string[]; keepSkill: boolean },
   ): Promise<void> {
     const target = await this.conversations.findMessage(
       conversationId,
@@ -269,7 +272,12 @@ export class ChatService {
       throw new ApiException(409, { code: 'CONVERSATION_CHANGED' });
     }
     const outcome = await this.storing(() =>
-      this.conversations.replaceFromMessage(conversationId, targetId, turn),
+      this.conversations.replaceFromMessage(
+        conversationId,
+        targetId,
+        turn,
+        keepSkill,
+      ),
     );
     if (outcome === 'replaced') return;
     if (!(await this.conversations.findMessage(conversationId, turn.id))) {

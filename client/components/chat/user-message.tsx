@@ -16,10 +16,15 @@ export interface UserMessageProps {
   message: ChatMessage;
   canEdit: boolean;
   /** Set while this message is being edited. */
-  editing: { text: string; laterCount: number; disabled: boolean } | null;
+  editing: {
+    text: string;
+    skillName: string | null;
+    laterCount: number;
+    disabled: boolean;
+  } | null;
   onEdit(): void;
   onCancelEdit(): void;
-  onSubmitEdit(text: string): void;
+  onSubmitEdit(text: string, keepSkill: boolean): void;
 }
 
 /** Right-aligned tinted bubble, plain text (what the user typed is never rendered as markdown). */
@@ -49,6 +54,7 @@ export function UserMessage({
     return (
       <EditMessage
         initial={editing.text}
+        skillName={editing.skillName}
         laterCount={editing.laterCount}
         disabled={editing.disabled}
         onCancel={() => {

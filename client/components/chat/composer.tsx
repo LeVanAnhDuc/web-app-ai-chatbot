@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { formatCount } from '@/lib/format-count';
 import { matchSkills, slashQuery, useSkills } from '@/lib/skills';
 import { ComposerMenu, type ComposerMenuItem } from './composer-menu';
-import { SkillChip } from './skill-chip';
+import { SkillChipButton } from './skill-chip';
 import { optionId, SkillMenu, type SkillMenuOption } from './skill-menu';
 
 // 8 lines of the 26px message line height plus the 9px paddings (MASTER "Composer"), then
@@ -256,18 +256,14 @@ export function Composer({
         {/* On a phone a chip beside the text would leave it a very narrow column. */}
         <div className="flex min-w-0 flex-1 flex-col items-start sm:flex-row">
           {skill && (
-            <button
-              type="button"
-              aria-label={tSkills('remove', { name: skill.name })}
-              title={tSkills('remove', { name: skill.name })}
-              onClick={() => {
+            <SkillChipButton
+              name={skill.name}
+              onRemove={() => {
                 setSkill(null);
                 textarea.current?.focus();
               }}
-              className="focus-visible:outline-ring flex h-11 max-w-full shrink-0 sm:max-w-[45%] items-center rounded-sm px-1 focus-visible:outline-2"
-            >
-              <SkillChip name={skill.name} />
-            </button>
+              className="sm:max-w-[45%]"
+            />
           )}
           <textarea
             ref={textarea}

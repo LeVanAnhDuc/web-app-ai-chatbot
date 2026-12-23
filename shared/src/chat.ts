@@ -40,6 +40,8 @@ export interface ChatRequestBody {
    * 409 CONVERSATION_CHANGED.
    */
   removes?: string[];
+  /** With `replaceFrom`: the new message takes over the stored skill copy of the edited one. */
+  keepSkill?: boolean;
 }
 
 export const MESSAGE_MAX = 20_000;

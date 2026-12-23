@@ -19,7 +19,7 @@ import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
 import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
 import { markRateLimited } from '@/lib/rate-limited-models';
-import { skillsKey } from '@/lib/skills';
+import { skillsKey, skillsQuery } from '@/lib/skills';
 import { useConversationTitle } from '@/lib/use-conversation-title';
 import { Composer, type ComposerHandle, type SkillRef } from './composer';
 import { ConversationGone } from './conversation-gone';
@@ -192,8 +192,8 @@ export function ChatView({
     live.sync(selected?.id ?? '', { onConversationActivity, onStreamEnd });
   });
 
-  // The sent message being edited, and the text its box opens on.
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  // The sent message being edited, and the text and skill its box opens on.
+  const [editing, setEditing] = useState<SentText | null>(null);
   // Messages the server never confirmed: they may not be stored, so they cannot be edited.
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(() => new Set());
   /** The server's copy shows these messages, so they can be edited. */
@@ -289,16 +289,22 @@ export function ChatView({
     !reloadFailed;
 
   /** Unsent texts go back to the composer, with the skill of the first one that calls any. */
-  function giveBack(texts: SentText[]) {
+  async function giveBack(texts: SentText[]): Promise<void> {
     const { skillName, skillId } = texts.find((m) => m.metadata?.skillName)?.metadata ?? {};
-    composer.current?.putBack(
-      texts.map((m) => m.text).join('\n\n'),
-      skillName && skillId ? { id: skillId, name: skillName } : null,
-    );
+    let skill: SkillRef | null = null;
+    if (skillName && skillId) {
+      skill = { id: skillId, name: skillName };
+    } else if (skillName) {
+      // Only the name is known after a reload. A stored copy cannot be sent with a new
+      // message, so it calls the skill that has that name now, if there still is one.
+      const skills = await qc.fetchQuery(skillsQuery).catch(() => []);
+      skill = skills.find((s) => s.name === skillName) ?? null;
+    }
+    composer.current?.putBack(texts.map((m) => m.text).join('\n\n'), skill);
   }
 
   /** Nothing typed is lost to a reload: what `stored` does not have is sent or given back. */
-  const recoverTexts = useEffectEvent((stored: ChatMessage[], edit: PendingEdit) => {
+  const recoverTexts = useEffectEvent(async (stored: ChatMessage[], edit: PendingEdit) => {
     const ids = new Set(stored.map((m) => m.id));
     const lost = edit.sent.filter((m) => !ids.has(m.id));
     const [first] = lost;
@@ -309,8 +315,8 @@ export function ChatView({
         void submit(first.text, first.metadata);
         return;
       }
-      giveBack(lost);
       toast(t('putBack'));
+      await giveBack(lost);
       return;
     }
     toast(t('changedElsewhere'));
@@ -319,8 +325,9 @@ export function ChatView({
       ...edit.dropped.filter((m) => !ids.has(m.id)),
       ...(reopen ? lost.slice(1) : lost),
     ];
-    if (rest.length > 0) giveBack(rest);
-    if (reopen) setEditing({ id: edit.target, text: first.text });
+    // The box last: it takes the focus.
+    if (rest.length > 0) await giveBack(rest);
+    if (reopen) setEditing({ ...first, id: edit.target });
   });
   const takeStored = useEffectEvent((page: MessagePage) => {
     markChanged(id); // the page as first loaded is out of date
@@ -341,7 +348,7 @@ export function ChatView({
         takeStored(res);
         live.setEdit(null);
         clearError();
-        if (edit) recoverTexts(res.messages, edit);
+        if (edit) void recoverTexts(res.messages, edit);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -440,9 +447,10 @@ export function ChatView({
   }
 
   /** Edit: what follows the message goes away here at once, on the server when it accepts. */
-  async function submitEdit(text: string) {
+  async function submitEdit(text: string, keepSkill: boolean) {
     if (!canSend || !editing) return;
     const target = editing.id;
+    const metadata = keepSkill ? { ...editing.metadata, skillFrom: target } : undefined;
     const before = messages;
     const previous = live.edit;
     const later = all.slice(all.findIndex((m) => m.id === target) + 1);
@@ -468,7 +476,7 @@ export function ChatView({
     setMessages(at === -1 ? [] : messages.slice(0, at));
     live.setEdit(edit);
     composer.current?.focus(); // the box that has it is about to go
-    await submit(text);
+    await submit(text, metadata);
     if (edit.refused === null) return;
     // Turned down before anything was deleted: everything comes back, and so does the box
     // with what was typed.
@@ -477,7 +485,7 @@ export function ChatView({
     setMessages(before);
     clearError();
     setFailedModelId(null);
-    setEditing({ id: target, text });
+    setEditing({ id: target, text, metadata });
     toast.error(tErrors(edit.refused, { provider: '' }));
   }
 
@@ -660,9 +668,9 @@ export function ChatView({
           onSwitchModel={switchModelAndResend}
           editing={editing}
           canEdit={(m) => !busy && !unsaved.has(m.id)}
-          onEdit={(m) => setEditing({ id: m.id, text: messageText(m) })}
+          onEdit={(m) => setEditing({ id: m.id, text: messageText(m), metadata: m.metadata })}
           onCancelEdit={() => setEditing(null)}
-          onSubmitEdit={(text) => void submitEdit(text)}
+          onSubmitEdit={(text, keepSkill) => void submitEdit(text, keepSkill)}
           showAround={showAround}
           onJumpFailed={() => toast(t('jumpFailed'))}
         />

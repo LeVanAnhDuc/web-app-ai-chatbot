@@ -111,6 +111,14 @@ export class ChatRequestDto {
       : 'REQUIRED',
   )
   removes?: string[];
+
+  /**
+   * Edit: keep the skill copy of the edited message. Never the default: a
+   * message typed after an unconfirmed edit names the same `replaceFrom`.
+   */
+  @IsOptional()
+  @IsBoolean({ message: 'REQUIRED' })
+  keepSkill?: boolean;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */

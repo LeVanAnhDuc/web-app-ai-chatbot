@@ -10,6 +10,11 @@ export const skillsKey = ['skills'] as const;
 
 export type SkillDraft = Omit<Skill, 'id'>;
 
+export const skillsQuery = {
+  queryKey: skillsKey,
+  queryFn: () => apiFetch<{ skills: Skill[] }>('/skills').then((res) => res.skills),
+};
+
 /** What the user typed after a leading "/", or null when the text is not a command. */
 export function slashQuery(text: string): string | null {
   return /^\/([a-z0-9-]{0,32})$/i.exec(text)?.[1].toLowerCase() ?? null;
@@ -23,8 +28,7 @@ export function matchSkills(skills: Skill[], query: string): Skill[] {
 export function useSkills(enabled = true) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: skillsKey,
-    queryFn: () => apiFetch<{ skills: Skill[] }>('/skills').then((res) => res.skills),
+    ...skillsQuery,
     enabled: enabled && !isSigningOut(qc),
   });
 }

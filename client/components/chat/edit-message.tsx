@@ -4,23 +4,27 @@ import { useTranslations } from 'next-intl';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MESSAGE_MAX } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
+import { SkillChipButton } from './skill-chip';
 
 // 8 lines of the 26px message line height, like the composer, then the box scrolls.
 const MAX_HEIGHT_PX = 8 * 26;
 
 export interface EditMessageProps {
   initial: string;
+  /** The skill the message used, which the edit keeps unless its chip is removed. */
+  skillName: string | null;
   /** How many messages after this one sending would delete. */
   laterCount: number;
   /** No usable model: nothing can be sent. */
   disabled: boolean;
   onCancel(): void;
-  onSubmit(text: string): void;
+  onSubmit(text: string, keepSkill: boolean): void;
 }
 
 /** Takes the place of the bubble while a sent message is edited (MASTER "Messages"). */
 export function EditMessage({
   initial,
+  skillName,
   laterCount,
   disabled,
   onCancel,
@@ -29,6 +33,7 @@ export function EditMessage({
   const t = useTranslations('chat');
   const tErrors = useTranslations('errors');
   const [draft, setDraft] = useState(initial);
+  const [skill, setSkill] = useState(skillName);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const noteId = useId();
 
@@ -56,15 +61,19 @@ export function EditMessage({
   const canSend = problem === null && !disabled;
 
   function submit() {
-    if (canSend) onSubmit(text);
+    if (canSend) onSubmit(text, skill !== null);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // Keys that belong to an input method (Telex/VNI, CJK) are not ours: see Composer.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    const { selectionStart, selectionEnd } = e.currentTarget;
     if (e.key === 'Escape') {
       e.preventDefault();
       onCancel();
+    } else if (e.key === 'Backspace' && skill && selectionStart === 0 && selectionEnd === 0) {
+      e.preventDefault();
+      setSkill(null);
     } else if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submit();
@@ -73,6 +82,16 @@ export function EditMessage({
 
   return (
     <div className="bg-surface border-input focus-within:outline-ring rounded-lg border pt-3 pr-3 pb-2.5 pl-4 focus-within:outline-2 focus-within:outline-offset-2">
+      {skill && (
+        <SkillChipButton
+          name={skill}
+          onRemove={() => {
+            setSkill(null);
+            box.current?.focus();
+          }}
+          className="-mt-2 -ml-1"
+        />
+      )}
       <textarea
         ref={box}
         aria-label={t('edit')}
