@@ -23,11 +23,16 @@ import { ApiError, apiFetch } from '@/lib/api';
 import { markChanged, wasChangedHere } from '@/lib/changed-conversations';
 import { chatErrorCode, type ChatErrorCode } from '@/lib/chat-errors';
 import { registerChatStop } from '@/lib/chat-stops';
-import { chatErrorStatus, createChatTransport, type ChatMessage } from '@/lib/chat-transport';
+import {
+  chatErrorStatus,
+  createChatTransport,
+  NotSentError,
+  type ChatMessage,
+} from '@/lib/chat-transport';
 import { initialModel, lastAnswerModel } from '@/lib/initial-model';
 import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
-import { startNewChat } from '@/lib/new-chat';
+import { startNewChatOnClick } from '@/lib/new-chat';
 import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
 import { projectSettled } from '@/lib/projects';
 import { markRateLimited } from '@/lib/rate-limited-models';
@@ -80,8 +85,8 @@ interface PendingEdit {
   dropped: SentText[];
   /** An attempt ended without an answer from the server, so it may have gone through. */
   uncertain: boolean;
-  /** The server turned the first attempt down, so nothing was deleted. */
-  refused: ChatErrorCode | null;
+  /** The server turned the first attempt down, or never got it: nothing was deleted. */
+  refused: ChatErrorCode | 'NOT_SENT' | null;
 }
 
 /** Latest values the (build-once) transport and the useChat callbacks need to see. */
@@ -145,7 +150,7 @@ class LiveState {
   }
 
   /** Classifies a request that failed or was stopped while an edit was waiting. */
-  failEdit(refused: ChatErrorCode | null): void {
+  failEdit(refused: PendingEdit['refused']): void {
     if (!this.pendingEdit) return;
     if (refused !== null && !this.pendingEdit.uncertain) this.pendingEdit.refused = refused;
     else this.pendingEdit.uncertain = true;
@@ -202,11 +207,13 @@ export function ChatView({
   const [globalModel, selectGlobalModel] = useSelectedModel(models);
   // A pick inside a project is for this chat only and leaves the remembered choice alone.
   const [pickedId, setPickedId] = useState<string | null>(null);
+  // The newest messages known to be stored: the page may have come out of date (see Back below).
+  const [storedMessages, setStoredMessages] = useState(initialMessages);
   const selected = project
     ? (models.find((m) => m.id === pickedId) ??
       initialModel({
         models,
-        lastAnswerModelId: lastAnswerModel(initialMessages),
+        lastAnswerModelId: lastAnswerModel(storedMessages),
         projectDefault: project.defaultModelId,
         globalChoice: globalModel?.id ?? null,
       }))
@@ -247,7 +254,7 @@ export function ChatView({
       getModelId: () => live.modelId,
       isNew: () => live.isNew,
       projectId: project?.id,
-      ready: () => (project ? projectSettled(project.id) : Promise.resolve()),
+      ready: async () => project === null || projectSettled(project.id),
       getEdit: () => live.edit,
       onAccepted: () => {
         live.setEdit(null);
@@ -265,6 +272,11 @@ export function ChatView({
       messages: initialMessages,
       transport,
       onError: (e) => {
+        if (e instanceof NotSentError) {
+          // An earlier attempt of this edit may have gone through: that stays open.
+          if (live.edit && !live.edit.uncertain) live.failEdit('NOT_SENT');
+          return;
+        }
         setFailedModelId(live.modelId);
         // The model is flagged so the picker can warn about it for a minute (FR-05).
         if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(live.modelId);
@@ -373,6 +385,7 @@ export function ChatView({
   });
   const takeStored = useEffectEvent((page: MessagePage) => {
     markChanged(id); // the page as first loaded is out of date
+    setStoredMessages(page.messages);
     setMessages(page.messages);
     resetOlder(page.olderCursor);
     confirmStored(page.messages);
@@ -426,6 +439,33 @@ export function ChatView({
     if (skillGone) takeBackUnsent();
   }, [skillGone]);
 
+  // Not sent, because a project setting it had to wait for could not be saved (a toast said
+  // so). A new message goes back into the box; anything else is left as it was before.
+  const notSent = error instanceof NotSentError;
+  // The message `submit` just added, or whether a repeated request had no answer to replace.
+  const lastRequest = useRef<{ added: SentText } | { unanswered: boolean } | null>(null);
+  const undoUnsent = useEffectEvent(() => {
+    const request = lastRequest.current;
+    const { edit } = live;
+    clearError();
+    // The first attempt of an edit: submitEdit puts everything back, with its box.
+    if (edit?.refused) return;
+    if (!request) return;
+    if ('added' in request) {
+      const { added } = request;
+      setMessages(messages.filter((m) => m.id !== added.id));
+      if (edit) live.setEdit({ ...edit, sent: edit.sent.filter((m) => m.id !== added.id) });
+      giveBack([added]);
+      if (messages.at(-2)?.role === 'user') setStopped(true);
+      if (titledBySend.current) setTitle(null);
+    } else if (request.unanswered) setStopped(true);
+  });
+  useEffect(() => {
+    // Once per error: clearError ends it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (notSent) undoUnsent();
+  }, [notSent]);
+
   // Browser back/forward shows this page with the messages it first had. Skipped once
   // something else happened here: the server checks an edit made on old messages anyway.
   const takeIfNewer = useEffectEvent((page: MessagePage) => {
@@ -477,6 +517,7 @@ export function ChatView({
     const messageId = generateId();
     startRequest(messageId);
     live.edit?.sent.push({ id: messageId, text, metadata });
+    lastRequest.current = { added: { id: messageId, text, metadata } };
     // `parts` rather than `text`: the message then joins the list in this very tick, so an
     // edit of the first message never shows an empty chat in between.
     return sendMessage({ id: messageId, role: 'user', parts: [{ type: 'text', text }], metadata });
@@ -528,7 +569,8 @@ export function ChatView({
     clearError();
     setFailedModelId(null);
     setEditing({ id: target, text, metadata });
-    toast.error(tErrors(edit.refused, { provider: '' }));
+    // NOT_SENT: the setting that could not be saved already has its own toast.
+    if (edit.refused !== 'NOT_SENT') toast.error(tErrors(edit.refused, { provider: '' }));
   }
 
   function regenerateLast() {
@@ -539,6 +581,7 @@ export function ChatView({
     if (last?.role === 'user' && (live.edit || unsaved.has(last.id))) return resend(last);
     live.keepSnapshot(messages);
     startRequest(null);
+    lastRequest.current = { unanswered: last?.role === 'user' };
     setEditing(null);
     setStopped(false);
     setFailedModelId(null);
@@ -554,6 +597,7 @@ export function ChatView({
     setFailedModelId(null);
     setEditing(null);
     startRequest(message.id);
+    lastRequest.current = { unanswered: true };
     void sendMessage({
       text: messageText(message),
       messageId: message.id,
@@ -629,6 +673,7 @@ export function ChatView({
     const stored = new Set(page.messages.map((m) => m.id));
     const unsent = messages.filter((m) => unsaved.has(m.id) && !stored.has(m.id));
     markChanged(id);
+    setStoredMessages(page.messages);
     setMessages([...page.messages, ...unsent]);
     resetOlder(page.olderCursor);
     confirmStored(page.messages);
@@ -662,7 +707,7 @@ export function ChatView({
   if (gone) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
-  const failure = error && !reloading && !skillGone
+  const failure = error && !reloading && !skillGone && !notSent
     ? {
         code: chatErrorCode(error),
         provider: failedModel ? tProviders(failedModel.provider) : '',
@@ -687,7 +732,7 @@ export function ChatView({
               <>
                 <Link
                   href={`/projects/${project.id}`}
-                  onClick={startNewChat}
+                  onClick={startNewChatOnClick}
                   className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex h-11 max-w-[45%] shrink-0 items-center rounded-sm px-1.5 text-sm focus-visible:outline-2"
                 >
                   <span className="truncate">{project.name}</span>

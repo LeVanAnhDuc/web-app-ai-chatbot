@@ -27,6 +27,9 @@ const fetchWithRefresh: typeof fetch = async (input, init) => {
   return res;
 };
 
+/** The request was never made, so the server knows nothing of the message. */
+export class NotSentError extends Error {}
+
 /**
  * Transport for `useChat`. The server loads the history itself, so the request
  * carries only the newest user message (none when regenerating) — never the
@@ -38,8 +41,11 @@ export function createChatTransport(opts: {
   isNew(): boolean;
   /** The project a new conversation is created in. */
   projectId?: string;
-  /** Something the answer depends on is still being saved: the request waits for it. */
-  ready?(): Promise<void>;
+  /**
+   * Something the answer depends on is still being saved: the request waits for it, and is
+   * not made at all (`NotSentError`) when this resolves false.
+   */
+  ready?(): Promise<boolean>;
   /**
    * Edit: the sent message a submit replaces, and the messages after it that go with it.
    * Until `onAccepted`; null for a plain send.
@@ -57,7 +63,7 @@ export function createChatTransport(opts: {
       return res;
     },
     prepareSendMessagesRequest: async ({ messages, trigger }) => {
-      await opts.ready?.();
+      if (opts.ready && !(await opts.ready())) throw new NotSentError();
       const body: ChatRequestBody = {
         conversationId: opts.conversationId,
         isNew: opts.isNew(),

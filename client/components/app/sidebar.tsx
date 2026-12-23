@@ -5,8 +5,9 @@ import { usePathname } from 'next/navigation';
 import { useRef, useState } from 'react';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { BrandMark } from '@/components/brand-mark';
-import { startNewChat } from '@/lib/new-chat';
+import { startNewChatOnClick } from '@/lib/new-chat';
 import { useOpenProject } from '@/lib/open-project';
+import { opensElsewhere } from '@/lib/opens-elsewhere';
 import { cn } from '@/lib/utils';
 import { AccountMenu } from './account-menu';
 import { ConversationList } from './conversation-list';
@@ -47,9 +48,9 @@ export function Sidebar({
         {/* The selected row only on `/`, the new-chat view. */}
         <Link
           href="/"
-          onClick={() => {
-            startNewChat();
-            onNavigate?.();
+          onClick={(e) => {
+            startNewChatOnClick(e);
+            if (!opensElsewhere(e)) onNavigate?.();
           }}
           aria-current={onNewChat ? 'page' : undefined}
           data-new-chat=""
@@ -70,7 +71,9 @@ export function Sidebar({
         </button>
         <Link
           href="/projects"
-          onClick={() => onNavigate?.()}
+          onClick={(e) => {
+            if (!opensElsewhere(e)) onNavigate?.();
+          }}
           aria-current={inProjects ? 'page' : undefined}
           className={cn(rowClass, inProjects && 'bg-primary-tint')}
         >

@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -236,6 +236,18 @@ describe('AppShell', () => {
     await u.click(button);
     expect(getNewChatNonce()).toBe(before + 1);
   });
+
+  it.each(['ctrlKey', 'metaKey', 'shiftKey', 'altKey'])(
+    'a new-chat click with %s opens elsewhere and leaves this chat alone',
+    async (key) => {
+      setup();
+      const before = getNewChatNonce();
+      const links = screen.getAllByRole('link', { name: messages.app.newChat });
+      expect(links).toHaveLength(2);
+      for (const link of links) fireEvent.click(link, { [key]: true });
+      expect(getNewChatNonce()).toBe(before);
+    },
+  );
 
   it('opens the account menu from the footer row: email, settings, divider, log out', async () => {
     const u = setup();

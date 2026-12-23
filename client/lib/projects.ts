@@ -58,17 +58,24 @@ export function useProject(id: string | null) {
 }
 
 /** Changes on their way to the server, by project. */
-const saving = new Map<string, Promise<unknown>>();
+const saving = new Map<string, Promise<boolean>>();
 
-/** Resolves once no change of the project is on its way, whatever became of it. */
-export async function projectSettled(id: string): Promise<void> {
-  while (saving.has(id)) await saving.get(id);
+/** Resolves once no change of the project is on its way: false when one of them failed. */
+export async function projectSettled(id: string): Promise<boolean> {
+  let saved = true;
+  for (let next = saving.get(id); next; next = saving.get(id)) saved = (await next) && saved;
+  return saved;
 }
 
 /** Runs one change; `projectSettled` waits for it. */
 function track<T>(id: string, change: Promise<T>): Promise<T> {
-  const all: Promise<unknown> = Promise.allSettled([saving.get(id), change]).then(() => {
+  const saved = change.then(
+    () => true,
+    () => false,
+  );
+  const all: Promise<boolean> = Promise.all([saving.get(id) ?? true, saved]).then((results) => {
     if (saving.get(id) === all) saving.delete(id);
+    return results.every(Boolean);
   });
   saving.set(id, all);
   return change;

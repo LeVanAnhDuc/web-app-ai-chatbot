@@ -1,6 +1,7 @@
 import type { InfiniteData } from '@tanstack/react-query';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationPage, ConversationSummary, ProjectDetail } from '@ai-chatbot/shared';
 import messages from '@/messages/vi.json';
@@ -35,8 +36,11 @@ import { Sidebar } from '@/components/app/sidebar';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
 import { SyncedChatView } from '@/components/chat/synced-chat-view';
 import type { ChatMessage } from '@/lib/chat-transport';
+import { ApiError } from '@/lib/api';
+import { markChanged } from '@/lib/changed-conversations';
 import { conversationsKey } from '@/lib/conversations';
 import { MODEL_STORAGE_KEY } from '@/lib/models';
+import { InstructionsCard } from './instructions-card';
 import { ProjectView } from './project-view';
 import { detail, renderPage } from './test-utils';
 
@@ -176,6 +180,16 @@ const projectRow = () =>
 const titlesOf = (data?: InfiniteData<ConversationPage>) =>
   data?.pages.flatMap((p) => p.items).map((c) => c.title);
 
+const answered = (modelId: string): ChatMessage[] => [
+  { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hỏi' }] },
+  {
+    id: 'a',
+    role: 'assistant',
+    parts: [{ type: 'text', text: 'đáp' }],
+    metadata: { modelId, status: 'complete' },
+  },
+];
+
 describe('chat on a project page', () => {
   it('turns into the chat in place: same stream, URL /c/<id>, projectId sent', async () => {
     const answer = streaming();
@@ -258,6 +272,90 @@ describe('chat on a project page', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 
+  describe('when a setting it waits for cannot be saved', () => {
+    let fail: () => void;
+    const SKILL = { id: 's1', name: 'dich', description: 'd', instructions: 'i' };
+    beforeEach(() => {
+      onPatch = () => new Promise((_, reject) => (fail = () => reject(new ApiError(0, null))));
+      const serve = apiFetch.getMockImplementation()!;
+      apiFetch.mockImplementation(async (url: string, init?: RequestInit) =>
+        url === '/skills' ? { skills: [SKILL] } : serve(url, init),
+      );
+      fetchMock.mockImplementation(async () => streaming().response);
+    });
+
+    it('gives the text and its skill back instead of sending', async () => {
+      const error = vi.spyOn(toast, 'error');
+      const { user } = openProject();
+      await user.click(await screen.findByRole('switch'));
+      await user.type(await box(), '/dich');
+      await user.click(await screen.findByRole('option', { name: /dich/ }));
+      await user.type(await box(), 'Hỏi ngay{Enter}');
+      await waitFor(async () => expect(await screen.findByRole('article')).toBeInTheDocument());
+      fail();
+      await waitFor(async () => expect(await box()).toHaveValue('Hỏi ngay'));
+      expect(screen.getByRole('button', { name: 'Bỏ skill /dich' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(error).toHaveBeenCalledExactlyOnceWith(messages.errors.NETWORK);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(main().getByRole('heading', { level: 1 })).toHaveTextContent('Luận văn thạc sĩ');
+
+      // Sending again works, and starts the conversation.
+      await user.type(await box(), '{Enter}');
+      expect(await screen.findByText('Phần đầu')).toBeInTheDocument();
+      expect(bodyOf(0)).toMatchObject({ isNew: true, skillId: 's1' });
+    });
+
+    it('an edit opens again with what was typed, and "tạo lại" keeps the answer', async () => {
+      const { user } = renderPage(
+        <Shell>
+          <InstructionsCard project={project} />
+          <SyncedChatView
+            id="c1"
+            initialMessages={answered('m3')}
+            initialOlderCursor={null}
+            initialTitle="T"
+            isNew={false}
+            project={{ id: 'p1', name: 'Luận văn thạc sĩ' }}
+          />
+        </Shell>,
+      );
+      await waitFor(() => expect(modelButton()).toHaveTextContent('Model m3'));
+      await user.click(await screen.findByRole('switch'));
+      await user.click(screen.getByRole('button', { name: messages.chat.edit }));
+      const edit = await screen.findByDisplayValue('hỏi');
+      await user.type(edit, ' lại');
+      await user.click(screen.getByRole('button', { name: messages.chat.sendAgain }));
+      fail();
+      expect(await screen.findByDisplayValue('hỏi lại')).toBeInTheDocument();
+      expect(screen.getByText('đáp')).toBeInTheDocument();
+      expect(await box()).toHaveValue('');
+
+      await user.click(screen.getByRole('button', { name: messages.chat.editCancel }));
+      await user.click(await screen.findByRole('switch'));
+      await user.click(screen.getByRole('button', { name: messages.chat.regenerate }));
+      fail();
+      expect(await screen.findByText('đáp')).toBeInTheDocument();
+      await waitFor(() => expect(modelButton()).toBeEnabled());
+      expect(screen.queryByText(messages.chat.stopped)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(await box()).toHaveValue('');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it('the project link opened in a new tab leaves the chat alone', async () => {
+    const answer = streaming();
+    fetchMock.mockResolvedValue(answer.response);
+    const { user } = openProject();
+    await user.type(await box(), 'Viết dàn ý{Enter}');
+    await screen.findByText('Phần đầu');
+    act(() => go(window.location.pathname));
+    fireEvent.click(topBar().getByRole('link'), { ctrlKey: true });
+    answer.finish();
+    expect(await screen.findByText('Phần đầu và phần cuối')).toBeInTheDocument();
+  });
+
   it('keeps a skill message that is refused in the box', async () => {
     fetchMock.mockResolvedValue(
       new Response('{"code":"VALIDATION_FAILED","fields":{"skillId":"SKILL_NOT_FOUND"}}', {
@@ -303,16 +401,6 @@ describe('conversations of a project', () => {
 });
 
 describe('a conversation of a project opened again', () => {
-  const answered = (modelId: string): ChatMessage[] => [
-    { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hỏi' }] },
-    {
-      id: 'a',
-      role: 'assistant',
-      parts: [{ type: 'text', text: 'đáp' }],
-      metadata: { modelId, status: 'complete' },
-    },
-  ];
-
   it('starts on the model of its last answer, and a pick there stays there', async () => {
     localStorage.setItem(MODEL_STORAGE_KEY, 'm1');
     const { user } = openChat({ initialMessages: answered('m3') });
@@ -321,6 +409,35 @@ describe('a conversation of a project opened again', () => {
     await user.click(await screen.findByRole('menuitemradio', { name: /Model m2/ }));
     expect(modelButton()).toHaveTextContent('Model m2');
     expect(localStorage.getItem(MODEL_STORAGE_KEY)).toBe('m1');
+  });
+
+  it('follows the newer messages when Back showed an out-of-date page', async () => {
+    markChanged('c1');
+    const serve = apiFetch.getMockImplementation()!;
+    const newer = answered('m1').map((m) => ({ ...m, id: `${m.id}2` }));
+    apiFetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === '/conversations/c1' ? { messages: newer, olderCursor: null } : serve(url, init),
+    );
+    openChat({ initialMessages: answered('m3') });
+    await waitFor(() => expect(modelButton()).toHaveTextContent('Model m1'));
+  });
+
+  it('but not once another model was picked', async () => {
+    markChanged('c1');
+    const serve = apiFetch.getMockImplementation()!;
+    let load!: () => void;
+    const newer = answered('m1').map((m) => ({ ...m, id: `${m.id}2` }));
+    apiFetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === '/conversations/c1'
+        ? new Promise((r) => (load = () => r({ messages: newer, olderCursor: null })))
+        : serve(url, init),
+    );
+    const { user } = openChat({ initialMessages: answered('m3') });
+    await waitFor(() => expect(modelButton()).toHaveTextContent('Model m3'));
+    await user.click(modelButton());
+    await user.click(await screen.findByRole('menuitemradio', { name: /Model m2/ }));
+    await act(async () => load());
+    expect(modelButton()).toHaveTextContent('Model m2');
   });
 
   it('falls back to the project default when that model is gone', async () => {
