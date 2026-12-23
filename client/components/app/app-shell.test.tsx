@@ -33,6 +33,13 @@ function setup() {
   return userEvent.setup({ delay: null });
 }
 
+const account = () => screen.getByRole('button', { name: `Tài khoản ${user.email}` });
+
+async function logout(u: ReturnType<typeof userEvent.setup>) {
+  await u.click(account());
+  await u.click(await screen.findByRole('menuitem', { name: messages.app.logout }));
+}
+
 let conversations: { id: string; title: string; lastMessageAt: string }[];
 let auth: Mock<(path: string, init?: RequestInit) => Promise<unknown>>;
 
@@ -111,7 +118,7 @@ describe('AppShell', () => {
     const clear = vi.spyOn(QueryClient.prototype, 'clear');
     const u = setup();
     await screen.findByText(messages.app.emptyHistory);
-    await u.click(screen.getByRole('button', { name: messages.app.logout }));
+    await logout(u);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
     await new Promise((r) => setTimeout(r, 50));
     const paths = apiFetch.mock.calls.map(([path]) => path as string);
@@ -136,7 +143,7 @@ describe('AppShell', () => {
     auth.mockRejectedValueOnce(new Error('network'));
     const u = setup();
     await screen.findByText(messages.app.emptyHistory);
-    await u.click(screen.getByRole('button', { name: messages.app.logout }));
+    await logout(u);
     await screen.findByRole('alert');
     expect(clear).not.toHaveBeenCalled();
   });
@@ -179,7 +186,7 @@ describe('AppShell', () => {
 
   it('logs out with POST /auth/logout and then replaces to /login', async () => {
     const u = setup();
-    await u.click(screen.getByRole('button', { name: messages.app.logout }));
+    await logout(u);
     expect(apiFetch).toHaveBeenCalledWith('/auth/logout', { method: 'POST' });
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
   });
@@ -187,13 +194,39 @@ describe('AppShell', () => {
   it('fails closed: stays, shows an alert and allows a retry when logout fails', async () => {
     auth.mockRejectedValueOnce(new Error('network'));
     const u = setup();
-    await u.click(screen.getByRole('button', { name: messages.app.logout }));
+    await logout(u);
     expect(await screen.findByRole('alert')).toHaveTextContent(messages.app.logoutFailed);
     expect(replace).not.toHaveBeenCalled();
 
-    await u.click(screen.getByRole('button', { name: messages.app.logout }));
+    await logout(u);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
     expect(auth).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens the account menu from the footer row: email, settings, divider, log out', async () => {
+    const u = setup();
+    expect(account()).toHaveAttribute('aria-haspopup', 'menu');
+    await u.click(account());
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByText(user.email)).toBeInTheDocument();
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      messages.app.settings,
+      messages.app.logout,
+    ]);
+    expect(within(menu).getByRole('separator')).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: messages.app.settings })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+  });
+
+  it('going to the settings from the drawer closes it', async () => {
+    const u = setup();
+    await u.click(screen.getByRole('button', { name: messages.app.openHistory }));
+    const dialog = await screen.findByRole('dialog');
+    await u.click(within(dialog).getByRole('button', { name: /Tài khoản/ }));
+    await u.click(await screen.findByRole('menuitem', { name: messages.app.settings }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('closes the drawer when a link inside it is activated', async () => {

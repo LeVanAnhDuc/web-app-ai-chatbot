@@ -5,6 +5,7 @@
     "login": "Đăng nhập",
     "register": "Tạo tài khoản",
     "newChat": "Cuộc chat mới",
+    "settings": "Cài đặt",
     "chat": "Cuộc chat",
     "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản."
   },
@@ -106,6 +107,8 @@
     "deleteCancel": "Huỷ",
     "notifications": "Thông báo",
     "logout": "Đăng xuất",
+    "account": "Tài khoản {email}",
+    "settings": "Cài đặt",
     "errorTitle": "Không tải được trang này",
     "errorBody": "Đã có lỗi khi hiển thị trang này. Thử lại, hoặc tải lại trang nếu lỗi vẫn còn.",
     "greeting": "Hôm nay bạn cần gì?"
@@ -220,6 +223,30 @@
     "cancel": "Huỷ",
     "create": "Tạo skill",
     "save": "Lưu"
+  },
+  "settings": {
+    "title": "Cài đặt",
+    "tabInstructions": "Chỉ dẫn riêng",
+    "tabSkills": "Skill",
+    "loading": "Đang tải…",
+    "retry": "Thử lại",
+    "instructionsLabel": "Bạn muốn AI biết gì và trả lời thế nào?",
+    "instructionsHint": "Áp dụng cho mọi cuộc chat, với mọi model.",
+    "instructionsLoadFailed": "Không tải được chỉ dẫn của bạn.",
+    "saveInstructions": "Lưu chỉ dẫn",
+    "saved": "Đã lưu chỉ dẫn",
+    "leaveTitle": "Rời đi mà chưa lưu?",
+    "leaveBody": "Thay đổi trong chỉ dẫn riêng chưa được lưu và sẽ mất.",
+    "stay": "Ở lại",
+    "leave": "Rời đi",
+    "skillsLead": "Skill là hướng dẫn viết sẵn. Gõ <b>/</b> trong ô chat để dùng cho một tin nhắn.",
+    "noSkills": "Chưa có skill nào",
+    "noSkillsHint": "Tạo một skill cho việc bạn hay nhờ AI làm, như dịch hay tóm tắt.",
+    "editSkill": "Sửa /{name}",
+    "deleteSkillOf": "Xoá /{name}",
+    "deleteTitle": "Xoá skill này?",
+    "deleteBody": "/{name} sẽ bị xoá. Tin nhắn đã dùng skill này không thay đổi.",
+    "deleteSkill": "Xoá skill"
   },
   "models": {
     "gemini-flash-lite": {
