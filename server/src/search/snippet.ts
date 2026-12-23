@@ -97,6 +97,9 @@ function bestSpan(found: Occurrence[], terms: number, size: number): Range {
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
+/** Text kept before the first match. Short: a phone row shows about 70 characters. */
+const LEAD = 24;
+
 /** How far a cut may move to land on a space instead of inside a word. */
 const WORD_SLACK = 12;
 
@@ -115,9 +118,8 @@ export function makeSnippet(
   if (flat.length <= size) return { text: flat, matches: merge(found) };
 
   const [from, to] = bestSpan(found, terms.length, size);
-  // The matches sit in the middle, unless the text begins or ends too close to them.
-  const centred = from - Math.floor((size - (to - from)) / 2);
-  let start = Math.max(0, Math.min(centred, flat.length - size));
+  // A little context before the matches, less when they need the whole window.
+  let start = Math.max(0, from - Math.min(LEAD, size - (to - from)));
   let end = Math.min(flat.length, start + size);
 
   const segments = graphemes.segment(flat);

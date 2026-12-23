@@ -19,7 +19,14 @@ const rowClass =
  * Shared by the fixed desktop sidebar and the mobile drawer: the "new chat" and search
  * rows, the conversation history, and the account footer.
  */
-export function Sidebar({ user, onNavigate }: { user: PublicUser; onNavigate?: () => void }) {
+export function Sidebar({
+  user,
+  onNavigate,
+}: {
+  user: PublicUser;
+  /** Something was opened; `message` when it is a single message, which then takes the focus. */
+  onNavigate?: (opened?: { message: boolean }) => void;
+}) {
   const t = useTranslations('app');
   const tSearch = useTranslations('search');
   const onNewChat = usePathname() === '/';
@@ -63,7 +70,7 @@ export function Sidebar({ user, onNavigate }: { user: PublicUser; onNavigate?: (
         />
         {/* The scrollbar (6px) and 2px of padding fill the 8px beside the rows. */}
         <div className="scrollbar-edge min-h-0 flex-1 overflow-y-auto pr-0.5 pb-2 pl-2">
-          <ConversationList onNavigate={onNavigate} />
+          <ConversationList onNavigate={() => onNavigate?.()} />
         </div>
       </nav>
       <div className="border-border relative flex items-center gap-2 border-t px-3 py-2">

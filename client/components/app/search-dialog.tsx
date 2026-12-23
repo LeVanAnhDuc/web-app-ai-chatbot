@@ -39,7 +39,7 @@ interface SearchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** A result was opened (the phone drawer closes with it). */
-  onNavigate?: () => void;
+  onNavigate?: (opened: { message: boolean }) => void;
   /** Gets the focus back when the dialog closes. */
   returnFocusRef: RefObject<HTMLElement | null>;
 }
@@ -72,7 +72,7 @@ export function SearchDialog({ open, onOpenChange, onNavigate, returnFocusRef }:
           onOpened={(row) => {
             openedMessage.current = row.group === 'message';
             onOpenChange(false);
-            onNavigate?.();
+            onNavigate?.({ message: openedMessage.current });
           }}
         />
       </DialogContent>

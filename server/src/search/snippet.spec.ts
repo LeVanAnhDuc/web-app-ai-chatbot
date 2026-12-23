@@ -54,6 +54,22 @@ describe('makeSnippet', () => {
     expect(s.text.length).toBeLessThanOrEqual(122);
   });
 
+  it.each([
+    ['in the middle', 'y '.repeat(200)],
+    ['at the end', ''],
+  ])(
+    'puts a match %s near the start, for two-line rows on phones',
+    (_n, tail) => {
+      const s = makeSnippet(`${'x '.repeat(200)}Cấu hình ${tail}`, [
+        'cau',
+        'hinh',
+      ]);
+      expect(cut(s.text, s.matches)).toEqual(['Cấu', 'hình']);
+      expect(s.matches[0]![0]).toBeLessThanOrEqual(25);
+      expect(s.matches[0]![0]).toBeGreaterThan(5);
+    },
+  );
+
   it('prefers the window with the most distinct words', () => {
     const text = `react react react ${'x '.repeat(200)}cấu hình cho react ${'y '.repeat(200)}`;
     const s = makeSnippet(text, ['cau', 'react']);
