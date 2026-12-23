@@ -15,6 +15,8 @@ interface ModelPickerProps {
   onChange: (id: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Said before the model name; also makes it one of two pickers, narrower on phones. */
+  label?: string;
 }
 
 function groupByProvider(models: ModelInfo[]): [ProviderId, ModelInfo[]][] {
@@ -29,7 +31,14 @@ function groupByProvider(models: ModelInfo[]): [ProviderId, ModelInfo[]][] {
 
 // Radix DropdownMenu radio group: arrows / Enter / Escape / focus return and the
 // menu*/aria-checked semantics come from Radix. Rate-limited models stay selectable (FR-05).
-export function ModelPicker({ models, value, onChange, open, onOpenChange }: ModelPickerProps) {
+export function ModelPicker({
+  models,
+  value,
+  onChange,
+  open,
+  onOpenChange,
+  label,
+}: ModelPickerProps) {
   const t = useTranslations();
   const baseId = useId();
   const empty = models.length === 0;
@@ -38,7 +47,11 @@ export function ModelPicker({ models, value, onChange, open, onOpenChange }: Mod
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger
         disabled={empty}
-        className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-full px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60"
+        aria-label={label && value ? `${label}: ${value.label}` : undefined}
+        className={cn(
+          'inline-flex min-h-11 min-w-0 items-center gap-2 rounded-full px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60',
+          label && 'max-[699px]:border max-[699px]:border-border max-[699px]:text-xs',
+        )}
       >
         {value ? (
           <>
@@ -48,7 +61,7 @@ export function ModelPicker({ models, value, onChange, open, onOpenChange }: Mod
         ) : (
           <span>{t(empty ? 'chat.noModels' : 'chat.chooseModel')}</span>
         )}
-        <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <ChevronDownIcon aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground', label && 'max-[699px]:hidden')} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content

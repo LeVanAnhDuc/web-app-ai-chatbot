@@ -23,9 +23,11 @@ export interface ComposerMenuItem {
 /** The composer's "+" button and its menu, opening upward. */
 export function ComposerMenu({
   items,
+  disabled,
   onPicked,
 }: {
   items: ComposerMenuItem[];
+  disabled?: boolean;
   /** After a pick, once the menu let go of the focus (dismissing gives it back to "+"). */
   onPicked(): void;
 }) {
@@ -35,7 +37,8 @@ export function ComposerMenu({
     <DropdownMenu modal={false} onOpenChange={(open) => open && (picked.current = false)}>
       <DropdownMenuTrigger
         aria-label={t('add')}
-        className="hover:bg-accent focus-visible:outline-ring data-[state=open]:bg-accent inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-2"
+        disabled={disabled}
+        className="disabled:cursor-not-allowed disabled:opacity-40 hover:bg-accent focus-visible:outline-ring data-[state=open]:bg-accent inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-2"
       >
         <PlusIcon aria-hidden="true" className="size-5" />
       </DropdownMenuTrigger>

@@ -9,8 +9,9 @@ export interface ErrorPanelProps {
   code: ChatErrorCode;
   /** Display label of the provider that failed ("Gemini"), used inside the ICU title. */
   provider: string;
-  onRetry(): void;
-  onSwitchModel(): void;
+  /** Without it there is no such button, e.g. on one of two compared answers. */
+  onRetry?(): void;
+  onSwitchModel?(): void;
 }
 
 /** Sending the same thing again cannot succeed: the reader has to change the message or model. */
@@ -24,8 +25,10 @@ const NOT_RETRYABLE: ReadonlySet<ChatErrorCode> = new Set([
 /** Inline, under the failed reply (MASTER "Error panel"): what happened, what to do. */
 export function ErrorPanel({ code, provider, onRetry, onSwitchModel }: ErrorPanelProps) {
   const t = useTranslations();
-  const hasBody = t.has(`errorBodies.${code}`);
-  const providerError = code.startsWith('PROVIDER_');
+  const retry = !NOT_RETRYABLE.has(code) && onRetry;
+  const switchModel = code.startsWith('PROVIDER_') && onSwitchModel;
+  // The body says what the buttons do.
+  const hasBody = (retry || switchModel) && t.has(`errorBodies.${code}`);
 
   return (
     <div
@@ -37,20 +40,22 @@ export function ErrorPanel({ code, provider, onRetry, onSwitchModel }: ErrorPane
         <span>{t(`errors.${code}`, { provider })}</span>
       </p>
       {hasBody && <p className="mt-1 text-sm">{t(`errorBodies.${code}`)}</p>}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {!NOT_RETRYABLE.has(code) && (
-          <Button type="button" variant="ghost" onClick={onRetry}>
-            <RotateCcwIcon aria-hidden="true" />
-            {t('chat.retry')}
-          </Button>
-        )}
-        {providerError && (
-          <Button type="button" variant="ghost" onClick={onSwitchModel}>
-            <ArrowLeftRightIcon aria-hidden="true" />
-            {t('chat.switchModel')}
-          </Button>
-        )}
-      </div>
+      {(retry || switchModel) && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {retry && (
+            <Button type="button" variant="ghost" onClick={retry}>
+              <RotateCcwIcon aria-hidden="true" />
+              {t('chat.retry')}
+            </Button>
+          )}
+          {switchModel && (
+            <Button type="button" variant="ghost" onClick={switchModel}>
+              <ArrowLeftRightIcon aria-hidden="true" />
+              {t('chat.switchModel')}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

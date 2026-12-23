@@ -36,6 +36,7 @@ export function chatErrorCode(error: unknown): ChatErrorCode {
       return (
         fieldCode(body.fields, 'skillId') ??
         fieldCode(body.fields, 'modelId') ??
+        fieldCode(body.fields, 'modelIds') ??
         fieldCode(body.fields, 'message') ??
         code
       );
