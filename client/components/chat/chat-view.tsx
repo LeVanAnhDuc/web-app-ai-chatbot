@@ -3,7 +3,7 @@
 import { useChat } from '@ai-sdk/react';
 import { generateId } from 'ai';
 import { useTranslations } from 'next-intl';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { makeTitle } from '@ai-chatbot/shared';
@@ -18,7 +18,7 @@ import { useModels, useSelectedModel } from '@/lib/models';
 import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
 import { markRateLimited } from '@/lib/rate-limited-models';
 import { useConversationTitle } from '@/lib/use-conversation-title';
-import { Composer } from './composer';
+import { Composer, type ComposerHandle } from './composer';
 import { ConversationGone } from './conversation-gone';
 import { MessageList } from './message-list';
 import { ModelPicker } from './model-picker';
@@ -42,6 +42,13 @@ export interface ChatViewProps {
 /** An edit the server has not accepted yet: every send still has to name what it replaces. */
 interface PendingEdit {
   target: string;
+  /**
+   * The newest message known to be stored when the edit was made. Retries keep it: the
+   * server compares it with what it has before deleting anything (invariant 19).
+   */
+  lastKnownId: string;
+  /** The edited message, then any typed after it while the edit was unconfirmed. */
+  sent: { id: string; text: string }[];
   /** An attempt ended without an answer from the server, so it may have gone through. */
   uncertain: boolean;
   /** The server turned the first attempt down, so nothing was deleted. */
@@ -176,6 +183,12 @@ export function ChatView({
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   // Messages the server never confirmed: they may not be stored, so they cannot be edited.
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(() => new Set());
+  /** The server's copy shows these messages, so they can be edited. */
+  function confirmStored(stored: ChatMessage[]) {
+    const ids = new Set(stored.map((m) => m.id));
+    setUnsaved((unsavedIds) => new Set([...unsavedIds].filter((x) => !ids.has(x))));
+  }
+  const composer = useRef<ComposerHandle | null>(null);
   // The error of an edit whose target is gone (edited or deleted elsewhere).
   const [staleEdit, setStaleEdit] = useState<unknown>(null);
 
@@ -184,7 +197,7 @@ export function ChatView({
       conversationId: id,
       getModelId: () => live.modelId,
       isNew: () => live.isNew,
-      getReplaceFrom: () => live.edit?.target ?? null,
+      getEdit: () => live.edit,
       onAccepted: () => {
         live.setEdit(null);
         const sent = live.takeSending();
@@ -208,7 +221,7 @@ export function ChatView({
           const http = chatErrorStatus(e);
           const code = chatErrorCode(e);
           if (http === 404) setStaleEdit(e);
-          const refused = http === 400 || (http === 409 && code !== 'CHAT_DUPLICATE');
+          const refused = http === 400 || (http === 409 && code === 'CHAT_BUSY');
           live.failEdit(refused ? code : null);
         }
       },
@@ -248,28 +261,61 @@ export function ChatView({
   // CHAT_DUPLICATE: this message already has its stored answer (another tab, or a retry
   // that did reach the server). Nothing to retry; show what is stored instead (design 5.3).
   // If loading the stored answer fails, the normal error panel (with retry) takes over.
-  // The same goes for an edit whose target is gone: the 404 is about that message, so look
-  // at what is stored before saying the whole conversation is gone.
+  // The same goes for an edit whose target is gone (the 404 is about that message, so look
+  // at what is stored before saying the whole conversation is gone) and for one made on
+  // out-of-date messages (CONVERSATION_CHANGED, nothing deleted).
   const [reloadFailure, setReloadFailure] = useState<{ error: unknown; gone: boolean } | null>(
     null,
   );
   const reloadFailed = reloadFailure !== null && reloadFailure.error === error;
   const targetGone = error !== undefined && staleEdit === error;
+  const conflict = error !== undefined && chatErrorCode(error) === 'CONVERSATION_CHANGED';
   const reloading =
     error !== undefined &&
-    (chatErrorCode(error) === 'CHAT_DUPLICATE' || targetGone) &&
+    (chatErrorCode(error) === 'CHAT_DUPLICATE' || targetGone || conflict) &&
     !reloadFailed;
+
+  /** Nothing typed is lost to a reload: what `stored` does not have is sent or given back. */
+  const recoverTexts = useEffectEvent((stored: ChatMessage[], edit: PendingEdit) => {
+    const ids = new Set(stored.map((m) => m.id));
+    const lost = edit.sent.filter((m) => !ids.has(m.id));
+    const [first] = lost;
+    if (!first) return;
+    if (lost.length < edit.sent.length) {
+      // The edit did go through; only what was typed after it is missing.
+      if (lost.length === 1 && first === edit.sent.at(-1) && selected !== null) {
+        void submit(first.text);
+        return;
+      }
+      composer.current?.putBack(lost.map((m) => m.text).join('\n\n'));
+      toast(t('putBack'));
+      return;
+    }
+    toast(t('changedElsewhere'));
+    const reopen = ids.has(edit.target);
+    const rest = reopen ? lost.slice(1) : lost;
+    if (rest.length > 0) composer.current?.putBack(rest.map((m) => m.text).join('\n\n'));
+    if (reopen) setEditing({ id: edit.target, text: first.text });
+  });
+  const takeStored = useEffectEvent((page: MessagePage) => {
+    setMessages(page.messages);
+    resetOlder(page.olderCursor);
+    confirmStored(page.messages);
+  });
   useEffect(() => {
     if (!reloading) return;
     let cancelled = false;
-    apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}`)
+    const edit = live.edit;
+    // Around the edited message: it may be further back than the newest page, and its box
+    // can only open again when it is on screen.
+    const around = edit ? `?${new URLSearchParams({ around: edit.target })}` : '';
+    apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}${around}`)
       .then((res) => {
         if (cancelled) return;
-        setMessages(res.messages);
-        resetOlder(res.olderCursor);
+        takeStored(res);
         live.setEdit(null);
         clearError();
-        if (targetGone) toast(t('changedElsewhere'));
+        if (edit) recoverTexts(res.messages, edit);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -278,7 +324,7 @@ export function ChatView({
     return () => {
       cancelled = true;
     };
-  }, [reloading, targetGone, error, id, live, t, setMessages, clearError, resetOlder]);
+  }, [reloading, error, id, live, clearError]);
 
   // Announce completion once instead of per token (the reply text is not a live region).
   const busy = status === 'submitted' || status === 'streaming';
@@ -302,6 +348,7 @@ export function ChatView({
     live.queueActivity({ id, title: chatTitle });
     const messageId = generateId();
     live.setSending(messageId);
+    live.edit?.sent.push({ id: messageId, text });
     // `parts` rather than `text`: the message then joins the list in this very tick, so an
     // edit of the first message never shows an empty chat in between.
     return sendMessage({ id: messageId, role: 'user', parts: [{ type: 'text', text }] });
@@ -318,11 +365,19 @@ export function ChatView({
     const target = editing.id;
     const before = messages;
     const previous = live.edit;
-    const edit: PendingEdit = { target, uncertain: false, refused: null };
+    const edit: PendingEdit = {
+      target,
+      lastKnownId:
+        previous?.lastKnownId ?? all.findLast((m) => !unsaved.has(m.id))?.id ?? target,
+      sent: [],
+      uncertain: false,
+      refused: null,
+    };
     const at = messages.findIndex((m) => m.id === target);
     const undoOlder = olderPages.truncateFrom(target);
     setMessages(at === -1 ? [] : messages.slice(0, at));
     live.setEdit(edit);
+    composer.current?.focus(); // the box that has it is about to go
     await submit(text);
     if (edit.refused === null) return;
     // Turned down before anything was deleted: everything comes back, and so does the box
@@ -343,7 +398,8 @@ export function ChatView({
     // messages, so ask for the edit again rather than for a new answer to them.
     if (last?.role === 'user' && live.edit) return resend(last);
     live.keepSnapshot(messages);
-    live.setSending(null);
+    // Stopped before the server confirmed it: an accepted request for its answer does.
+    live.setSending(last?.role === 'user' && unsaved.has(last.id) ? last.id : null);
     setEditing(null);
     setStopped(false);
     setFailedModelId(null);
@@ -414,17 +470,33 @@ export function ChatView({
 
   /** `page` runs from before `messageId` to the newest message; the live ones stay as they are. */
   function showAround(page: MessagePage, messageId: string): boolean {
-    const live = new Set(messages.map((m) => m.id));
-    const firstLive = page.messages.findIndex((m) => live.has(m.id));
-    const before = firstLive === -1 ? page.messages : page.messages.slice(0, firstLive);
-    if (before.some((m) => m.id === messageId)) {
+    // What an unconfirmed edit replaces is off the screen and stays off (invariant 18).
+    const cut = live.edit ? page.messages.findIndex((m) => m.id === live.edit?.target) : -1;
+    const usable = cut === -1 ? page.messages : page.messages.slice(0, cut);
+    if (!usable.some((m) => m.id === messageId)) return false;
+
+    const ids = new Set(messages.map((m) => m.id));
+    const firstLive = usable.findIndex((m) => ids.has(m.id));
+    const before = firstLive === -1 ? usable : usable.slice(0, firstLive);
+    // Only a page that reaches the live messages may go in front of them.
+    const joins = firstLive !== -1 || cut !== -1;
+    if (joins && before.some((m) => m.id === messageId)) {
       olderPages.showAround({ messages: before, olderCursor: page.olderCursor });
+      confirmStored(page.messages);
       return true;
     }
-    // Written in another tab after this one loaded: start over from what is stored.
-    if (busy || !page.messages.some((m) => m.id === messageId)) return false;
-    setMessages(page.messages);
+    // Changed in another tab after this one loaded: start over from what is stored, plus
+    // what never got there.
+    if (busy || live.edit) return false;
+    const stored = new Set(page.messages.map((m) => m.id));
+    const unsent = messages.filter((m) => unsaved.has(m.id) && !stored.has(m.id));
+    setMessages([...page.messages, ...unsent]);
     resetOlder(page.olderCursor);
+    confirmStored(page.messages);
+    if (unsent.length === 0) {
+      setStopped(false);
+      clearError();
+    }
     return true;
   }
 
@@ -447,9 +519,7 @@ export function ChatView({
     );
 
   // A missing edit target only means "gone" once reading the conversation said so too.
-  const gone = targetGone
-    ? reloadFailed && reloadFailure.gone
-    : chatErrorStatus(error) === 404;
+  const gone = reloadFailed ? reloadFailure.gone : !targetGone && chatErrorStatus(error) === 404;
   if (gone) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
@@ -512,6 +582,7 @@ export function ChatView({
       )}
       <div className="shrink-0 px-2 pb-2">
         <Composer
+          ref={composer}
           onSend={send}
           onStop={() => void stopAnswer()}
           streaming={busy}

@@ -32,8 +32,11 @@ export function createChatTransport(opts: {
   conversationId: string;
   getModelId(): string;
   isNew(): boolean;
-  /** Edit: the sent message a submit replaces, until `onAccepted`; null for a plain send. */
-  getReplaceFrom(): string | null;
+  /**
+   * Edit: the sent message a submit replaces, and the newest message known to be stored
+   * when the edit was made. Until `onAccepted`; null for a plain send.
+   */
+  getEdit(): { target: string; lastKnownId: string } | null;
   /** The server took the request (HTTP 200): the message is stored, the answer is on its way. */
   onAccepted?(): void;
 }): DefaultChatTransport<ChatMessage> {
@@ -61,8 +64,11 @@ export function createChatTransport(opts: {
             part.type === 'text' ? [{ type: 'text' as const, text: part.text }] : [],
           ),
         };
-        const replaceFrom = opts.getReplaceFrom();
-        if (replaceFrom !== null) body.replaceFrom = replaceFrom;
+        const edit = opts.getEdit();
+        if (edit) {
+          body.replaceFrom = edit.target;
+          body.lastKnownId = edit.lastKnownId;
+        }
       }
       return { body };
     },

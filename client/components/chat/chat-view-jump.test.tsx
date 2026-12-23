@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ModelInfo } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,6 +102,11 @@ function setup(url: string) {
 }
 const target = (id: string) => document.querySelector<HTMLElement>(`[data-message-id="${id}"]`)!;
 
+const shownIds = () =>
+  [...document.querySelectorAll('[data-message-id]')].map((el) =>
+    el.getAttribute('data-message-id'),
+  );
+
 describe('ChatView: opening at a message (?m=)', () => {
   it('scrolls to a loaded message, focuses it, outlines it for 2 seconds and cleans the URL', async () => {
     vi.useFakeTimers();
@@ -156,6 +162,46 @@ describe('ChatView: opening at a message (?m=)', () => {
     await waitFor(() => expect(window.location.search).toBe(''));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText('tin u7')).toBeInTheDocument();
+  });
+
+  it('replaces the live messages when the page shares none of them', async () => {
+    fetchMock.mockImplementation(async () => around(['u8', 'a8', 'u9', 'a9'], true, 'c9'));
+    setup(`/c/${ID}?m=u9`);
+    await waitFor(() => expect(target('u9')).toHaveFocus());
+    expect(shownIds()).toEqual(['u8', 'a8', 'u9', 'a9']);
+  });
+
+  describe('while an edit is unconfirmed', () => {
+    /** Edits u5 and loses the request, then opens `?m=<id>`. */
+    async function jumpDuringEdit(id: string, page: string[]) {
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.endsWith('/chat')) throw new TypeError('Failed to fetch');
+        return around(page, true);
+      });
+      setup(`/c/${ID}`);
+      const u = userEvent.setup({ delay: null });
+      const row = target('u5').closest<HTMLElement>('[data-message-row]')!;
+      await u.click(within(row).getByRole('button', { name: t.edit }));
+      await u.clear(screen.getByRole('textbox', { name: t.edit }));
+      await u.type(screen.getByRole('textbox', { name: t.edit }), 'mới{Enter}');
+      await screen.findByRole('alert');
+      go(`/c/${ID}?m=${id}`);
+    }
+
+    it('does not bring back the messages it replaces', async () => {
+      await jumpDuringEdit('u1', ['u1', 'a1', ...LIVE]);
+      await waitFor(() => expect(target('u1')).toHaveFocus());
+      expect(shownIds().slice(0, 2)).toEqual(['u1', 'a1']);
+      expect(shownIds()).toHaveLength(3);
+      expect(screen.getByText('mới')).toBeInTheDocument();
+    });
+
+    it('cannot open one of them', async () => {
+      await jumpDuringEdit('u7', ['u1', 'a1', ...LIVE]);
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(t.jumpFailed));
+      expect(shownIds()).toHaveLength(1);
+      expect(screen.getByText('mới')).toBeInTheDocument();
+    });
   });
 
   it('jumps again when the same result is opened a second time', async () => {

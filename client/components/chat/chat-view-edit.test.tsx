@@ -151,6 +151,7 @@ describe('ChatView: editing a sent message', () => {
       trigger: 'submit-message',
       isNew: false,
       replaceFrom: 'u3',
+      lastKnownId: 'a3',
       message: { parts: [{ type: 'text', text: 'mới' }] },
     });
     expect(body.message.id).not.toBe('u3');
@@ -273,6 +274,188 @@ describe('ChatView: editing a sent message', () => {
     const { user: u } = setup();
     await edit(u, 'hỏi u3', 'mới');
     expect(await screen.findByText(t.goneTitle)).toBeInTheDocument();
+  });
+
+  const conflict = () => json({ code: 'CONVERSATION_CHANGED' }, 409);
+  /** `/chat` answers in turn; reading the conversation gives `stored`. */
+  function serveStored(stored: ChatMessage[], ...answers: (() => Response | Promise<Response>)[]) {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/chat') ? answers.shift()!() : json({ messages: stored, olderCursor: null }),
+    );
+  }
+  const composer = () => screen.getByRole('textbox', { name: t.composerLabel });
+  const BASE = [user('u2'), reply('a2'), user('u3'), reply('a3')];
+
+  it('changed elsewhere: shows what is stored and reopens the box with the typed text', async () => {
+    serveStored([...BASE, user('u4'), reply('a4')], conflict, () => streamResponse('mới-đáp'));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(t.changedElsewhere));
+    expect(screen.getByText('hỏi u4')).toBeInTheDocument();
+    expect(editBox()).toHaveValue('mới');
+    expect(editBox()).toHaveFocus();
+    // The count is right now, and the next try knows the newest message.
+    expect(screen.getByText('3 tin phía sau sẽ bị xoá và hỏi lại.')).toBeInTheDocument();
+    expect(String(fetchMock.mock.calls[1][0])).toContain('?around=u3');
+    await u.type(editBox(), '{Enter}');
+    await screen.findByText('mới-đáp');
+    expect(chatBodies()[1]).toMatchObject({ replaceFrom: 'u3', lastKnownId: 'a4' });
+  });
+
+  it('changed elsewhere and the message is gone: the typed text goes to the composer', async () => {
+    serveStored([user('u9'), reply('a9')], () => json({ code: 'NOT_FOUND' }, 404));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await waitFor(() => expect(composer()).toHaveValue('mới'));
+    expect(composer()).toHaveFocus();
+    expect(toast).toHaveBeenCalledWith(t.changedElsewhere);
+  });
+
+  it('a retry keeps naming the newest message from before the first try', async () => {
+    serve(lost, lost, () => streamResponse('mới-đáp'));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u2', 'mới');
+    await u.click(within(await screen.findByRole('alert')).getByRole('button', { name: t.retry }));
+    await waitFor(() => expect(chatBodies()).toHaveLength(2));
+    await screen.findByRole('alert');
+    await u.type(composer(), 'khác{Enter}');
+    await screen.findByText('mới-đáp');
+    expect(chatBodies().map((b) => b.lastKnownId)).toEqual(['a3', 'a3', 'a3']);
+  });
+
+  it('a message the server never confirmed is not named as the newest', async () => {
+    serve(lost, () => streamResponse('mới-đáp'));
+    const { user: u } = setup();
+    await u.type(composer(), 'tiếp{Enter}');
+    await screen.findByRole('alert');
+    await edit(u, 'hỏi u2', 'mới');
+    await screen.findByText('mới-đáp');
+    expect(chatBodies()[1].lastKnownId).toBe('a3');
+  });
+
+  it('names an answer known only from the stream', async () => {
+    serve(
+      () => streamResponse('mới-1'),
+      () => streamResponse('mới-2'),
+    );
+    const { user: u } = setup();
+    await u.type(composer(), 'tiếp{Enter}');
+    await screen.findByText('mới-1');
+    await edit(u, 'hỏi u2', 'mới');
+    await screen.findByText('mới-2');
+    expect(chatBodies()[1].lastKnownId).toBe('r-mới-1');
+  });
+
+  it('sends a new message after all when the unconfirmed edit turns out to be stored', async () => {
+    let stored: ChatMessage[] = [];
+    const answers = [
+      lost,
+      () => json({ code: 'NOT_FOUND' }, 404),
+      () => streamResponse('mới-đáp'),
+    ];
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/chat') ? answers.shift()!() : json({ messages: stored, olderCursor: null }),
+    );
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await screen.findByRole('alert');
+    const n1 = { ...user('n1'), id: chatBodies()[0].message.id };
+    stored = [user('u2'), reply('a2'), n1, reply('a8')];
+    await u.type(composer(), 'khác{Enter}');
+    await screen.findByText('mới-đáp');
+    const last = chatBodies()[2];
+    expect(last.message.parts).toEqual([{ type: 'text', text: 'khác' }]);
+    expect(last).not.toHaveProperty('replaceFrom');
+    expect(last).not.toHaveProperty('lastKnownId');
+    expect(screen.getByText('khác')).toBeInTheDocument();
+    expect(screen.getByText('đáp a8')).toBeInTheDocument();
+    expect(toast).not.toHaveBeenCalled();
+    expect(editButton('khác')).toBeEnabled();
+  });
+
+  it('gives back both texts when an unconfirmed edit and a later message meet a change', async () => {
+    serveStored([...BASE, user('u4'), reply('a4')], lost, conflict);
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await screen.findByRole('alert');
+    await u.type(composer(), 'khác{Enter}');
+    await waitFor(() => expect(editBox()).toHaveValue('mới'));
+    expect(composer()).toHaveValue('khác');
+    expect(toast).toHaveBeenCalledWith(t.changedElsewhere);
+  });
+
+  it('unlocks a message once the stored conversation shows it', async () => {
+    let stored: ChatMessage[] = [];
+    const answers = [lost, () => json({ code: 'CHAT_DUPLICATE' }, 409)];
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/chat') ? answers.shift()!() : json({ messages: stored, olderCursor: null }),
+    );
+    const { user: u } = setup();
+    await u.type(composer(), 'hỏi z1{Enter}');
+    const alert = await screen.findByRole('alert');
+    expect(editButton('hỏi z1')).toBeDisabled();
+    stored = [...BASE, { ...user('z1'), id: chatBodies()[0].message.id }, reply('b1')];
+    await u.click(within(alert).getByRole('button', { name: t.retry }));
+    await screen.findByText('đáp b1');
+    expect(editButton('hỏi z1')).toBeEnabled();
+  });
+
+  it('unlocks a message stopped before confirmation once "Tạo lại" is accepted', async () => {
+    fetchMock.mockImplementationOnce(
+      (_url: string, init: RequestInit) =>
+        new Promise((_, reject) =>
+          init.signal!.addEventListener('abort', () =>
+            reject(new DOMException('x', 'AbortError')),
+          ),
+        ),
+    );
+    const { user: u } = setup();
+    await u.type(composer(), 'hỏi z1{Enter}');
+    await u.click(await screen.findByRole('button', { name: t.stop }));
+    await screen.findByRole('button', { name: t.regenerate });
+    expect(editButton('hỏi z1')).toBeDisabled();
+    serve(() => streamResponse('mới-đáp'));
+    await u.click(screen.getByRole('button', { name: t.regenerate }));
+    await screen.findByText('mới-đáp');
+    expect(editButton('hỏi z1')).toBeEnabled();
+  });
+
+  it('moves focus to the composer after sending an edit', async () => {
+    serve(() => streamResponse('mới-đáp'));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    expect(composer()).toHaveFocus();
+    await screen.findByText('mới-đáp');
+    expect(composer()).toHaveFocus();
+  });
+
+  it('scrolls the opened box fully into view, and keeps it there while the content grows', async () => {
+    // The row of the box is 200px high, 60px of it above the visible part.
+    const resized: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          resized.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(1540);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(2000);
+    const { user: u, container } = setup();
+    const scroller = container.querySelector<HTMLElement>('[data-chat-scroller]')!;
+    scroller.scrollTop = 1600;
+    await u.click(editButton('hỏi u3'));
+    expect(scroller.scrollTop).toBeLessThanOrEqual(1540);
+    expect(scroller.scrollTop + 400).toBeGreaterThanOrEqual(1740);
+    const at = scroller.scrollTop;
+    act(() => resized.forEach((cb) => cb()));
+    expect(scroller.scrollTop).toBe(at);
   });
 
   it('"Tạo lại" after stopping an edit the server never confirmed sends the edit again', async () => {

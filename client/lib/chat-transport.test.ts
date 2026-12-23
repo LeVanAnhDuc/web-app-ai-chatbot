@@ -45,7 +45,7 @@ function setup(isNew = true, over: Partial<Parameters<typeof createChatTransport
     conversationId: 'c-1',
     getModelId: () => 'gemini-flash-lite',
     isNew: () => isNew,
-    getReplaceFrom: () => null,
+    getEdit: () => null,
     ...over,
   });
 }
@@ -115,7 +115,7 @@ describe('createChatTransport', () => {
 
   it('names the message a submit replaces, but not on regenerate', async () => {
     fetchMock.mockImplementation(async () => streamResponse());
-    const transport = setup(false, { getReplaceFrom: () => 'm-0' });
+    const transport = setup(false, { getEdit: () => ({ target: 'm-0', lastKnownId: 'm-1' }) });
     const common = { chatId: 'c-1', messages: history, messageId: undefined, abortSignal: undefined };
     await transport.sendMessages({ ...common, trigger: 'submit-message' });
     await transport.sendMessages({ ...common, trigger: 'regenerate-message' });
