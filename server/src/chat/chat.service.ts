@@ -17,11 +17,18 @@ import {
 } from '../ai/provider-errors.js';
 import { ApiException } from '../common/api-exception.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
-import type { StoredAssistant } from '../conversations/conversations.service.js';
+import type {
+  NewUserMessage,
+  SkillCopy,
+  StoredAssistant,
+} from '../conversations/conversations.service.js';
+import { SkillsService } from '../skills/skills.service.js';
+import { UsersService } from '../users/users.service.js';
 import { messageText } from './chat-request.dto.js';
 import type { ChatRequestDto } from './chat-request.dto.js';
 import { ConversationLock } from './conversation-lock.js';
 import { buildContext } from './context.js';
+import { buildSystemPrompt } from './system-prompt.js';
 
 export interface ChatTimeouts {
   /** No text this long after the call started -> PROVIDER_TIMEOUT (NFR-REL-01). */
@@ -47,6 +54,8 @@ interface Turn {
   modelId: string;
   model: Parameters<typeof streamText>[0]['model'];
   messages: ModelMessage[];
+  /** The system prompt; undefined sends none. */
+  instructions: string | undefined;
   /** Regenerate only: the assistant message this answer may replace. */
   replaceId: string | undefined;
   regenerate: boolean;
@@ -72,6 +81,8 @@ export class ChatService {
   constructor(
     private readonly catalog: ModelCatalog,
     private readonly conversations: ConversationsService,
+    private readonly users: UsersService,
+    private readonly skills: SkillsService,
   ) {}
 
   /** Test-only: shorten the provider timeouts; no argument restores the defaults. */
@@ -100,12 +111,16 @@ export class ChatService {
     const regenerate = body.trigger === 'regenerate-message';
     const message = regenerate ? undefined : body.message!;
 
-    const text = message ? messageText(message) : '';
+    const turn: NewUserMessage | undefined = message && {
+      id: message.id,
+      text: messageText(message),
+      skill: await this.skillFor(userId, id, message.id, body.skillId),
+    };
     // A conversation created here already holds its first user message.
     const userSaved = await this.ensureOwned(
       userId,
       id,
-      body.isNew && message ? { id: message.id, text } : undefined,
+      body.isNew ? turn : undefined,
     );
 
     if (!this.lock.tryAcquire(id)) {
@@ -120,8 +135,8 @@ export class ChatService {
 
     try {
       let replaceId: string | undefined;
-      if (message) {
-        if (!userSaved) await this.saveUserTurn(id, message.id, text);
+      if (turn) {
+        if (!userSaved) await this.saveUserTurn(id, turn);
       } else {
         const last = await this.conversations.lastMessage(id);
         if (!last) throw new ApiException(400, { code: 'VALIDATION_FAILED' });
@@ -142,6 +157,11 @@ export class ChatService {
         modelId: body.modelId,
         model: resolved.model,
         messages: await convertToModelMessages(context),
+        // Read on every turn, so a change applies to the very next answer.
+        instructions: buildSystemPrompt({
+          accountInstructions: await this.users.getInstructions(userId),
+          skill: await this.conversations.lastUserSkill(id),
+        }),
         replaceId,
         regenerate,
         release,
@@ -149,6 +169,32 @@ export class ChatService {
     } finally {
       release();
     }
+  }
+
+  /**
+   * The copy to store with a new message that calls a skill. A retry of a
+   * message that is already stored keeps the copy it was stored with, so there
+   * the skill may be gone by now.
+   */
+  private async skillFor(
+    userId: string,
+    conversationId: string,
+    messageId: string,
+    skillId: string | undefined,
+  ): Promise<SkillCopy | undefined> {
+    if (skillId === undefined) return undefined;
+    const skill = await this.skills.findOwned(userId, skillId);
+    if (skill) return { name: skill.name, instructions: skill.instructions };
+    // Ownership first: findMessage alone would tell whether an id exists in
+    // someone else's conversation.
+    const stored =
+      (await this.conversations.findOwned(userId, conversationId)) &&
+      (await this.conversations.findMessage(conversationId, messageId));
+    if (stored) return undefined;
+    throw new ApiException(400, {
+      code: 'VALIDATION_FAILED',
+      fields: { skillId: 'SKILL_NOT_FOUND' },
+    });
   }
 
   /**
@@ -160,7 +206,7 @@ export class ChatService {
   private async ensureOwned(
     userId: string,
     id: string,
-    first: { id: string; text: string } | undefined,
+    first: NewUserMessage | undefined,
   ): Promise<boolean> {
     if (await this.conversations.findOwned(userId, id)) return false;
     if (!first) throw new ApiException(404, { code: 'NOT_FOUND' });
@@ -186,13 +232,12 @@ export class ChatService {
   /** Idempotent by message id (NFR-REL-02). */
   private async saveUserTurn(
     conversationId: string,
-    messageId: string,
-    text: string,
+    turn: NewUserMessage,
   ): Promise<void> {
     // Ids are scoped to the conversation, so this can only ever see our own.
     const existing = await this.conversations.findMessage(
       conversationId,
-      messageId,
+      turn.id,
     );
     if (existing) {
       const answered = await this.conversations.hasAssistantAfter(
@@ -203,10 +248,7 @@ export class ChatService {
       return; // stored, but never answered: answer it, do not store it twice
     }
     try {
-      await this.conversations.saveUserMessage(conversationId, {
-        id: messageId,
-        text,
-      });
+      await this.conversations.saveUserMessage(conversationId, turn);
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
@@ -237,6 +279,7 @@ export class ChatService {
     const result = streamText({
       model: turn.model,
       messages: turn.messages,
+      instructions: turn.instructions,
       abortSignal: signal,
       // A free tier that says 429 will say it again: tell the user right away
       // instead of retrying behind their back (they have "Thử lại").

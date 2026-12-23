@@ -5,6 +5,7 @@ import type {
   ConversationPage,
   ConversationSummary as SharedConversationSummary,
   ErrorCode,
+  UserMetadata,
 } from '@ai-chatbot/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { decodeCursor, encodeCursor } from './cursor.js';
@@ -38,16 +39,34 @@ export interface ConversationSummaryRow {
   lastMessageAt: Date;
 }
 
-export type ChatUIMessage = UIMessage<AssistantMetadata>;
+/** The copy of a skill kept on the message that used it (ADR-0008). */
+export interface SkillCopy {
+  name: string;
+  instructions: string;
+}
+
+/** A user message to store. */
+export interface NewUserMessage {
+  id: string;
+  text: string;
+  skill?: SkillCopy;
+}
+
+export type ChatUIMessage = UIMessage<AssistantMetadata | UserMetadata>;
 
 const textParts = (text: string) => [{ type: 'text', text }];
+
+const skillColumns = (skill: SkillCopy | undefined) => ({
+  skillName: skill?.name ?? null,
+  skillInstructions: skill?.instructions ?? null,
+});
 
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
  * (`findOwned`, `list`, `rename`, `remove`, `load`, `createWithFirstMessage`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
- * `replaceLastAssistant`, `lastMessage`) are chat-internal: they trust that the
+ * `replaceLastAssistant`, `lastMessage`, `lastUserSkill`) are chat-internal: they trust that the
  * caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -143,7 +162,13 @@ export class ConversationsService {
         id: row.id,
         parts: row.parts as unknown as ChatUIMessage['parts'],
       };
-      if (row.role === 'user') return { ...base, role: 'user' };
+      if (row.role === 'user') {
+        return {
+          ...base,
+          role: 'user',
+          ...(row.skillName ? { metadata: { skillName: row.skillName } } : {}),
+        };
+      }
       return {
         ...base,
         role: 'assistant',
@@ -173,7 +198,7 @@ export class ConversationsService {
     userId: string,
     id: string,
     title: string,
-    msg: { id: string; text: string },
+    msg: NewUserMessage,
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.conversation.create({
@@ -185,6 +210,7 @@ export class ConversationsService {
           conversationId: id,
           role: 'user',
           parts: textParts(msg.text),
+          ...skillColumns(msg.skill),
         },
       }),
     ]);
@@ -203,7 +229,7 @@ export class ConversationsService {
 
   async saveUserMessage(
     conversationId: string,
-    msg: { id: string; text: string },
+    msg: NewUserMessage,
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.message.create({
@@ -212,6 +238,7 @@ export class ConversationsService {
           conversationId,
           role: 'user',
           parts: textParts(msg.text),
+          ...skillColumns(msg.skill),
         },
       }),
       this.touch(conversationId),
@@ -253,6 +280,18 @@ export class ConversationsService {
       orderBy: { seq: 'desc' },
       select: { id: true, role: true, status: true },
     });
+  }
+
+  /** The skill copy of the newest user message - the one being answered. */
+  async lastUserSkill(conversationId: string): Promise<SkillCopy | undefined> {
+    const row = await this.prisma.message.findFirst({
+      where: { conversationId, role: 'user' },
+      orderBy: { seq: 'desc' },
+      select: { skillName: true, skillInstructions: true },
+    });
+    return row?.skillName && row.skillInstructions
+      ? { name: row.skillName, instructions: row.skillInstructions }
+      : undefined;
   }
 
   private insertAssistant(conversationId: string, msg: StoredAssistant) {

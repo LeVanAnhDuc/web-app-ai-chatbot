@@ -1,5 +1,5 @@
 import { IsBoolean, IsIn, IsString, ValidateIf } from 'class-validator';
-import { MESSAGE_MAX } from '@ai-chatbot/shared';
+import { cleanText, MESSAGE_MAX } from '@ai-chatbot/shared';
 import { FieldRule } from '../common/field-rule.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -7,11 +7,6 @@ const MESSAGE_ID_MAX = 128;
 const MODEL_ID_MAX = 100;
 
 const NUL = '\u0000';
-
-/** User text as stored: U+0000 stripped (Postgres text/jsonb cannot hold it), then trimmed. */
-function cleanText(text: string): string {
-  return text.replaceAll(NUL, '').trim();
-}
 
 export const TRIGGERS = ['submit-message', 'regenerate-message'] as const;
 
@@ -74,6 +69,16 @@ export class ChatRequestDto {
   @ValidateIf((o: ChatRequestDto) => o.trigger !== 'regenerate-message')
   @FieldRule((value) => messageError(value))
   message?: ChatMessageInput;
+
+  /** Submit only. A malformed id is simply a skill that does not exist. */
+  @ValidateIf(
+    (o: ChatRequestDto) =>
+      o.trigger !== 'regenerate-message' && o.skillId !== undefined,
+  )
+  @FieldRule((value) =>
+    typeof value === 'string' && UUID.test(value) ? null : 'SKILL_NOT_FOUND',
+  )
+  skillId?: string;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */
