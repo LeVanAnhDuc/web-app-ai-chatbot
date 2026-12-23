@@ -68,7 +68,7 @@ export function ConversationRow({
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'hover:bg-ghost-hover focus-visible:outline-ring flex h-11 items-center rounded-sm pr-11 pl-3 text-sm focus-visible:outline-2',
+              'hover:bg-ghost-hover focus-visible:outline-ring flex h-11 items-center rounded-sm pr-11 pl-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2',
               active && 'bg-primary-tint font-medium',
             )}
           >

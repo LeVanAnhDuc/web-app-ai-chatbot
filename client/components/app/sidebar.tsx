@@ -1,29 +1,37 @@
-import { SquarePen } from 'lucide-react';
+import { Search, SquarePen } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useRef, useState } from 'react';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { BrandMark } from '@/components/brand-mark';
 import { startNewChat } from '@/lib/new-chat';
 import { cn } from '@/lib/utils';
 import { ConversationList } from './conversation-list';
 import { LogoutButton } from './logout-button';
+import { SearchDialog } from './search-dialog';
+
+// A row, not a button: no background or border (MASTER §Sidebar).
+const rowClass =
+  'hover:bg-ghost-hover focus-visible:outline-ring mx-2 flex h-11 shrink-0 items-center gap-2.5 rounded-sm px-3 text-sm font-medium focus-visible:outline-2';
 
 /**
- * Shared by the fixed desktop sidebar and the mobile drawer: the "new chat" row, the
- * conversation history, and the account footer.
+ * Shared by the fixed desktop sidebar and the mobile drawer: the "new chat" and search
+ * rows, the conversation history, and the account footer.
  */
 export function Sidebar({ user, onNavigate }: { user: PublicUser; onNavigate?: () => void }) {
   const t = useTranslations('app');
+  const tSearch = useTranslations('search');
   const onNewChat = usePathname() === '/';
+  const [searching, setSearching] = useState(false);
+  const searchRow = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex h-full flex-col">
       <div className="px-4 pt-3">
         <BrandMark />
       </div>
-      <nav aria-label={t('historyTitle')} className="flex min-h-0 flex-1 flex-col gap-1 px-2 pt-3">
-        {/* A row, not a button: no background or border (MASTER §Sidebar). It is the
-            selected row only on `/`, the new-chat view. */}
+      <nav aria-label={t('historyTitle')} className="flex min-h-0 flex-1 flex-col gap-1 pt-3">
+        {/* The selected row only on `/`, the new-chat view. */}
         <Link
           href="/"
           onClick={() => {
@@ -32,15 +40,29 @@ export function Sidebar({ user, onNavigate }: { user: PublicUser; onNavigate?: (
           }}
           aria-current={onNewChat ? 'page' : undefined}
           data-new-chat=""
-          className={cn(
-            'hover:bg-ghost-hover focus-visible:outline-ring flex h-11 items-center gap-2.5 rounded-sm px-3 text-sm font-medium focus-visible:outline-2',
-            onNewChat && 'bg-primary-tint',
-          )}
+          className={cn(rowClass, onNewChat && 'bg-primary-tint')}
         >
           <SquarePen aria-hidden="true" className="size-4" />
           {t('newChat')}
         </Link>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <button
+          ref={searchRow}
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setSearching(true)}
+          className={rowClass}
+        >
+          <Search aria-hidden="true" className="size-4" />
+          {tSearch('open')}
+        </button>
+        <SearchDialog
+          open={searching}
+          onOpenChange={setSearching}
+          onNavigate={onNavigate}
+          returnFocusRef={searchRow}
+        />
+        {/* The scrollbar (6px) and 2px of padding fill the 8px beside the rows. */}
+        <div className="scrollbar-edge min-h-0 flex-1 overflow-y-auto pr-0.5 pb-2 pl-2">
           <ConversationList onNavigate={onNavigate} />
         </div>
       </nav>
