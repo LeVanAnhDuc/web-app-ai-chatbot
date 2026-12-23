@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 
 export interface ComposerMenuItem {
   id: string;
@@ -56,16 +57,21 @@ export function ComposerMenu({
         {items.map(({ id, icon: Icon, label, hint, disabled, onSelect }) => (
           <DropdownMenuItem
             key={id}
-            disabled={disabled}
-            className="py-2 font-medium"
-            onSelect={() => {
+            // Not `disabled`: the arrow keys would skip it, and with it the reason why.
+            aria-disabled={disabled || undefined}
+            className={cn('py-2 font-medium', disabled && 'cursor-not-allowed')}
+            onSelect={(e) => {
+              if (disabled) {
+                e.preventDefault(); // stays open
+                return;
+              }
               picked.current = true;
               onSelect();
             }}
           >
-            <Icon aria-hidden="true" />
+            <Icon aria-hidden="true" className={cn(disabled && 'opacity-40')} />
             <span className="min-w-0">
-              {label}
+              <span className={cn(disabled && 'opacity-40')}>{label}</span>
               <small className="text-muted-foreground block text-xs font-normal">{hint}</small>
             </span>
           </DropdownMenuItem>
