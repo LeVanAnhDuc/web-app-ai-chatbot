@@ -50,4 +50,23 @@ export class UsersService {
     const row = await this.prisma.user.findUnique({ where: { id } });
     return row ? { id: row.id, email: row.email } : null;
   }
+
+  /** FR-15. '' when the user never wrote any (or no longer exists). */
+  async getInstructions(userId: string): Promise<string> {
+    const row = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { instructions: true },
+    });
+    return row?.instructions ?? '';
+  }
+
+  /** `text` must already be cleaned and within INSTRUCTIONS_MAX. */
+  async setInstructions(userId: string, text: string): Promise<void> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId },
+      data: { instructions: text },
+    });
+    // A valid token of a deleted account: nothing was saved, so do not say so.
+    if (count === 0) throw new ApiException(401, { code: 'UNAUTHENTICATED' });
+  }
 }
