@@ -27,6 +27,11 @@ export interface ChatRequestBody {
   };
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
   replaceFrom?: string;
+  /**
+   * Required with `replaceFrom`: id of the newest message the client knows is stored. When a
+   * newer one exists nothing is deleted and the answer is 409 CONVERSATION_CHANGED.
+   */
+  lastKnownId?: string;
 }
 
 export const MESSAGE_MAX = 20_000;

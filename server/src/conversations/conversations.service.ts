@@ -99,7 +99,7 @@ const textParts = (text: string) => [{ type: 'text', text }];
  * `createWithFirstMessage`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
- * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`) are chat-internal: they trust that the
+ * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `hasUnseen`) are chat-internal: they trust that the
  * caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -383,6 +383,30 @@ export class ConversationsService {
       orderBy: { seq: 'desc' },
       select: { id: true, role: true, status: true },
     });
+  }
+
+  /**
+   * True when the newest message is not the one the client knows. A stopped or
+   * failed answer right after its last user message does not count: the client
+   * may have stopped or lost that stream before the answer's id arrived.
+   */
+  async hasUnseen(
+    conversationId: string,
+    lastKnownId: string,
+  ): Promise<boolean> {
+    const [last, previous] = await this.prisma.message.findMany({
+      where: { conversationId },
+      orderBy: { seq: 'desc' },
+      take: 2,
+      select: { id: true, role: true, status: true },
+    });
+    if (last?.id === lastKnownId) return false;
+    return !(
+      last?.role === 'assistant' &&
+      last.status !== 'complete' &&
+      previous?.role === 'user' &&
+      previous.id === lastKnownId
+    );
   }
 
   /** Every user message is written here, every assistant one just below. */

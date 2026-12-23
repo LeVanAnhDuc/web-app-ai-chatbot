@@ -97,6 +97,11 @@ export class ChatRequestDto {
   @IsOptional()
   @FieldRule(replaceFromError)
   replaceFrom?: string;
+
+  /** The newest message the client knows is stored: an edit deletes nothing it never saw. */
+  @ValidateIf((o: ChatRequestDto) => (o.replaceFrom ?? null) !== null)
+  @FieldRule((value) => (isMessageId(value) ? null : 'REQUIRED'))
+  lastKnownId?: string;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */

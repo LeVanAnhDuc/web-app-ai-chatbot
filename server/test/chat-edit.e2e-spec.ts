@@ -108,6 +108,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
         modelId: MODEL,
         trigger: 'submit-message',
         replaceFrom: 'u2',
+        lastKnownId: 'a3',
         message: {
           id: 'n1',
           role: 'user',
@@ -177,6 +178,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     );
     const running = edit({
       replaceFrom: undefined,
+      lastKnownId: undefined,
       message: {
         id: 'u4',
         role: 'user',
@@ -235,6 +237,66 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     });
     expect(res.status).toBe(409);
     expect(await ids()).toEqual(ALL);
+  });
+
+  describe('when the client does not know the newest message', () => {
+    const conflict = { code: 'CONVERSATION_CHANGED' };
+    const answerOf = (id: string, status: 'complete' | 'stopped' | 'error') =>
+      svc.saveAssistant(conv, { id, text: 'dở', modelId: MODEL, status });
+
+    it('409 and nothing deleted when messages were added elsewhere', async () => {
+      await svc.saveUserMessage(conv, { id: 'u4', text: 'hỏi 4' });
+      await answerOf('a4', 'complete');
+      const res = await edit();
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(conflict);
+      expect(await ids()).toEqual([...ALL, 'u4', 'a4']);
+      // Up to date again, the same edit goes through.
+      await edit({ lastKnownId: 'a4' }).expect(200);
+    });
+
+    it('409 when the last answer was regenerated elsewhere, or the id was never stored', async () => {
+      await svc.replaceLastAssistant(conv, 'a3', {
+        id: 'a3b',
+        text: 'đáp khác',
+        modelId: MODEL,
+        status: 'complete',
+      });
+      for (const lastKnownId of ['a3', 'nope']) {
+        const res = await edit({ lastKnownId });
+        expect([res.status, res.body]).toEqual([409, conflict]);
+      }
+      expect(await ids()).toEqual([...ALL.slice(0, 5), 'a3b']);
+    });
+
+    it.each(['stopped', 'error'] as const)(
+      'a cut-off answer (%s) to the last known message is no conflict: its id may never have arrived',
+      async (status) => {
+        await svc.saveUserMessage(conv, { id: 'u4', text: 'hỏi 4' });
+        await answerOf('a4', status);
+        await edit({ lastKnownId: 'u4' }).expect(200);
+        expect((await ids()).slice(0, 3)).toEqual(['u1', 'a1', 'n1']);
+      },
+    );
+
+    it('a complete answer the client never saw is a conflict', async () => {
+      await svc.saveUserMessage(conv, { id: 'u4', text: 'hỏi 4' });
+      await answerOf('a4', 'complete');
+      const res = await edit({ lastKnownId: 'u4' });
+      expect([res.status, res.body]).toEqual([409, conflict]);
+    });
+
+    it('400 without a usable lastKnownId, nothing deleted', async () => {
+      for (const lastKnownId of [undefined, null, '', 7]) {
+        const res = await edit({ lastKnownId });
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({
+          code: 'VALIDATION_FAILED',
+          fields: { lastKnownId: 'REQUIRED' },
+        });
+      }
+      expect(await ids()).toEqual(ALL);
+    });
   });
 
   it('keeps the new message and the deletion when the provider fails', async () => {
