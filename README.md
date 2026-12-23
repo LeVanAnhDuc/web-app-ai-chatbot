@@ -10,6 +10,7 @@ chat, and conversation history — are done.
 - Email + password accounts with persistent JWT sessions and an app shell that works from phone to desktop.
 - Streamed chat with Gemini and OpenRouter models, switchable mid-conversation, with stop, regenerate and clear provider errors.
 - Conversation history per account: grouped by day, loads as you scroll, rename in place, delete with confirmation.
+- Search conversations by name or by any message in them, no accents needed, from the sidebar.
 
 ## Setup
 

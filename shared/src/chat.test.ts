@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TITLE_MAX, makeTitle } from './chat';
+import { SEARCH_QUERY_MAX, TITLE_MAX, cleanSearchQuery, makeTitle } from './chat';
 
 describe('makeTitle', () => {
   it('trims and collapses whitespace', () => {
@@ -31,5 +31,19 @@ describe('makeTitle', () => {
     const title = makeTitle(input);
     expect(title).toBe(`${'a'.repeat(59)}${decomposed}…`);
     expect([...new Intl.Segmenter().segment(title.slice(0, -1))].length).toBe(60);
+  });
+});
+
+describe('cleanSearchQuery', () => {
+  it('trims and collapses whitespace', () => {
+    expect(cleanSearchQuery('  cau   hinh ')).toBe('cau hinh');
+  });
+
+  it('is null when too short, too long or only spaces', () => {
+    for (const q of ['', '     ', ' a ', 'á'.normalize('NFD'), 'a'.repeat(SEARCH_QUERY_MAX + 1)]) {
+      expect(cleanSearchQuery(q)).toBeNull();
+    }
+    expect(cleanSearchQuery('ab')).toBe('ab');
+    expect(cleanSearchQuery('a'.repeat(SEARCH_QUERY_MAX))).toHaveLength(SEARCH_QUERY_MAX);
   });
 });
