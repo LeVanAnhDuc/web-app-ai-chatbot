@@ -36,6 +36,10 @@ export function createChatTransport(opts: {
   conversationId: string;
   getModelId(): string;
   isNew(): boolean;
+  /** The project a new conversation is created in. */
+  projectId?: string;
+  /** Something the answer depends on is still being saved: the request waits for it. */
+  ready?(): Promise<void>;
   /**
    * Edit: the sent message a submit replaces, and the messages after it that go with it.
    * Until `onAccepted`; null for a plain send.
@@ -52,13 +56,15 @@ export function createChatTransport(opts: {
       if (res.ok) opts.onAccepted?.();
       return res;
     },
-    prepareSendMessagesRequest: ({ messages, trigger }) => {
+    prepareSendMessagesRequest: async ({ messages, trigger }) => {
+      await opts.ready?.();
       const body: ChatRequestBody = {
         conversationId: opts.conversationId,
         isNew: opts.isNew(),
         modelId: opts.getModelId(),
         trigger,
       };
+      if (body.isNew && opts.projectId) body.projectId = opts.projectId;
       const last = messages[messages.length - 1];
       if (trigger === 'submit-message' && last?.role === 'user') {
         body.message = {

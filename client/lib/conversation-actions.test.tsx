@@ -7,15 +7,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import { ApiError } from './api';
 
-const { apiFetch, toast } = vi.hoisted(() => ({ apiFetch: vi.fn(), toast: { error: vi.fn() } }));
+const { apiFetch, toast, replace, path } = vi.hoisted(() => ({
+  apiFetch: vi.fn(),
+  toast: { error: vi.fn() },
+  replace: vi.fn(),
+  path: { value: '/' },
+}));
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), apiFetch }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn() }),
-  usePathname: () => '/',
+  useRouter: () => ({ replace }),
+  usePathname: () => path.value,
 }));
 vi.mock('sonner', () => ({ toast }));
 
 import { useDeleteConversation, useRenameConversation } from './conversation-actions';
+import { useMarkOpenProject } from './open-project';
 import { conversationsKey, markSigningOut } from './conversations';
 
 let n = 0;
@@ -43,6 +49,8 @@ function setup() {
 beforeEach(() => {
   apiFetch.mockReset();
   toast.error.mockReset();
+  replace.mockReset();
+  path.value = '/';
 });
 
 describe('conversation actions refresh the list once settled', () => {
@@ -86,5 +94,25 @@ describe('conversation actions refresh the list once settled', () => {
     const del = renderHook(() => useDeleteConversation(), { wrapper });
     await del.result.current(item);
     expect(invalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleting the open conversation', () => {
+  it.each([
+    [null, '/'],
+    ['p1', '/projects/p1'],
+  ])('in project %s goes to %s', async (projectId, target) => {
+    const { item, wrapper } = setup();
+    path.value = `/c/${item.id}`;
+    apiFetch.mockResolvedValue(undefined);
+    const { result } = renderHook(
+      () => {
+        useMarkOpenProject(projectId);
+        return useDeleteConversation();
+      },
+      { wrapper },
+    );
+    await result.current(item);
+    expect(replace).toHaveBeenCalledWith(target);
   });
 });

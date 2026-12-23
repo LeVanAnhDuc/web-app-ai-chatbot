@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import type { PublicUser } from '@ai-chatbot/shared';
 import { BrandMark } from '@/components/brand-mark';
 import { startNewChat } from '@/lib/new-chat';
+import { useOpenProject } from '@/lib/open-project';
 import { cn } from '@/lib/utils';
 import { AccountMenu } from './account-menu';
 import { ConversationList } from './conversation-list';
@@ -32,7 +33,9 @@ export function Sidebar({
   const tProjects = useTranslations('projects');
   const pathname = usePathname();
   const onNewChat = pathname === '/';
-  const inProjects = pathname === '/projects' || pathname.startsWith('/projects/');
+  const inProjectChat = useOpenProject() !== null;
+  const inProjects =
+    inProjectChat || pathname === '/projects' || pathname.startsWith('/projects/');
   const [searching, setSearching] = useState(false);
   const searchRow = useRef<HTMLButtonElement>(null);
   return (

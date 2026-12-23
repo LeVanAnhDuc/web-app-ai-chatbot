@@ -12,7 +12,7 @@ export type SkillMenuOption =
 export const optionId = (listId: string, index: number) => `${listId}-${index}`;
 
 /**
- * The list above the composer. It never takes the focus: the textarea keeps it, handles the
+ * The list above the composer, or under it when `below`. It never takes the focus: the textarea keeps it, handles the
  * keys and points here with aria-activedescendant.
  */
 export function SkillMenu({
@@ -20,6 +20,7 @@ export function SkillMenu({
   options,
   active,
   loading,
+  below,
   onActive,
   onPick,
 }: {
@@ -27,6 +28,7 @@ export function SkillMenu({
   options: SkillMenuOption[];
   active: number;
   loading: boolean;
+  below: boolean;
   onActive(index: number): void;
   onPick(option: SkillMenuOption): void;
 }) {
@@ -62,7 +64,10 @@ export function SkillMenu({
     <div
       // Pressing anywhere in the menu must not take the focus out of the textarea.
       onMouseDown={(e) => e.preventDefault()}
-      className="border-border bg-surface shadow-pop absolute inset-x-0 bottom-[calc(100%+8px)] z-20 max-h-[min(320px,50dvh)] overflow-y-auto rounded-md border p-1 text-sm min-[700px]:right-auto min-[700px]:w-[400px]"
+      className={cn(
+        'border-border bg-surface shadow-pop absolute inset-x-0 z-20 max-h-[min(320px,50dvh)] overflow-y-auto rounded-md border p-1 text-sm min-[700px]:right-auto min-[700px]:w-[400px]',
+        below ? 'top-[calc(100%+8px)]' : 'bottom-[calc(100%+8px)]',
+      )}
     >
       {loading && (
         <p role="status" className="text-muted-foreground flex min-h-11 items-center px-3">

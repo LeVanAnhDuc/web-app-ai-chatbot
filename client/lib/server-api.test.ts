@@ -27,6 +27,7 @@ describe('getConversation', () => {
       conversation: { id: ID, title: 'T', lastMessageAt: '2026-12-21T00:00:00.000Z' },
       messages: [{ id: 'a', role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
       olderCursor: 'c1',
+      project: { id: 'p1', name: 'Luận văn' },
     };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
 

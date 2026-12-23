@@ -307,6 +307,10 @@
     "fileTooLarge": "File quá lớn, tối đa 200 KB.",
     "defaultModel": "Model mặc định",
     "defaultModelHint": "Chưa đặt. Cuộc chat mới dùng model bạn chọn gần nhất.",
+    "composerPlaceholder": "Hỏi trong project này…",
+    "conversations": "Cuộc chat trong project",
+    "conversationsLoadFailed": "Không tải được các cuộc chat.",
+    "noConversations": "Chưa có cuộc chat nào. Hỏi câu đầu tiên ở ô bên trên.",
     "goneTitle": "Project này không còn",
     "goneBody": "Project có thể đã bị xoá hoặc không thuộc tài khoản của bạn.",
     "goneAction": "Xem các project"
