@@ -1,4 +1,5 @@
 import {
+  Allow,
   IsBoolean,
   IsIn,
   IsOptional,
@@ -85,6 +86,13 @@ export class ChatRequestDto {
   @ValidateIf((o: ChatRequestDto) => o.trigger !== 'regenerate-message')
   @FieldRule((value) => messageError(value))
   message?: ChatMessageInput;
+
+  /**
+   * Only read when the conversation is created, so it is not checked here: a
+   * malformed id is then a project that does not exist (404).
+   */
+  @Allow()
+  projectId?: unknown;
 
   /** Submit only. A malformed id is simply a skill that does not exist. */
   @ValidateIf(

@@ -338,12 +338,14 @@ export class ConversationsService {
     id: string,
     title: string,
     msg: NewUserMessage,
+    projectId?: string,
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.conversation.create({
         data: {
           id,
           userId,
+          projectId,
           title,
           titleSearch: normalizeSearch(title),
           lastMessageAt: new Date(),

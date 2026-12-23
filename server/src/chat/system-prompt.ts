@@ -1,6 +1,7 @@
 export interface SystemPromptInput {
+  /** Left out when the project does not want them. */
   accountInstructions?: string;
-  /** Filled by the project feature (FR-18, FR-19). */
+  /** The project of the conversation, if any (FR-18, FR-19). */
   project?: {
     instructions: string;
     documents: { name: string; content: string }[];

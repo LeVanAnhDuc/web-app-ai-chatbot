@@ -31,6 +31,8 @@ export interface ChatRequestBody {
     role: 'user';
     parts: { type: 'text'; text: string }[];
   };
+  /** Only read when the conversation is created: it then stays in that project for good. */
+  projectId?: string;
   /** The skill called for this message (submit only). */
   skillId?: string;
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
