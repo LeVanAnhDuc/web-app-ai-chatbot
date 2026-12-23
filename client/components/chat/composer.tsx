@@ -60,9 +60,11 @@ export function Composer({
   const [draft, setDraft] = useState('');
   const [skill, setSkill] = useState<SkillRef | null>(null);
   const [focused, setFocused] = useState(false);
+  // The command being typed at the start of the box ("/di"), whatever text follows it.
+  const [command, setCommand] = useState<string | null>(null);
   // "Dùng skill" over a draft: the menu is open although the text is not a command.
   const [menuForced, setMenuForced] = useState(false);
-  // Closed with Escape; stays so until the text stops being a command.
+  // Closed with Escape; stays so until the command is gone.
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [active, setActive] = useState(0);
   const [creating, setCreating] = useState(false);
@@ -81,10 +83,13 @@ export function Composer({
   const hintId = useId();
 
   useImperativeHandle(ref, () => ({
-    restore: (refused) => setDraft((now) => (now === '' ? refused : `${refused}\n${now}`)),
+    restore: (refused) => {
+      setDraft((now) => (now === '' ? refused : `${refused}\n${now}`));
+      setCommand(null);
+    },
   }));
 
-  const query = menuForced ? '' : slashQuery(draft);
+  const query = menuForced ? '' : command === null ? null : slashQuery(command);
   const menuWanted = focused && !menuDismissed && query !== null;
   const skills = useSkills(menuWanted);
   const found = matchSkills(skills.data ?? [], query ?? '');
@@ -99,17 +104,35 @@ export function Composer({
   const activeIndex = Math.min(active, options.length - 1);
   const listId = useId();
 
-  function changeDraft(next: string) {
+  /**
+   * What is typed from the first "/" up to the caret is a command. In front of other text only
+   * if it began by typing that "/" there: a path that is edited or pasted stays a path.
+   */
+  function commandIn(next: string, caret: number): string | null {
+    const typed = next.slice(0, caret);
+    const rest = next.slice(caret);
+    if (slashQuery(typed) === null) return null;
+    const started = typed === '/' && rest === draft;
+    const continued = command !== null && rest === draft.slice(command.length);
+    return rest === '' || started || continued ? typed : null;
+  }
+
+  function changeDraft(next: string, caret = next.length) {
+    const nextCommand = commandIn(next, caret);
     setDraft(next);
+    setCommand(nextCommand);
     setActive(0);
     setMenuForced(false);
-    if (slashQuery(next) === null) setMenuDismissed(false);
+    if (nextCommand === null) setMenuDismissed(false);
   }
 
   /** The picked skill takes the place of the typed command; any other text stays. */
   function putSkill(picked: SkillRef) {
     setSkill({ id: picked.id, name: picked.name });
-    changeDraft(slashQuery(draft) === null ? draft : '');
+    setDraft(command === null ? draft : draft.slice(command.length));
+    setCommand(null);
+    setMenuForced(false);
+    setMenuDismissed(false);
   }
 
   function pick(option: SkillMenuOption) {
@@ -126,9 +149,15 @@ export function Composer({
   function openMenu() {
     setActive(0);
     setMenuDismissed(false);
-    // An empty box starts a command, so that typing filters the list.
-    if (draft.trim() === '') setDraft('/');
-    else setMenuForced(slashQuery(draft) === null);
+    // An empty box starts a command, so that typing filters the list. Any other text stays as
+    // it is, also one that looks like a command.
+    if (draft.trim() === '' || draft === '/') {
+      setDraft('/');
+      setCommand('/');
+    } else {
+      setCommand(null);
+      setMenuForced(true);
+    }
   }
 
   function submit() {
@@ -234,7 +263,7 @@ export function Composer({
             placeholder={t('composerPlaceholder')}
             rows={1}
             value={draft}
-            onChange={(e) => changeDraft(e.target.value)}
+            onChange={(e) => changeDraft(e.target.value, e.target.selectionStart)}
             onFocus={() => setFocused(true)}
             onBlur={() => {
               setFocused(false);

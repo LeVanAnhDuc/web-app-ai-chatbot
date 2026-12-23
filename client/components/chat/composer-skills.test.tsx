@@ -218,6 +218,58 @@ describe('Composer slash menu', () => {
   });
 });
 
+describe('Composer slash in front of a text', () => {
+  /** Types at the very start of the box, in front of what is there. */
+  const typeAtStart = (user: User, box: HTMLElement, text: string) =>
+    user.type(box, text, { initialSelectionStart: 0, initialSelectionEnd: 0 });
+
+  it('opens the menu; picking removes only the slash', async () => {
+    const { box, user, onSend } = setup();
+    await user.type(box, 'xin chao');
+    await typeAtStart(user, box, '/');
+    expect(await screen.findByRole('option', { name: /\/dich/ })).toBeInTheDocument();
+    expect(options()).toHaveLength(5);
+    await user.keyboard('{Enter}');
+    expect(box).toHaveValue('xin chao');
+    await user.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledWith('xin chao', { id: 'id-dich', name: 'dich' });
+  });
+
+  it('filters by what is typed after the slash, and removes that too', async () => {
+    const { box, user } = setup();
+    await user.type(box, 'xin chao');
+    await typeAtStart(user, box, '/re');
+    await screen.findByRole('option', { name: /\/review/ });
+    expect(options()).toHaveLength(2);
+    await user.keyboard('{Backspace}');
+    expect(options()).toHaveLength(2);
+    await user.keyboard('{Backspace}');
+    expect(options()).toHaveLength(5);
+    await user.keyboard('em{Enter}');
+    expect(chip('email')).toBeInTheDocument();
+    expect(box).toHaveValue('xin chao');
+  });
+
+  it('Escape keeps slash and text', async () => {
+    const { box, user } = setup();
+    await user.type(box, 'xin chao');
+    await typeAtStart(user, box, '/');
+    await screen.findByRole('option', { name: /\/dich/ });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(box).toHaveValue('/xin chao');
+  });
+
+  it('stays closed when a path that is already there is edited', async () => {
+    const { box, user } = setup();
+    await user.click(box);
+    await user.paste('/usr/bin/node chạy lỗi');
+    await user.type(box, 'd', { initialSelectionStart: 1, initialSelectionEnd: 1 });
+    expect(box).toHaveValue('/dusr/bin/node chạy lỗi');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+});
+
 describe('Composer skill chip', () => {
   async function withChip() {
     const s = setup();
@@ -274,6 +326,33 @@ describe('Composer "Dùng skill"', () => {
     await user.keyboard('{ArrowDown}{Enter}');
     expect(chip('email')).toBeInTheDocument();
     expect(box).toHaveValue('dở dang');
+  });
+
+  it('opens over a text that starts with a slash but is no skill, and keeps it', async () => {
+    const { box, user } = setup();
+    await user.type(box, '/home');
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    await useSkillItem(user);
+    expect(options()).toHaveLength(5);
+    await waitFor(() => expect(box).toHaveFocus());
+    await user.keyboard('{Enter}');
+    expect(chip('dich')).toBeInTheDocument();
+    expect(box).toHaveValue('/home');
+  });
+
+  it('creating a skill from there keeps the text as well', async () => {
+    const { box, user } = setup();
+    await user.type(box, '/home');
+    await useSkillItem(user);
+    await user.click(screen.getByRole('option', { name: messages.skills.createNew }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const field = (name: string) => dialog.getByRole('textbox', { name });
+    await user.type(field(messages.skills.nameLabel), 'moi');
+    await user.type(field(messages.skills.descriptionLabel), 'd');
+    await user.type(field(messages.skills.instructionsLabel), 'i');
+    await user.click(dialog.getByRole('button', { name: messages.skills.create }));
+    expect(await screen.findByRole('button', { name: 'Bỏ skill /moi' })).toBeInTheDocument();
+    expect(box).toHaveValue('/home');
   });
 
   it('with an empty box starts a command, so typing filters', async () => {
