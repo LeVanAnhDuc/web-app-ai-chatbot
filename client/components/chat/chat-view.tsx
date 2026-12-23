@@ -2,7 +2,7 @@
 
 import { useChat } from '@ai-sdk/react';
 import { useTranslations } from 'next-intl';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { makeTitle } from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
@@ -13,6 +13,7 @@ import { registerChatStop } from '@/lib/chat-stops';
 import { chatErrorStatus, createChatTransport, type ChatMessage } from '@/lib/chat-transport';
 import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
+import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
 import { markRateLimited } from '@/lib/rate-limited-models';
 import { useConversationTitle } from '@/lib/use-conversation-title';
 import { Composer } from './composer';
@@ -24,7 +25,9 @@ import { Suggestions } from './suggestions';
 
 export interface ChatViewProps {
   id: string;
+  /** The newest messages; the cursor leads to older ones, null when these are all. */
   initialMessages: ChatMessage[];
+  initialOlderCursor: string | null;
   initialTitle: string | null;
   /** True for `/`: the conversation does not exist until the first message is sent. */
   isNew: boolean;
@@ -100,6 +103,7 @@ class LiveState {
 export function ChatView({
   id,
   initialMessages,
+  initialOlderCursor,
   initialTitle,
   isNew,
   onConversationActivity,
@@ -154,6 +158,10 @@ export function ChatView({
       },
     });
 
+  const olderPages = useOlderMessages(id, initialOlderCursor);
+  const { older, reset: resetOlder } = olderPages;
+  const all = useMemo(() => [...older, ...messages], [older, messages]);
+
   // The sidebar's delete dialog stops this conversation's stream before deleting it.
   useEffect(() => registerChatStop(id, () => stop()), [id, stop]);
 
@@ -180,10 +188,11 @@ export function ChatView({
   useEffect(() => {
     if (!duplicate) return;
     let cancelled = false;
-    apiFetch<{ messages: ChatMessage[] }>(`/conversations/${encodeURIComponent(id)}`)
+    apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}`)
       .then((res) => {
         if (cancelled) return;
         setMessages(res.messages);
+        resetOlder(res.olderCursor);
         clearError();
       })
       .catch(() => {
@@ -192,7 +201,7 @@ export function ChatView({
     return () => {
       cancelled = true;
     };
-  }, [duplicate, error, id, setMessages, clearError]);
+  }, [duplicate, error, id, setMessages, clearError, resetOlder]);
 
   // Announce completion once instead of per token (the reply text is not a live region).
   const busy = status === 'submitted' || status === 'streaming';
@@ -321,7 +330,7 @@ export function ChatView({
       <div role="status" className="sr-only">
         {announcement}
       </div>
-      {messages.length === 0 ? (
+      {all.length === 0 ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex min-h-full max-w-[760px] flex-col items-center justify-center gap-6 px-4 py-6">
             <div className="flex flex-col items-center gap-2 text-center">
@@ -338,7 +347,8 @@ export function ChatView({
         </div>
       ) : (
         <MessageList
-          messages={messages}
+          messages={all}
+          older={olderPages}
           models={models}
           selected={selected}
           status={status}

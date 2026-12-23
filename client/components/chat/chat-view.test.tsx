@@ -83,6 +83,7 @@ function setup(props: Partial<React.ComponentProps<typeof ChatView>> = {}) {
       <ChatView
         id={id}
         initialMessages={[]}
+        initialOlderCursor={null}
         initialTitle={null}
         isNew
         onConversationActivity={onConversationActivity}

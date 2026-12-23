@@ -7,14 +7,18 @@ import type { ModelInfo, ProviderId } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import type { ChatErrorCode } from '@/lib/chat-errors';
 import type { ChatMessage } from '@/lib/chat-transport';
+import type { useOlderMessages } from '@/lib/older-messages';
 import { useStickToBottom } from '@/lib/use-stick-to-bottom';
 import { AssistantMessage, Rail } from './assistant-message';
 import { ErrorPanel } from './error-panel';
+import { OlderLoader } from './older-loader';
 import { ThinkingDots } from './thinking-dots';
 import { UserMessage } from './user-message';
 
 export interface MessageListProps {
+  /** Everything loaded, older pages included, oldest first. */
   messages: ChatMessage[];
+  older: Pick<ReturnType<typeof useOlderMessages>, 'hasMore' | 'status' | 'loadMore' | 'retry'>;
   models: ModelInfo[];
   /** The model the next reply will come from (rail colour while waiting). */
   selected: ModelInfo | null;
@@ -31,6 +35,7 @@ const STOPPED_ID = 'stopped-placeholder';
 
 export function MessageList({
   messages,
+  older,
   models,
   selected,
   status,
@@ -74,13 +79,28 @@ export function MessageList({
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={ref} className="h-full overflow-y-auto">
+      <div ref={ref} data-chat-scroller className="h-full overflow-y-auto [overflow-anchor:none]">
         <section
           aria-label={t('messages')}
           className="mx-auto flex max-w-[760px] flex-col gap-6 px-4 py-6"
         >
+          {older.hasMore && (
+            <OlderLoader
+              key={messages[0]?.id}
+              scroller={ref}
+              status={older.status}
+              onNear={older.loadMore}
+              onRetry={older.retry}
+            />
+          )}
           {shown.map((m, i) => {
-            if (m.role === 'user') return <UserMessage key={m.id} message={m} />;
+            if (m.role === 'user') {
+              return (
+                <div key={m.id} data-message-row>
+                  <UserMessage message={m} />
+                </div>
+              );
+            }
             if (m.role !== 'assistant') return null;
             const isLast = i === shown.length - 1;
             // The server always sends the model id; the selected model is only a fallback.
@@ -88,19 +108,20 @@ export function MessageList({
             const model = models.find((x) => x.id === modelId);
             const provider: ProviderId | null = model?.provider ?? null;
             return (
-              <AssistantMessage
-                key={m.id}
-                message={m}
-                provider={provider}
-                modelLabel={model?.label ?? modelId ?? ''}
-                isLast={isLast}
-                streaming={isLast && status === 'streaming'}
-                stopped={isLast && stopped}
-                failure={isLast ? failure : null}
-                onRegenerate={onRegenerate}
-                onRetry={onRetry}
-                onSwitchModel={onSwitchModel}
-              />
+              <div key={m.id} data-message-row>
+                <AssistantMessage
+                  message={m}
+                  provider={provider}
+                  modelLabel={model?.label ?? modelId ?? ''}
+                  isLast={isLast}
+                  streaming={isLast && status === 'streaming'}
+                  stopped={isLast && stopped}
+                  failure={isLast ? failure : null}
+                  onRegenerate={onRegenerate}
+                  onRetry={onRetry}
+                  onSwitchModel={onSwitchModel}
+                />
+              </div>
             );
           })}
           {waiting && (

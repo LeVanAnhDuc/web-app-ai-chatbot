@@ -10,7 +10,8 @@ const BOTTOM_THRESHOLD_PX = 48;
  * reader scrolls up. `dep` / `extraDep` are whatever changes when content changes (the
  * messages array, the status or error shown below it); a ResizeObserver on the content
  * also re-pins when it grows without a dependency changing (error panel, code block
- * layout). `atBottom` drives a "scroll to bottom" button; `scrollToBottom` also re-pins.
+ * layout). Older rows added at the top leave the view where it is. `atBottom` drives a
+ * "scroll to bottom" button; `scrollToBottom` also re-pins.
  */
 export function useStickToBottom(dep: unknown, extraDep?: unknown) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -45,6 +46,22 @@ export function useStickToBottom(dep: unknown, extraDep?: unknown) {
     const el = ref.current;
     if (el && stuck.current) el.scrollTop = el.scrollHeight;
   }, [dep, extraDep]);
+
+  // Rows added above the first message (`[data-message-row]`) must not move what is being
+  // read: scroll by however much the row that was first has moved. The container needs
+  // `overflow-anchor: none`, or the browser corrects a second time.
+  const anchor = useRef<{ row: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const kept = anchor.current;
+    if (kept?.row.isConnected) {
+      const moved = kept.row.offsetTop - kept.top;
+      if (moved !== 0) el.scrollTop += moved;
+    }
+    const first = el.querySelector<HTMLElement>('[data-message-row]');
+    anchor.current = first ? { row: first, top: first.offsetTop } : null;
+  });
 
   const scrollToBottom = useCallback(() => {
     const el = ref.current;

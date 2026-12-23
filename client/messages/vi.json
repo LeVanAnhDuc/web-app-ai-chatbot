@@ -169,6 +169,8 @@
     "codeNoLanguage": "Mã",
     "usingModel": "Đang dùng {model}",
     "messages": "Cuộc trò chuyện",
+    "olderLoading": "Đang tải tin cũ hơn…",
+    "olderFailed": "Không tải được tin cũ hơn",
     "suggestionsLabel": "Gợi ý",
     "suggestions": [
       {

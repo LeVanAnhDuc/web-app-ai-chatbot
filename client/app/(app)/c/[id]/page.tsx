@@ -22,6 +22,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       key={id}
       id={id}
       initialMessages={result.messages}
+      initialOlderCursor={result.olderCursor}
       initialTitle={result.conversation.title}
       isNew={false}
     />
