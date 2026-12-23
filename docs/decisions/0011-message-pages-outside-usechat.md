@@ -17,7 +17,9 @@ nhau. Ngữ cảnh cho AI do server đọc bằng truy vấn riêng (`loadContex
 đang hiển thị.
 
 Sửa một tin là một `submit` bình thường có thêm `replaceFrom`. Client giữ giá trị này cho tới khi
-server nhận request (HTTP 200), nên thử lại sau khi mất mạng luôn an toàn.
+server nhận request (HTTP 200), nên thử lại sau khi mất mạng luôn an toàn. Kèm theo là `lastKnownId`,
+tin mới nhất client biết chắc đã lưu lúc bắt đầu sửa (thử lại vẫn giữ giá trị đầu): server từ chối
+bằng `409 CONVERSATION_CHANGED` thay vì xoá những tin người dùng chưa thấy.
 
 ## 3. Phương án đã loại
 
@@ -34,6 +36,7 @@ server nhận request (HTTP 200), nên thử lại sau khi mất mạng luôn an
 **Mất / phải chấp nhận:**
 - Mọi thao tác trên "cả cuộc chat" (đếm tin phía sau, cắt khi sửa, tìm một tin) phải xét cả hai danh sách.
 - Chỗ nào thay danh sách của `useChat` bằng dữ liệu server thì phải `reset` luôn phần tin cũ.
+- Danh sách nằm trong component nên Back của trình duyệt dựng lại trang từ dữ liệu cũ của Next: cuộc chat đã ghi trong tab này được đọc lại một lần khi mở lại (`changed-conversations.ts`). Không dùng `router.refresh()` vì ở `/` nó tháo trang đang giữ stream.
 - Tự giữ vị trí cuộn khi chèn tin lên đầu (`overflow-anchor: none` + bù theo dòng đầu tiên).
 
 **Điều kiện xem lại quyết định này:** khi AI SDK có sẵn phân trang lịch sử, hoặc khi tin nhắn chuyển từ danh sách sang cây (rẽ nhánh).
