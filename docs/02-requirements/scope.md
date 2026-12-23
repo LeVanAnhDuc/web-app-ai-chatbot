@@ -38,9 +38,9 @@ Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (
 | FR-12 | Tìm theo tên project, tên cuộc chat và nội dung tin nhắn (đủ từ, không cần dấu), mở đúng tin | US-03 | chưa |
 | FR-13 | Mở cuộc chat chỉ tải tin mới nhất, cuộn lên tải tin cũ | US-03 | chưa |
 | FR-14 | Sửa tin nhắn đã gửi rồi hỏi lại | US-02 | chưa |
-| FR-15 | Chỉ dẫn riêng của tài khoản, áp dụng cho mọi model | US-02 | chưa |
-| FR-16 | Tạo, sửa, xoá skill | US-02 | chưa |
-| FR-17 | Dùng skill cho một tin nhắn bằng lệnh `/` | US-02 | chưa |
+| FR-15 | Chỉ dẫn riêng của tài khoản, áp dụng cho mọi model | US-02 | đang |
+| FR-16 | Tạo, sửa, xoá skill | US-02 | đang |
+| FR-17 | Dùng skill cho một tin nhắn bằng lệnh `/` | US-02 | đang |
 | FR-18 | Project: chỉ dẫn, model mặc định và cuộc chat riêng, ngữ cảnh độc lập | US-04 | chưa |
 | FR-19 | Tài liệu của project (dán chữ hoặc file .txt/.md) | US-04 | chưa |
 | FR-20 | So sánh hai model trên cùng một câu hỏi, chọn một câu để chat tiếp | US-05 | chưa |
