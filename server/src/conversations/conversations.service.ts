@@ -99,7 +99,7 @@ const textParts = (text: string) => [{ type: 'text', text }];
  * `createWithFirstMessage`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
- * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `hasUnseen`) are chat-internal: they trust that the
+ * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `hasUnseenAfter`) are chat-internal: they trust that the
  * caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -386,27 +386,34 @@ export class ConversationsService {
   }
 
   /**
-   * True when the newest message is not the one the client knows. A stopped or
-   * failed answer right after its last user message does not count: the client
-   * may have stopped or lost that stream before the answer's id arrived.
+   * True when a message after `seq` is not in `known`. One stopped or failed
+   * answer right after a known user message (or the one at `seq`) does not
+   * count: the client may have lost that stream before the answer's id arrived.
    */
-  async hasUnseen(
+  async hasUnseenAfter(
     conversationId: string,
-    lastKnownId: string,
+    seq: bigint,
+    known: string[],
   ): Promise<boolean> {
-    const [last, previous] = await this.prisma.message.findMany({
-      where: { conversationId },
-      orderBy: { seq: 'desc' },
-      take: 2,
+    const rows = await this.prisma.message.findMany({
+      where: { conversationId, seq: { gte: seq } },
+      orderBy: { seq: 'asc' },
       select: { id: true, role: true, status: true },
     });
-    if (last?.id === lastKnownId) return false;
-    return !(
-      last?.role === 'assistant' &&
-      last.status !== 'complete' &&
-      previous?.role === 'user' &&
-      previous.id === lastKnownId
+    const ids = new Set(known);
+    const unseen = rows.flatMap((row, i) =>
+      i > 0 && !ids.has(row.id) ? [i] : [],
     );
+    const [at] = unseen;
+    if (at === undefined) return false;
+    const row = rows[at]!;
+    const asked = rows[at - 1]!;
+    const lostAnswer =
+      row.role === 'assistant' &&
+      row.status !== 'complete' &&
+      asked.role === 'user';
+    // `asked` is known: it comes before the first unseen message.
+    return unseen.length > 1 || !lostAnswer;
   }
 
   /** Every user message is written here, every assistant one just below. */

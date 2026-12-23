@@ -123,12 +123,7 @@ export class ChatService {
       if (message) {
         const turn = { id: message.id, text };
         if (body.replaceFrom) {
-          await this.replaceUserTurn(
-            id,
-            body.replaceFrom,
-            body.lastKnownId!,
-            turn,
-          );
+          await this.replaceUserTurn(id, body.replaceFrom, body.removes!, turn);
         } else if (!userSaved) {
           await this.saveUserTurn(id, turn);
         }
@@ -199,13 +194,13 @@ export class ChatService {
    * Edit: the new message takes the place of the target and of everything after
    * it. A target that is already gone means an earlier attempt went through, so
    * the request goes on like any retry of the new message (NFR-REL-02) - before
-   * looking at `lastKnownId`, which that attempt deleted too. Otherwise nothing
-   * is deleted unless the client knows the newest message (invariant 19).
+   * looking at `removes`, which that attempt already acted on. Otherwise nothing
+   * is deleted unless the client knows all of it (invariant 19).
    */
   private async replaceUserTurn(
     conversationId: string,
     targetId: string,
-    lastKnownId: string,
+    removes: string[],
     turn: { id: string; text: string },
   ): Promise<void> {
     const target = await this.conversations.findMessage(
@@ -220,7 +215,11 @@ export class ChatService {
     }
     if (
       target &&
-      (await this.conversations.hasUnseen(conversationId, lastKnownId))
+      (await this.conversations.hasUnseenAfter(
+        conversationId,
+        target.seq,
+        removes,
+      ))
     ) {
       throw new ApiException(409, { code: 'CONVERSATION_CHANGED' });
     }

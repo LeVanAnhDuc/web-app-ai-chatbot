@@ -85,6 +85,26 @@ describe('ChatView: opened again with the messages it first had (browser Back)',
     expect(screen.queryByText('tin u1')).toBeNull();
   });
 
+  it('also when the response was lost: the server may have stored it', async () => {
+    const id = crypto.randomUUID();
+    const serve = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementationOnce(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const first = open(id, ['u1', 'a1']);
+    await userEvent.type(
+      screen.getByRole('textbox', { name: messages.chat.composerLabel }),
+      'mới{Enter}',
+    );
+    await screen.findByRole('alert');
+    first.unmount();
+
+    fetchMock.mockImplementation(serve);
+    stored = ['u9', 'a9'];
+    open(id, ['u1', 'a1']);
+    await screen.findByText('tin u9');
+  });
+
   it('does not ask when nothing was sent from here', async () => {
     const id = crypto.randomUUID();
     open(id, ['u1', 'a1']).unmount();

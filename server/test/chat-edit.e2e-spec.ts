@@ -98,6 +98,9 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     await app.close();
   });
 
+  const ALL = ['u1', 'a1', 'u2', 'a2', 'u3', 'a3'];
+  /** What follows u2, the message these tests edit. */
+  const LATER = ['a2', 'u3', 'a3'];
   const edit = (over: Record<string, unknown> = {}, cookie = cookieA) =>
     request(app.getHttpServer())
       .post('/api/chat')
@@ -108,7 +111,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
         modelId: MODEL,
         trigger: 'submit-message',
         replaceFrom: 'u2',
-        lastKnownId: 'a3',
+        removes: LATER,
         message: {
           id: 'n1',
           role: 'user',
@@ -122,7 +125,6 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
       orderBy: { seq: 'asc' },
     });
   const ids = async () => (await rows()).map((r) => r.id);
-  const ALL = ['u1', 'a1', 'u2', 'a2', 'u3', 'a3'];
 
   it('drops the edited message and everything after it, then answers the new one', async () => {
     const model = textModel(['câu mới']);
@@ -146,7 +148,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
   });
 
   it('can edit the first message and keeps the title', async () => {
-    await edit({ replaceFrom: 'u1' }).expect(200);
+    await edit({ replaceFrom: 'u1', removes: ALL.slice(1) }).expect(200);
     const stored = await rows();
     expect(stored).toHaveLength(2);
     expect(stored[0]!.id).toBe('n1');
@@ -178,7 +180,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     );
     const running = edit({
       replaceFrom: undefined,
-      lastKnownId: undefined,
+      removes: undefined,
       message: {
         id: 'u4',
         role: 'user',
@@ -239,60 +241,107 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     expect(await ids()).toEqual(ALL);
   });
 
-  describe('when the client does not know the newest message', () => {
+  describe('when the client does not know every message it would delete', () => {
     const conflict = { code: 'CONVERSATION_CHANGED' };
+    const ask = (id: string) => svc.saveUserMessage(conv, { id, text: id });
     const answerOf = (id: string, status: 'complete' | 'stopped' | 'error') =>
       svc.saveAssistant(conv, { id, text: 'dở', modelId: MODEL, status });
+    const expectConflict = async (removes: string[]) => {
+      const before = await ids();
+      const res = await edit({ removes });
+      expect([res.status, res.body]).toEqual([409, conflict]);
+      expect(await ids()).toEqual(before);
+    };
 
     it('409 and nothing deleted when messages were added elsewhere', async () => {
-      await svc.saveUserMessage(conv, { id: 'u4', text: 'hỏi 4' });
+      await ask('u4');
       await answerOf('a4', 'complete');
-      const res = await edit();
-      expect(res.status).toBe(409);
-      expect(res.body).toEqual(conflict);
-      expect(await ids()).toEqual([...ALL, 'u4', 'a4']);
+      await expectConflict(LATER);
       // Up to date again, the same edit goes through.
-      await edit({ lastKnownId: 'a4' }).expect(200);
+      await edit({ removes: [...LATER, 'u4', 'a4'] }).expect(200);
+      expect((await ids()).slice(0, 3)).toEqual(['u1', 'a1', 'n1']);
     });
 
-    it('409 when the last answer was regenerated elsewhere, or the id was never stored', async () => {
+    it('409 when the unseen messages sit before ones it does know', async () => {
+      await ask('u4');
+      await answerOf('a4', 'complete');
+      await ask('u5');
+      await answerOf('a5', 'complete');
+      await expectConflict([...LATER, 'u5', 'a5']);
+    });
+
+    it('409 when an answer was regenerated elsewhere', async () => {
       await svc.replaceLastAssistant(conv, 'a3', {
         id: 'a3b',
         text: 'đáp khác',
         modelId: MODEL,
         status: 'complete',
       });
-      for (const lastKnownId of ['a3', 'nope']) {
-        const res = await edit({ lastKnownId });
-        expect([res.status, res.body]).toEqual([409, conflict]);
-      }
-      expect(await ids()).toEqual([...ALL.slice(0, 5), 'a3b']);
+      await expectConflict(LATER);
+    });
+
+    it('ignores ids the server does not have', async () => {
+      await edit({ removes: ['lost', ...LATER, 'gone'] }).expect(200);
+      expect((await ids()).slice(0, 3)).toEqual(['u1', 'a1', 'n1']);
     });
 
     it.each(['stopped', 'error'] as const)(
-      'a cut-off answer (%s) to the last known message is no conflict: its id may never have arrived',
+      'one cut-off answer (%s) to a known message is no conflict: its id may never have arrived',
       async (status) => {
-        await svc.saveUserMessage(conv, { id: 'u4', text: 'hỏi 4' });
+        await ask('u4');
         await answerOf('a4', status);
-        await edit({ lastKnownId: 'u4' }).expect(200);
+        await edit({ removes: [...LATER, 'u4'] }).expect(200);
         expect((await ids()).slice(0, 3)).toEqual(['u1', 'a1', 'n1']);
       },
     );
 
-    it('a complete answer the client never saw is a conflict', async () => {
-      await svc.saveUserMessage(conv, { id: 'u4', text: 'hỏi 4' });
-      await answerOf('a4', 'complete');
-      const res = await edit({ lastKnownId: 'u4' });
-      expect([res.status, res.body]).toEqual([409, conflict]);
+    it('nor is a cut-off answer to the edited message itself', async () => {
+      await ask('u4');
+      await answerOf('a4', 'stopped');
+      await edit({ replaceFrom: 'u4', removes: [] }).expect(200);
+      expect((await ids()).slice(0, 7)).toEqual([...ALL, 'n1']);
     });
 
-    it('400 without a usable lastKnownId, nothing deleted', async () => {
-      for (const lastKnownId of [undefined, null, '', 7]) {
-        const res = await edit({ lastKnownId });
+    it('409 for a cut-off answer to an unseen message, a complete one, or two of them', async () => {
+      await ask('u4');
+      await answerOf('a4', 'stopped');
+      await expectConflict(LATER);
+      await ask('u5');
+      await answerOf('a5', 'stopped');
+      await expectConflict([...LATER, 'u4', 'u5']);
+      await ask('u6');
+      await answerOf('a6', 'complete');
+      await expectConflict([...LATER, 'u4', 'a4', 'u5', 'a5', 'u6']);
+    });
+
+    it('accepts the list of a very long conversation', async () => {
+      const many: string[] = Array.from({ length: 10_000 }, () => randomUUID());
+      many.splice(0, LATER.length, ...LATER);
+      await edit({
+        removes: many,
+        message: {
+          id: 'n1',
+          role: 'user',
+          parts: [{ type: 'text', text: 'ế'.repeat(20_000) }],
+        },
+      }).expect(200);
+    });
+
+    it('400 without a usable list, nothing deleted', async () => {
+      for (const removes of [
+        undefined,
+        null,
+        'a3',
+        [7],
+        [''],
+        ['a\u0000b'],
+        Array.from({ length: 10_001 }, (_, i) => `m${i}`),
+      ]) {
+        const res = await edit({ removes });
         expect(res.status).toBe(400);
         expect(res.body).toEqual({
           code: 'VALIDATION_FAILED',
-          fields: { lastKnownId: 'REQUIRED' },
+          fields: { removes: 'REQUIRED' },
         });
       }
       expect(await ids()).toEqual(ALL);

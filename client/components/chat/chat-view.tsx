@@ -44,12 +44,14 @@ export interface ChatViewProps {
 interface PendingEdit {
   target: string;
   /**
-   * The newest message known to be stored when the edit was made. Retries keep it: the
-   * server compares it with what it has before deleting anything (invariant 19).
+   * Every message after the target the user knew of when editing, stored or not. Retries
+   * keep it: the server deletes nothing that is not listed (invariant 19).
    */
-  lastKnownId: string;
+  removes: string[];
   /** The edited message, then any typed after it while the edit was unconfirmed. */
   sent: { id: string; text: string }[];
+  /** Unconfirmed texts the edit takes off the screen: given back if it does not happen. */
+  dropped: { id: string; text: string }[];
   /** An attempt ended without an answer from the server, so it may have gone through. */
   uncertain: boolean;
   /** The server turned the first attempt down, so nothing was deleted. */
@@ -200,7 +202,6 @@ export function ChatView({
       isNew: () => live.isNew,
       getEdit: () => live.edit,
       onAccepted: () => {
-        markChanged(id);
         live.setEdit(null);
         const sent = live.takeSending();
         if (sent !== null) {
@@ -295,11 +296,15 @@ export function ChatView({
     }
     toast(t('changedElsewhere'));
     const reopen = ids.has(edit.target);
-    const rest = reopen ? lost.slice(1) : lost;
+    const rest = [
+      ...edit.dropped.filter((m) => !ids.has(m.id)),
+      ...(reopen ? lost.slice(1) : lost),
+    ];
     if (rest.length > 0) composer.current?.putBack(rest.map((m) => m.text).join('\n\n'));
     if (reopen) setEditing({ id: edit.target, text: first.text });
   });
   const takeStored = useEffectEvent((page: MessagePage) => {
+    markChanged(id); // the page as first loaded is out of date
     setMessages(page.messages);
     resetOlder(page.olderCursor);
     confirmStored(page.messages);
@@ -359,6 +364,13 @@ export function ChatView({
 
   const canSend = !busy && selected !== null;
 
+  /** `messageId`: the user message to confirm; null when it is already stored. */
+  function startRequest(messageId: string | null) {
+    live.setSending(messageId);
+    // Before any answer: a request whose response is lost may still have been stored.
+    markChanged(id);
+  }
+
   /** Resolves once the answer has ended, one way or another. */
   function submit(text: string): Promise<void> {
     const chatTitle = title ?? makeTitle(text);
@@ -369,7 +381,7 @@ export function ChatView({
     setEditing(null);
     live.queueActivity({ id, title: chatTitle });
     const messageId = generateId();
-    live.setSending(messageId);
+    startRequest(messageId);
     live.edit?.sent.push({ id: messageId, text });
     // `parts` rather than `text`: the message then joins the list in this very tick, so an
     // edit of the first message never shows an empty chat in between.
@@ -387,11 +399,21 @@ export function ChatView({
     const target = editing.id;
     const before = messages;
     const previous = live.edit;
+    const later = all.slice(all.findIndex((m) => m.id === target) + 1);
     const edit: PendingEdit = {
       target,
-      lastKnownId:
-        previous?.lastKnownId ?? all.findLast((m) => !unsaved.has(m.id))?.id ?? target,
+      removes: [
+        ...later.map((m) => m.id),
+        // An unconfirmed edit took these off the screen; the server may still have them.
+        ...(previous ? [previous.target, ...previous.removes] : []),
+      ],
       sent: [],
+      dropped: [
+        ...(previous?.dropped ?? []),
+        ...later
+          .filter((m) => m.role === 'user' && unsaved.has(m.id))
+          .map((m) => ({ id: m.id, text: messageText(m) })),
+      ],
       uncertain: false,
       refused: null,
     };
@@ -421,7 +443,7 @@ export function ChatView({
     if (last?.role === 'user' && live.edit) return resend(last);
     live.keepSnapshot(messages);
     // Stopped before the server confirmed it: an accepted request for its answer does.
-    live.setSending(last?.role === 'user' && unsaved.has(last.id) ? last.id : null);
+    startRequest(last?.role === 'user' && unsaved.has(last.id) ? last.id : null);
     setEditing(null);
     setStopped(false);
     setFailedModelId(null);
@@ -436,7 +458,7 @@ export function ChatView({
     setStopped(false);
     setFailedModelId(null);
     setEditing(null);
-    live.setSending(message.id);
+    startRequest(message.id);
     void sendMessage({ text: messageText(message), messageId: message.id });
   }
 
@@ -512,6 +534,7 @@ export function ChatView({
     if (busy || live.edit) return false;
     const stored = new Set(page.messages.map((m) => m.id));
     const unsent = messages.filter((m) => unsaved.has(m.id) && !stored.has(m.id));
+    markChanged(id);
     setMessages([...page.messages, ...unsent]);
     resetOlder(page.olderCursor);
     confirmStored(page.messages);

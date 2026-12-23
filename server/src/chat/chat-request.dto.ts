@@ -5,7 +5,7 @@ import {
   IsString,
   ValidateIf,
 } from 'class-validator';
-import { MESSAGE_MAX } from '@ai-chatbot/shared';
+import { MESSAGE_MAX, REMOVES_MAX } from '@ai-chatbot/shared';
 import { FieldRule } from '../common/field-rule.js';
 import { isMessageId } from '../common/message-id.js';
 
@@ -98,10 +98,16 @@ export class ChatRequestDto {
   @FieldRule(replaceFromError)
   replaceFrom?: string;
 
-  /** The newest message the client knows is stored: an edit deletes nothing it never saw. */
+  /** Every message the client has after `replaceFrom`: an edit deletes nothing else. */
   @ValidateIf((o: ChatRequestDto) => (o.replaceFrom ?? null) !== null)
-  @FieldRule((value) => (isMessageId(value) ? null : 'REQUIRED'))
-  lastKnownId?: string;
+  @FieldRule((value) =>
+    Array.isArray(value) &&
+    value.length <= REMOVES_MAX &&
+    value.every(isMessageId)
+      ? null
+      : 'REQUIRED',
+  )
+  removes?: string[];
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */

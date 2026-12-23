@@ -40,7 +40,8 @@ import { ChatView } from './chat-view';
 
 const fetchMock = vi.fn();
 const t = messages.chat;
-const ID = '11111111-1111-4111-8111-111111111111';
+/** New for every test: a conversation written to is read again when it is reopened. */
+let ID: string;
 const msg = (id: string): ChatMessage => ({
   id,
   role: id.startsWith('a') ? 'assistant' : 'user',
@@ -59,6 +60,7 @@ const go = (url: string) =>
   });
 
 beforeEach(() => {
+  ID = crypto.randomUUID();
   fetchMock.mockReset();
   toast.mockReset();
   vi.stubGlobal('fetch', fetchMock);

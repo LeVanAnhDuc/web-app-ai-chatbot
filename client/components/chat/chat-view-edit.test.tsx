@@ -151,7 +151,7 @@ describe('ChatView: editing a sent message', () => {
       trigger: 'submit-message',
       isNew: false,
       replaceFrom: 'u3',
-      lastKnownId: 'a3',
+      removes: ['a3'],
       message: { parts: [{ type: 'text', text: 'mới' }] },
     });
     expect(body.message.id).not.toBe('u3');
@@ -168,7 +168,10 @@ describe('ChatView: editing a sent message', () => {
     await u.type(editBox(), 'mới{Enter}');
     await screen.findByText('mới-đáp');
     expect(texts()).toEqual(['mới', 'mới-đáp']);
-    expect(chatBodies()[0].replaceFrom).toBe('u1');
+    expect(chatBodies()[0]).toMatchObject({
+      replaceFrom: 'u1',
+      removes: ['a1', 'u2', 'a2', 'u3', 'a3'],
+    });
   });
 
   it('forgets the edit once accepted: the next message replaces nothing', async () => {
@@ -294,12 +297,12 @@ describe('ChatView: editing a sent message', () => {
     expect(screen.getByText('hỏi u4')).toBeInTheDocument();
     expect(editBox()).toHaveValue('mới');
     expect(editBox()).toHaveFocus();
-    // The count is right now, and the next try knows the newest message.
+    // The count is right now, and the next try names the new messages too.
     expect(screen.getByText('3 tin phía sau sẽ bị xoá và hỏi lại.')).toBeInTheDocument();
     expect(String(fetchMock.mock.calls[1][0])).toContain('?around=u3');
     await u.type(editBox(), '{Enter}');
     await screen.findByText('mới-đáp');
-    expect(chatBodies()[1]).toMatchObject({ replaceFrom: 'u3', lastKnownId: 'a4' });
+    expect(chatBodies()[1]).toMatchObject({ replaceFrom: 'u3', removes: ['a3', 'u4', 'a4'] });
   });
 
   it('changed elsewhere and the message is gone: the typed text goes to the composer', async () => {
@@ -311,7 +314,7 @@ describe('ChatView: editing a sent message', () => {
     expect(toast).toHaveBeenCalledWith(t.changedElsewhere);
   });
 
-  it('a retry keeps naming the newest message from before the first try', async () => {
+  it('a retry names the same messages to remove as the first try', async () => {
     serve(lost, lost, () => streamResponse('mới-đáp'));
     const { user: u } = setup();
     await edit(u, 'hỏi u2', 'mới');
@@ -320,17 +323,20 @@ describe('ChatView: editing a sent message', () => {
     await screen.findByRole('alert');
     await u.type(composer(), 'khác{Enter}');
     await screen.findByText('mới-đáp');
-    expect(chatBodies().map((b) => b.lastKnownId)).toEqual(['a3', 'a3', 'a3']);
+    expect(chatBodies().map((b) => b.removes)).toEqual(
+      Array(3).fill(['a2', 'u3', 'a3']),
+    );
   });
 
-  it('a message the server never confirmed is not named as the newest', async () => {
+  it('also names a message the server never confirmed', async () => {
     serve(lost, () => streamResponse('mới-đáp'));
     const { user: u } = setup();
     await u.type(composer(), 'tiếp{Enter}');
     await screen.findByRole('alert');
     await edit(u, 'hỏi u2', 'mới');
     await screen.findByText('mới-đáp');
-    expect(chatBodies()[1].lastKnownId).toBe('a3');
+    const [first, second] = chatBodies();
+    expect(second.removes).toEqual(['a2', 'u3', 'a3', first.message.id]);
   });
 
   it('names an answer known only from the stream', async () => {
@@ -343,7 +349,8 @@ describe('ChatView: editing a sent message', () => {
     await screen.findByText('mới-1');
     await edit(u, 'hỏi u2', 'mới');
     await screen.findByText('mới-2');
-    expect(chatBodies()[1].lastKnownId).toBe('r-mới-1');
+    const [first, second] = chatBodies();
+    expect(second.removes).toEqual(['a2', 'u3', 'a3', first.message.id, 'r-mới-1']);
   });
 
   it('sends a new message after all when the unconfirmed edit turns out to be stored', async () => {
@@ -366,7 +373,7 @@ describe('ChatView: editing a sent message', () => {
     const last = chatBodies()[2];
     expect(last.message.parts).toEqual([{ type: 'text', text: 'khác' }]);
     expect(last).not.toHaveProperty('replaceFrom');
-    expect(last).not.toHaveProperty('lastKnownId');
+    expect(last).not.toHaveProperty('removes');
     expect(screen.getByText('khác')).toBeInTheDocument();
     expect(screen.getByText('đáp a8')).toBeInTheDocument();
     expect(toast).not.toHaveBeenCalled();
@@ -381,6 +388,32 @@ describe('ChatView: editing a sent message', () => {
     await u.type(composer(), 'khác{Enter}');
     await waitFor(() => expect(editBox()).toHaveValue('mới'));
     expect(composer()).toHaveValue('khác');
+    expect(toast).toHaveBeenCalledWith(t.changedElsewhere);
+  });
+
+  it('an edit after an unconfirmed one also names what that one removes', async () => {
+    serve(lost, () => streamResponse('mới-đáp'));
+    const { user: u } = setup();
+    await edit(u, 'hỏi u3', 'mới');
+    await screen.findByRole('alert');
+    await edit(u, 'hỏi u2', 'khác');
+    await screen.findByText('mới-đáp');
+    const [first, second] = chatBodies();
+    expect(second.replaceFrom).toBe('u2');
+    expect([...second.removes].sort()).toEqual(['a2', 'u3', 'a3', first.message.id].sort());
+  });
+
+  it('gives back every unsent text when two edits in a row end in a conflict', async () => {
+    serveStored([...BASE, user('u4'), reply('a4')], lost, lost, conflict);
+    const { user: u } = setup();
+    await u.type(composer(), 'chưa gửi{Enter}');
+    await screen.findByRole('alert');
+    await edit(u, 'hỏi u3', 'một');
+    await waitFor(() => expect(chatBodies()).toHaveLength(2));
+    await screen.findByRole('alert');
+    await edit(u, 'hỏi u2', 'hai');
+    await waitFor(() => expect(editBox()).toHaveValue('hai'));
+    expect(composer()).toHaveValue('chưa gửi\n\nmột');
     expect(toast).toHaveBeenCalledWith(t.changedElsewhere);
   });
 
