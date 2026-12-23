@@ -2,7 +2,7 @@
 
 > **Trả lời:** Đang làm gì, tiếp theo làm gì, và đang nợ những gì?
 > **Trạng thái:** 🟡 một phần
-> **Cập nhật:** 2026-12-23 · commit —
+> **Cập nhật:** 2026-12-24 · commit —
 > **Cập nhật khi:** bắt đầu/kết thúc một việc · brainstorm ra việc mới · cố ý đi đường tắt
 
 <!-- CÁCH ĐIỀN
@@ -18,8 +18,7 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20): spec đã viết, UI đã duyệt. Nhóm A, B, C, D (FR-12…19) đã
-merge vào `main`; nhóm E (FR-20) xong trên `feat/compare`, kể cả so sánh trong project, chờ merge. Key dev Gemini + OpenRouter chép tạm từ Match CV
+Không có việc nào dở. **Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20) đã xong cả năm nhóm A–E. Key dev Gemini + OpenRouter chép tạm từ Match CV
 `server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
 
 ## Việc tiếp theo
@@ -65,6 +64,8 @@ merge vào `main`; nhóm E (FR-20) xong trên `feat/compare`, kể cả so sánh
 | System prompt ngoài ngân sách 24 000 ký tự (đợt 2, FR-18, FR-19) | Chỉ dẫn riêng, chỉ dẫn + tài liệu của project và skill không tính vào ngân sách lịch sử: xấu nhất khoảng 52 000 ký tự một lượt | Trần tài liệu 20 000 ký tự đã được duyệt; chỉ project đầy tài liệu mới chạm tới (ADR-0009) | Khi có model ngữ cảnh nhỏ, hoặc project đầy tài liệu hay chạm hạn mức token/phút |
 | Client — hộp thoại của project (FR-18, FR-19) | Bấm Esc hoặc "Huỷ" là đóng luôn, chữ đã gõ mất, không hỏi lại — như hộp skill | Cùng lý do với hộp skill | Cùng lúc với hộp skill |
 | `POST /projects/:id/documents` — gửi lại sau khi mất phản hồi (FR-19) | Server đã lưu mà client không nhận được trả lời: thêm lại thì tài liệu được lưu **hai lần** (không có khoá idempotent, lệch với bất biến 6) | Thấy ngay trong danh sách và xoá được; trần 20 000 ký tự vẫn giữ | Khi có người gặp, hoặc khi thêm tài liệu tự động |
+| Client — câu đầu gửi vào project vừa bị xoá ở tab khác (FR-18, 20) | Màn hình thành "cuộc chat không còn", chữ vừa gõ và skill mất theo; hỏi thường và so sánh như nhau | Phải xoá project đúng lúc đang gõ ở tab kia | Khi có người mất chữ |
+| Client — nút dừng khi so sánh đang chờ lưu cài đặt project (FR-20) | Bấm dừng chưa có tác dụng cho tới khi lưu xong; sau đó không gửi gì đi | Chỉ xảy ra khi vừa đổi cài đặt project vừa gửi, và mạng chậm | Khi có người gặp |
 | Client — model mặc định của project (FR-18) | Chọn được model khác nhưng không bỏ về "chưa đặt" được trên UI (API nhận `null`) | Bản mockup đã duyệt chỉ có bộ chọn model | Khi có người cần |
 | `GET /conversations` — cursor/limit sai (phần 3) | Báo mã trường `REQUIRED` thay vì mã riêng cho con trỏ/giới hạn không hợp lệ | Client luôn gửi đúng; chỉ ảnh hưởng người gọi API trực tiếp | Khi mở API cho client khác |
 | `GET /search` — từ khoá, cursor, limit sai (đợt 2) | Cũng báo mã trường `REQUIRED`, như dòng trên | Client không gửi từ khoá dưới 2 hoặc trên 100 ký tự | Cùng lúc với dòng trên |
