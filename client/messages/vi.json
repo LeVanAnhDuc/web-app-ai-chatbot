@@ -137,7 +137,12 @@
     "MESSAGE_EMPTY": "Hãy nhập nội dung tin nhắn.",
     "MESSAGE_TOO_LONG": "Tin nhắn quá dài.",
     "TITLE_EMPTY": "Hãy nhập tên cuộc trò chuyện.",
-    "TITLE_TOO_LONG": "Tên cuộc trò chuyện quá dài."
+    "TITLE_TOO_LONG": "Tên cuộc trò chuyện quá dài.",
+    "LIMIT_REACHED": "Bạn đã tạo đến số lượng tối đa. Xoá bớt rồi thử lại.",
+    "TEXT_TOO_LONG": "Nội dung quá dài.",
+    "NAME_INVALID": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang, tối đa 32 ký tự.",
+    "NAME_TAKEN": "Bạn đã có một skill tên này.",
+    "SKILL_NOT_FOUND": "Skill này không còn. Chọn skill khác rồi gửi lại."
   },
   "errorBodies": {
     "PROVIDER_RATE_LIMITED": "Thử lại sau khoảng 1 phút, hoặc gửi lại bằng model khác.",
@@ -151,7 +156,8 @@
     "chooseModel": "Chọn model",
     "rateLimitedBadge": "Hết hạn mức",
     "composerLabel": "Tin nhắn",
-    "composerPlaceholder": "Hỏi bất cứ điều gì…",
+    "composerPlaceholder": "Nhắn tin cho AI…",
+    "add": "Thêm",
     "send": "Gửi",
     "stop": "Dừng",
     "tooLong": "Tin nhắn quá dài, tối đa {max} ký tự. Hãy rút gọn trước khi gửi.",

@@ -114,7 +114,7 @@ export function ChatView({
   const [title, setTitle] = useConversationTitle(id, initialTitle);
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState<'composer' | 'topbar' | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   // Set when the error panel opened the picker: the model that failed. Picking another
   // one then resends (FR-07); closing the picker with no change drops it.
   const resendFrom = useRef<string | null>(null);
@@ -253,15 +253,10 @@ export function ChatView({
     if (restorable) setMessages(kept);
   }
 
-  function openPicker() {
-    const desktop = window.matchMedia?.('(min-width: 700px)').matches ?? true;
-    setPickerOpen(desktop ? 'composer' : 'topbar');
-  }
-
   /** "Gửi bằng model khác": open the picker, and resend once another model is picked. */
   function switchModelAndResend() {
     resendFrom.current = selected?.id ?? null;
-    openPicker();
+    setPickerOpen(true);
   }
 
   // `live.modelId` is synced by an effect declared above, so by the time this one runs
@@ -273,14 +268,14 @@ export function ChatView({
     if (selectedId !== null && selectedId !== from) {
       resendFrom.current = null;
       retry();
-    } else if (pickerOpen === null) {
+    } else if (!pickerOpen) {
       resendFrom.current = null;
     }
     // retry() reads the render's messages/status; it is deliberately not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, pickerOpen]);
 
-  const picker = (place: 'composer' | 'topbar') =>
+  const picker =
     modelsStatus === 'error' ? (
       <span className="flex items-center gap-2 text-sm">
         <span className="text-destructive">{t('modelsError')}</span>
@@ -293,8 +288,8 @@ export function ChatView({
         models={models}
         value={selected}
         onChange={selectModel}
-        open={pickerOpen === place}
-        onOpenChange={(open) => setPickerOpen(open ? place : null)}
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
       />
     );
 
@@ -312,10 +307,7 @@ export function ChatView({
     <div className="flex min-h-0 flex-1 flex-col">
       {topBarSlot &&
         createPortal(
-          <>
-            <span className="truncate text-sm font-medium max-[699px]:hidden">{title}</span>
-            <div className="mx-auto min-[700px]:hidden">{picker('topbar')}</div>
-          </>,
+          <span className="truncate px-1.5 text-sm font-medium">{title}</span>,
           topBarSlot,
         )}
       <div role="status" className="sr-only">
@@ -349,13 +341,14 @@ export function ChatView({
           onSwitchModel={switchModelAndResend}
         />
       )}
-      <div className="shrink-0 px-2 pb-2">
+      <div className="shrink-0 px-2 pb-1 min-[700px]:px-6 min-[700px]:pb-2">
         <Composer
           onSend={send}
           onStop={() => void stopAnswer()}
           streaming={busy}
           disabled={selected === null}
-          pickerSlot={picker('composer')}
+          belowSlot={picker}
+          menuItems={[]}
         />
       </div>
     </div>

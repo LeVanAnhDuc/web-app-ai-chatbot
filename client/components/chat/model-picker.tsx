@@ -38,21 +38,23 @@ export function ModelPicker({ models, value, onChange, open, onOpenChange }: Mod
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger
         disabled={empty}
-        className="inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-full px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60"
       >
         {value ? (
           <>
             <ProviderDot provider={value.provider} />
-            <span>{value.label}</span>
+            <span className="truncate">{value.label}</span>
           </>
         ) : (
           <span>{t(empty ? 'chat.noModels' : 'chat.chooseModel')}</span>
         )}
-        <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+        <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          align="start"
+          side="top"
+          align="end"
+          collisionPadding={8}
           sideOffset={4}
           className="z-50 max-h-[70vh] min-w-72 overflow-y-auto rounded-lg border border-border bg-surface p-1 text-foreground"
         >

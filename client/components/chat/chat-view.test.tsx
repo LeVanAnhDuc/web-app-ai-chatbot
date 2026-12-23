@@ -1,9 +1,10 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ModelInfo } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
+import { TopBarSlotContext } from '@/components/app/top-bar-slot';
 import { API_URL } from '@/lib/api';
 import { stopChat } from '@/lib/chat-stops';
 import { clearRateLimited, isRateLimited } from '@/lib/rate-limited-models';
@@ -377,9 +378,27 @@ describe('ChatView', () => {
   it('ignores an empty message', async () => {
     const { onConversationActivity, user } = setup();
     await user.type(screen.getByRole('textbox', { name: messages.chat.composerLabel }), '   ');
-    expect(screen.getByRole('button', { name: messages.chat.send })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: messages.chat.send })).toBeNull();
     expect(onConversationActivity).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('has exactly one model picker, below the box, and the title in the top bar', () => {
+    const bar = document.createElement('div');
+    document.body.append(bar);
+    render(
+      <NextIntlClientProvider locale="vi" messages={messages}>
+        <TopBarSlotContext.Provider value={bar}>
+          <ChatView id="t" initialMessages={[]} initialTitle="Tên chat" isNew={false} />
+        </TopBarSlotContext.Provider>
+      </NextIntlClientProvider>,
+    );
+    const pickers = screen.getAllByRole('button', { name: new RegExp(MODEL.label) });
+    expect(pickers).toHaveLength(1);
+    expect(bar).not.toContainElement(pickers[0]);
+    // Shown at every width: no class hides it on phones.
+    expect(within(bar).getByText('Tên chat').className).not.toContain('hidden');
+    bar.remove();
   });
 
   describe('send with another model (FR-07)', () => {

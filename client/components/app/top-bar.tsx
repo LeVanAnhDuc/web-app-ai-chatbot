@@ -5,7 +5,7 @@ import { SheetTrigger } from '@/components/ui/sheet';
 
 /**
  * Always visible. Below 1024px it also holds the history button (the fixed sidebar is
- * gone); `slotRef` receives the element the page fills with its title / model picker.
+ * gone); `slotRef` receives the element the page fills with its title.
  * Must render inside a <Sheet>.
  */
 export function TopBar({ slotRef }: { slotRef?: (el: HTMLElement | null) => void }) {
