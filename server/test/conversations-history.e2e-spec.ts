@@ -47,9 +47,10 @@ describe.skipIf(!hasDb)('conversation history (e2e)', () => {
     title: string,
     lastMessageAt: Date,
     id: string = randomUUID(),
+    projectId: string | null = null,
   ): Promise<string> {
     await prisma.conversation.create({
-      data: { id, userId, title, lastMessageAt },
+      data: { id, userId, title, lastMessageAt, projectId },
     });
     return id;
   }
@@ -67,6 +68,7 @@ describe.skipIf(!hasDb)('conversation history (e2e)', () => {
   });
   beforeEach(async () => {
     await prisma.conversation.deleteMany();
+    await prisma.project.deleteMany();
   });
   afterAll(async () => {
     await app.close();
@@ -158,6 +160,70 @@ describe.skipIf(!hasDb)('conversation history (e2e)', () => {
       await seed(userA, 'mine', new Date(T0));
       const res = (await get(cookieB).expect(200)).body as ConversationPage;
       expect(res).toEqual({ items: [], nextCursor: null });
+    });
+  });
+
+  describe('conversations of a project', () => {
+    const project = async (name: string) =>
+      (await prisma.project.create({ data: { userId: userA, name } })).id;
+    const titles = async (query: string) =>
+      (
+        (await get(cookieA, query).expect(200)).body as ConversationPage
+      ).items.map((c) => c.title);
+
+    it('are only in the list of their own project', async () => {
+      const [x, y] = [await project('X'), await project('Y')];
+      await seed(userA, 'outside', new Date(T0));
+      await seed(userA, 'in x', new Date(T0), undefined, x);
+      await seed(userA, 'in y', new Date(T0), undefined, y);
+      expect(await titles('')).toEqual(['outside']);
+      expect(await titles(`?projectId=${x}`)).toEqual(['in x']);
+      expect(await titles(`?projectId=${y}`)).toEqual(['in y']);
+    });
+
+    it('are paged apart from the others, 20 + 5 in both lists', async () => {
+      const x = await project('X');
+      for (let i = 0; i < 25; i++) {
+        await seed(userA, `x${i}`, new Date(T0 + i), undefined, x);
+        await seed(userA, `o${i}`, new Date(T0 + i));
+      }
+      for (const [query, prefix] of [
+        [`projectId=${x}&`, 'x'],
+        ['', 'o'],
+      ]) {
+        const p1 = (await get(cookieA, `?${query}`).expect(200))
+          .body as ConversationPage;
+        const p2 = (
+          await get(cookieA, `?${query}cursor=${p1.nextCursor}`).expect(200)
+        ).body as ConversationPage;
+        expect([p1.items.length, p2.items.length]).toEqual([20, 5]);
+        expect(p2.nextCursor).toBeNull();
+        expect([...p1.items, ...p2.items].map((c) => c.title)).toEqual(
+          Array.from({ length: 25 }, (_, i) => `${prefix}${24 - i}`),
+        );
+      }
+    });
+
+    it("404 for another user's, an unknown and a malformed project", async () => {
+      const x = await project('X');
+      const foreign = await get(cookieB, `?projectId=${x}`);
+      expect(foreign.status).toBe(404);
+      expect(foreign.body).toEqual({ code: 'NOT_FOUND' });
+      await get(cookieA, `?projectId=${randomUUID()}`).expect(404);
+      await get(cookieA, '?projectId=nope').expect(404);
+      await get(cookieA, '?projectId=').expect(404);
+    });
+
+    it('name their project when read, the others say null', async () => {
+      const x = await project('X');
+      const inside = await seed(userA, 'in x', new Date(T0), undefined, x);
+      const outside = await seed(userA, 'outside', new Date(T0));
+      const read = async (path: string) =>
+        (await get(cookieA, path).expect(200)).body as object;
+      const expected = { project: { id: x, name: 'X' } };
+      expect(await read(`/${inside}`)).toMatchObject(expected);
+      expect(await read(`/${inside}?around=nope`)).toMatchObject(expected);
+      expect(await read(`/${outside}`)).toMatchObject({ project: null });
     });
   });
 

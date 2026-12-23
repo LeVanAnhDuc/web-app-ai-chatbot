@@ -92,14 +92,16 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 
 **Các bước:**
 1. Mở Project ở thanh bên, tạo một project.
-2. Viết chỉ dẫn, thêm tài liệu, chọn model mặc định.
+2. Viết chỉ dẫn, thêm tài liệu, chọn model mặc định. Chỉ dẫn chung của tài khoản vẫn áp dụng; muốn AI chỉ theo chỉ dẫn của project thì tắt đi.
 3. Hỏi ngay trong trang project; AI trả lời theo chỉ dẫn và tài liệu đó.
-4. Quay lại project sau này, mở tiếp một cuộc chat cũ của nó.
+4. Quay lại project sau này, mở tiếp một cuộc chat cũ của nó. Cuộc chat trong project chỉ liệt kê ở trang project; tìm kiếm thì vẫn thấy.
 
 **Kết quả mong đợi:** Chỉ dẫn, tài liệu và cuộc chat của project này không ảnh hưởng project khác hay cuộc chat bên ngoài.
 
 **Điều gì có thể sai:**
 - Tài liệu quá dài → báo còn bao nhiêu ký tự, không tự cắt.
+- File không phải .txt/.md, hoặc không đọc đúng được chữ → nói rõ lý do, không lưu chữ hỏng.
+- Project đã xoá ở nơi khác → mở ra thì báo không còn, cuộc chat trong đó cũng vậy.
 - Xoá project → hỏi xác nhận, nói rõ số cuộc chat và tài liệu sẽ mất.
 
 **Chức năng liên quan:** FR-18 · FR-19

@@ -35,6 +35,7 @@ export const FIELD_ERROR_CODES = [
   'NAME_INVALID',
   'NAME_TAKEN',
   'SKILL_NOT_FOUND',
+  'DOCUMENTS_TOO_LONG',
 ] as const;
 export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
 

@@ -2,10 +2,13 @@ import { decodeCursor } from '../conversations/cursor.js';
 import type { Cursor } from '../conversations/cursor.js';
 
 /** The groups of the result list, in the order they are listed. */
-export const SEARCH_KINDS = ['title', 'message'] as const;
+export const SEARCH_KINDS = ['project', 'title', 'message'] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
-/** The last row of a page: its group, and its place inside that group. */
+/**
+ * The last row of a page: its group, and its place inside that group. For a project,
+ * `lastMessageAt` holds its `updatedAt`.
+ */
 export interface SearchCursor extends Cursor {
   kind: SearchKind;
 }

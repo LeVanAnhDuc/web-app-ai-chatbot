@@ -10,13 +10,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { LIST_DEFAULT, MESSAGES_PAGE } from '@ai-chatbot/shared';
-import type { ConversationPage, ConversationSummary } from '@ai-chatbot/shared';
+import type {
+  ConversationPage,
+  ConversationSummary,
+  ProjectRef,
+} from '@ai-chatbot/shared';
 import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
 import { ApiException } from '../common/api-exception.js';
+import { isUuid } from '../common/uuid.js';
+import { ProjectsService } from '../projects/projects.service.js';
 import { ConversationsService } from './conversations.service.js';
 import type { LoadedPage, MessagePage } from './conversations.service.js';
-import { ListQueryDto } from './dto/list-query.dto.js';
+import { ConversationsQueryDto } from './dto/list-query.dto.js';
 import { MessagesQueryDto, ReadQueryDto } from './dto/messages-query.dto.js';
 import { RenameDto, cleanTitle } from './dto/rename.dto.js';
 
@@ -30,16 +36,29 @@ function notFound(): ApiException {
 @Controller('conversations')
 @UseGuards(AccessGuard)
 export class ConversationsController {
-  constructor(private readonly conversations: ConversationsService) {}
+  constructor(
+    private readonly conversations: ConversationsService,
+    private readonly projects: ProjectsService,
+  ) {}
 
+  /** Those outside every project, or those of `projectId`. */
   @Get()
-  list(
+  async list(
     @CurrentUserId() userId: string,
-    @Query() query: ListQueryDto,
+    @Query() { projectId, ...query }: ConversationsQueryDto,
   ): Promise<ConversationPage> {
+    if (projectId !== undefined) {
+      if (
+        !isUuid(projectId) ||
+        !(await this.projects.findOwned(userId, projectId))
+      ) {
+        throw notFound();
+      }
+    }
     return this.conversations.list(userId, {
       cursor: query.cursor,
       limit: query.limit === undefined ? LIST_DEFAULT : Number(query.limit),
+      projectId,
     });
   }
 
@@ -48,13 +67,16 @@ export class ConversationsController {
     @CurrentUserId() userId: string,
     @Param('id') id: string,
     @Query() query: ReadQueryDto,
-  ): Promise<LoadedPage & { aroundFound?: boolean }> {
+  ): Promise<
+    LoadedPage & { aroundFound?: boolean; project: ProjectRef | null }
+  > {
     if (!UUID.test(id)) throw notFound();
     const loaded = query.around
       ? await this.conversations.loadAround(userId, id, query.around)
       : await this.conversations.loadPage(userId, id, { limit: MESSAGES_PAGE });
-    if (!loaded) throw notFound();
-    return loaded;
+    const project = loaded && (await this.conversations.projectOf(id));
+    if (!loaded || project === undefined) throw notFound();
+    return { ...loaded, project };
   }
 
   @Get(':id/messages')

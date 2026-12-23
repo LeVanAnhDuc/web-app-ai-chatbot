@@ -1,16 +1,29 @@
 import { Injectable } from '@nestjs/common';
-import type { SearchHit, SearchPage } from '@ai-chatbot/shared';
+import type { ProjectRef, SearchHit, SearchPage } from '@ai-chatbot/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { searchTerms } from './normalize.js';
-import { decodeSearchCursor, encodeSearchCursor } from './search-cursor.js';
-import type { SearchCursor } from './search-cursor.js';
+import {
+  decodeSearchCursor,
+  encodeSearchCursor,
+  SEARCH_KINDS,
+} from './search-cursor.js';
+import type { SearchCursor, SearchKind } from './search-cursor.js';
 import { findMatches, makeSnippet } from './snippet.js';
+
+interface ProjectRow {
+  id: string;
+  name: string;
+  updatedAt: Date;
+  conversationCount: number;
+}
 
 interface TitleRow {
   id: string;
   title: string;
   lastMessageAt: Date;
+  projectId: string | null;
+  projectName: string | null;
 }
 
 interface MessageRow extends TitleRow {
@@ -31,15 +44,19 @@ function containsAll(column: Prisma.Sql, terms: string[]): Prisma.Sql {
   );
 }
 
+const NAME = Prisma.sql`p."nameSearch"`;
 const TITLE = Prisma.sql`c."titleSearch"`;
 const TEXT = Prisma.sql`m."searchText"`;
 
 /** Rows after `place` in "newest first" order; everything when there is no place yet. */
-function after(place: SearchCursor | null): Prisma.Sql {
+function after(
+  place: SearchCursor | null,
+  columns = Prisma.sql`c."lastMessageAt", c.id`,
+): Prisma.Sql {
   if (!place) return Prisma.empty;
   // Bound as a Date, not as an ISO string: the pg adapter reads and writes timestamps
   // without their offset, so only its own encoding compares equal to what it stored.
-  return Prisma.sql`AND (c."lastMessageAt", c.id) < (${place.lastMessageAt}, ${place.id}::uuid)`;
+  return Prisma.sql`AND (${columns}) < (${place.lastMessageAt}, ${place.id}::uuid)`;
 }
 
 @Injectable()
@@ -47,9 +64,9 @@ export class SearchService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * One page of the user's conversations that contain every word of `q`: those whose title
-   * does, then those with a message that does, newest first in each group. Only the user's
-   * own rows are ever read.
+   * One page of what contains every word of `q`: projects by name, then conversations
+   * whose title does, then those with a message that does, newest first in each group.
+   * Only the user's own rows are ever read.
    */
   async search(
     userId: string,
@@ -62,24 +79,14 @@ export class SearchService {
 
     // One row more than the page, to know whether another page exists.
     const want = opts.limit + 1;
-    const inMessages = place?.kind === 'message';
-    const titles = inMessages
-      ? []
-      : await this.titles(userId, terms, place, want);
-    const messages =
-      titles.length < want
-        ? await this.messages(
-            userId,
-            terms,
-            inMessages ? place : null,
-            want - titles.length,
-          )
-        : [];
-
-    const rows = [
-      ...titles.map((row) => ({ row, hit: titleHit(row, terms) })),
-      ...messages.map((row) => ({ row, hit: messageHit(row, terms) })),
-    ];
+    const from = place ? SEARCH_KINDS.indexOf(place.kind) : 0;
+    const rows: { hit: SearchHit; at: Date }[] = [];
+    for (const kind of SEARCH_KINDS.slice(from)) {
+      const left = want - rows.length;
+      if (left === 0) break;
+      const start = place?.kind === kind ? place : null;
+      rows.push(...(await this.group(kind, userId, terms, start, left)));
+    }
     const page = rows.slice(0, opts.limit);
     const last = page.at(-1);
     return {
@@ -88,11 +95,55 @@ export class SearchService {
         rows.length > opts.limit && last
           ? encodeSearchCursor({
               kind: last.hit.kind,
-              lastMessageAt: last.row.lastMessageAt,
-              id: last.row.id,
+              lastMessageAt: last.at,
+              id: last.hit.id,
             })
           : null,
     };
+  }
+
+  /** The next `take` rows of one group. */
+  private async group(
+    kind: SearchKind,
+    userId: string,
+    terms: string[],
+    place: SearchCursor | null,
+    take: number,
+  ): Promise<{ hit: SearchHit; at: Date }[]> {
+    if (kind === 'project') {
+      const rows = await this.projects(userId, terms, place, take);
+      return rows.map((r) => ({ hit: projectHit(r, terms), at: r.updatedAt }));
+    }
+    if (kind === 'title') {
+      const rows = await this.titles(userId, terms, place, take);
+      return rows.map((r) => ({
+        hit: titleHit(r, terms),
+        at: r.lastMessageAt,
+      }));
+    }
+    const rows = await this.messages(userId, terms, place, take);
+    return rows.map((r) => ({
+      hit: messageHit(r, terms),
+      at: r.lastMessageAt,
+    }));
+  }
+
+  private projects(
+    userId: string,
+    terms: string[],
+    place: SearchCursor | null,
+    take: number,
+  ): Promise<ProjectRow[]> {
+    return this.prisma.$queryRaw<ProjectRow[]>`
+      SELECT p.id, p.name, p."updatedAt",
+             (SELECT count(*)::int FROM "Conversation" c
+              WHERE c."userId" = p."userId" AND c."projectId" = p.id) AS "conversationCount"
+      FROM "Project" p
+      WHERE p."userId" = ${userId}::uuid
+        AND ${containsAll(NAME, terms)}
+        ${after(place, Prisma.sql`p."updatedAt", p.id`)}
+      ORDER BY p."updatedAt" DESC, p.id DESC
+      LIMIT ${take}`;
   }
 
   private titles(
@@ -102,8 +153,10 @@ export class SearchService {
     take: number,
   ): Promise<TitleRow[]> {
     return this.prisma.$queryRaw<TitleRow[]>`
-      SELECT c.id, c.title, c."lastMessageAt"
+      SELECT c.id, c.title, c."lastMessageAt",
+             c."projectId", p.name AS "projectName"
       FROM "Conversation" c
+      LEFT JOIN "Project" p ON p.id = c."projectId"
       WHERE c."userId" = ${userId}::uuid
         AND ${containsAll(TITLE, terms)}
         ${after(place)}
@@ -120,8 +173,10 @@ export class SearchService {
   ): Promise<MessageRow[]> {
     return this.prisma.$queryRaw<MessageRow[]>`
       SELECT c.id, c.title, c."lastMessageAt",
+             c."projectId", p.name AS "projectName",
              hit.id AS "messageId", hit.role::text AS role, hit.parts
       FROM "Conversation" c
+      LEFT JOIN "Project" p ON p.id = c."projectId"
       CROSS JOIN LATERAL (
         SELECT m.id, m.role, m.parts
         FROM "Message" m
@@ -137,12 +192,28 @@ export class SearchService {
   }
 }
 
+function projectHit(row: ProjectRow, terms: string[]): SearchHit {
+  return {
+    kind: 'project',
+    id: row.id,
+    name: row.name,
+    matches: findMatches(row.name, terms),
+    conversationCount: row.conversationCount,
+  };
+}
+
+const projectOf = (row: TitleRow): ProjectRef | null =>
+  row.projectId && row.projectName !== null
+    ? { id: row.projectId, name: row.projectName }
+    : null;
+
 function titleHit(row: TitleRow, terms: string[]): SearchHit {
   return {
     kind: 'title',
     id: row.id,
     title: row.title,
     lastMessageAt: row.lastMessageAt.toISOString(),
+    project: projectOf(row),
     matches: findMatches(row.title, terms),
   };
 }
@@ -155,6 +226,7 @@ function messageHit(row: MessageRow, terms: string[]): SearchHit {
     id: row.id,
     title: row.title,
     lastMessageAt: row.lastMessageAt.toISOString(),
+    project: projectOf(row),
     messageId: row.messageId,
     role: row.role,
     snippet: snippet.text,

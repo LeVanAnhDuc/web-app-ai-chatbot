@@ -18,8 +18,8 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20): spec đã viết, UI đã duyệt. Nhóm A, B (FR-12…14) đã
-merge vào `main`; nhóm C (FR-15…17) xong trên `feat/skills`, chờ merge. Tiếp theo: D, E song song (FR-18…20). Key dev Gemini + OpenRouter chép tạm từ Match CV
+**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20): spec đã viết, UI đã duyệt. Nhóm A, B, C (FR-12…17) đã
+merge vào `main`; nhóm D (FR-18, 19) xong trên `feat/projects`, chờ merge. E (FR-20) làm song song trên `feat/compare`, merge sau D. Key dev Gemini + OpenRouter chép tạm từ Match CV
 `server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
 
 ## Việc tiếp theo
@@ -54,11 +54,14 @@ merge vào `main`; nhóm C (FR-15…17) xong trên `feat/skills`, chờ merge. T
 | Kiểm tra live khung lỗi `RATE_LIMITED` / `UNAVAILABLE` | Hai khung này mới kiểm bằng test, chưa thử thật với key hỏng/hết hạn mức | Key miễn phí khó ép đúng lỗi theo ý; khung `PROVIDER_TIMEOUT` đã thấy thật | Khi có dịp key hết hạn mức, hoặc trước khi mở cho người ngoài |
 | `useRenameConversation` — hai lần đổi tên chồng nhau cùng lỗi (phần 3) | Hoàn tác về tên cũ của lần đầu có thể là tên server chưa từng lưu | Chỉ lần mới nhất được hoàn tác; cần chồng yêu cầu đổi tên liên tiếp và cùng thất bại | Khi có người gặp, hoặc khi làm hàng đợi đổi tên |
 | Đổi tên quá dài (phần 3) | Báo bằng toast, bản nháp đã gõ bị mất | Giữ ô sửa mở phải thêm trạng thái lỗi trong dòng; ngưỡng đã được chặn ở client | Khi dọn UX sửa tên |
-| Index `Conversation` (userId, lastMessageAt desc, id asc) (phần 3) | Truy vấn danh sách sắp `id desc` nên Postgres phải sắp xếp tăng dần một phần (incremental sort) | Quy mô hiện tại không đáng kể | Khi một tài khoản có hàng chục nghìn cuộc chat, hoặc đo thấy chậm |
 | Client — rời Cài đặt khi chưa lưu chỉ dẫn (FR-15) | Hỏi trước khi rời bằng link, nút quay lại, đóng tab; **không** hỏi khi đăng xuất, hoặc khi giữ nút quay lại để nhảy nhiều trang một lúc; bấm quay lại hai lần thật nhanh mà không chạm vào trang thì Chrome có thể bỏ qua chốt chặn (chưa kiểm bằng nút thật) | App Router không có API chặn điều hướng; ba đường kia là những đường hay gặp | Khi có người mất chữ, hoặc khi Next.js có API chặn điều hướng |
 | Client — hộp tạo / sửa skill (FR-16) | Bấm Esc hoặc "Huỷ" là đóng luôn, chữ đã gõ mất, không hỏi lại (bấm ra ngoài thì không đóng) | Form ngắn, Esc là thao tác có chủ ý; hỏi lại thêm một hộp thoại chồng lên hộp thoại | Khi có người mất chữ, hoặc khi có hộp thoại khác cần hỏi trước khi đóng |
 | Client — chữ trả về ô chat khi tin đang sửa không còn (FR-14, FR-17) | Bản chép skill mất theo tin gốc, nên nhãn trả về gọi skill **đang có tên đó**; không còn skill nào thì mất nhãn, chữ vẫn còn | Bản chép không ra khỏi server; chỉ xảy ra khi tin gốc bị xoá hoặc sửa ở nơi khác | Khi có người gặp thường xuyên |
 | `GET /skills` (FR-16) | Trả hết danh sách, không phân trang — ngoại lệ với NFR-PERF-01 | Tối đa 50 skill mỗi tài khoản, và menu `/` lọc ngay trên máy | Khi nâng trần 50 |
+| System prompt ngoài ngân sách 24 000 ký tự (đợt 2, FR-18, FR-19) | Chỉ dẫn riêng, chỉ dẫn + tài liệu của project và skill không tính vào ngân sách lịch sử: xấu nhất khoảng 52 000 ký tự một lượt | Trần tài liệu 20 000 ký tự đã được duyệt; chỉ project đầy tài liệu mới chạm tới (ADR-0009) | Khi có model ngữ cảnh nhỏ, hoặc project đầy tài liệu hay chạm hạn mức token/phút |
+| Client — hộp thoại của project (FR-18, FR-19) | Bấm Esc hoặc "Huỷ" là đóng luôn, chữ đã gõ mất, không hỏi lại — như hộp skill | Cùng lý do với hộp skill | Cùng lúc với hộp skill |
+| `POST /projects/:id/documents` — gửi lại sau khi mất phản hồi (FR-19) | Server đã lưu mà client không nhận được trả lời: thêm lại thì tài liệu được lưu **hai lần** (không có khoá idempotent, lệch với bất biến 6) | Thấy ngay trong danh sách và xoá được; trần 20 000 ký tự vẫn giữ | Khi có người gặp, hoặc khi thêm tài liệu tự động |
+| Client — model mặc định của project (FR-18) | Chọn được model khác nhưng không bỏ về "chưa đặt" được trên UI (API nhận `null`) | Bản mockup đã duyệt chỉ có bộ chọn model | Khi có người cần |
 | `GET /conversations` — cursor/limit sai (phần 3) | Báo mã trường `REQUIRED` thay vì mã riêng cho con trỏ/giới hạn không hợp lệ | Client luôn gửi đúng; chỉ ảnh hưởng người gọi API trực tiếp | Khi mở API cho client khác |
 | `GET /search` — từ khoá, cursor, limit sai (đợt 2) | Cũng báo mã trường `REQUIRED`, như dòng trên | Client không gửi từ khoá dưới 2 hoặc trên 100 ký tự | Cùng lúc với dòng trên |
 | `GET /search` — tìm trong tin nhắn (đợt 2) | Đi qua từng cuộc chat của người dùng rồi lọc tin, Postgres không chắc dùng index trigram; từ 1–2 ký tự thì index không giúp được | Đo một lần trên máy dev với 1 000 cuộc chat, 20 000 tin (khoảng 1 500 ký tự mỗi tin): chậm nhất 100ms, trong ngưỡng NFR-PERF-02 | Khi một tài khoản vượt xa mức đó, hoặc đo thấy p95 > 300ms |

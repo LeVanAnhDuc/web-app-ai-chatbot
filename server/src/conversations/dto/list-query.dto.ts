@@ -1,9 +1,9 @@
-import { IsOptional } from 'class-validator';
+import { Allow, IsOptional } from 'class-validator';
 import { LIST_MAX } from '@ai-chatbot/shared';
 import { FieldRule } from '../../common/field-rule.js';
 import { decodeCursor } from '../cursor.js';
 
-/** Query of `GET /api/conversations`; both values arrive as strings. */
+/** Query of a list paged by cursor; both values arrive as strings. */
 export class ListQueryDto {
   @IsOptional()
   @FieldRule((value) =>
@@ -21,4 +21,11 @@ export class ListQueryDto {
     return n >= 1 && n <= LIST_MAX ? null : 'REQUIRED';
   })
   limit?: string;
+}
+
+/** Query of `GET /api/conversations`. */
+export class ConversationsQueryDto extends ListQueryDto {
+  /** Not checked here: a malformed id is a project that does not exist (404). */
+  @Allow()
+  projectId?: unknown;
 }

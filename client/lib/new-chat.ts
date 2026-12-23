@@ -1,6 +1,7 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type MouseEvent } from 'react';
+import { opensElsewhere } from './opens-elsewhere';
 
 // After the first send of a new chat the URL is /c/<id> but the router tree is still the
 // `/` page (history.replaceState does not navigate), so a later <Link href="/"> keeps the
@@ -12,6 +13,11 @@ const listeners = new Set<() => void>();
 export function startNewChat(): void {
   nonce += 1;
   listeners.forEach((listener) => listener());
+}
+
+/** `onClick` of a link to a new chat: one opened in another tab leaves the chat here alone. */
+export function startNewChatOnClick(e: MouseEvent): void {
+  if (!opensElsewhere(e)) startNewChat();
 }
 
 export function getNewChatNonce(): number {

@@ -10,7 +10,11 @@ import { useMemo } from 'react';
 import { LIST_DEFAULT, type ConversationPage, type ConversationSummary } from '@ai-chatbot/shared';
 import { apiFetch } from './api';
 
+/** The sidebar list. As a prefix it also matches the list of every project. */
 export const conversationsKey = ['conversations'] as const;
+
+const listKey = (projectId: string | null) =>
+  projectId === null ? conversationsKey : ([...conversationsKey, projectId] as const);
 
 type ListData = InfiniteData<ConversationPage, string | null>;
 
@@ -28,14 +32,16 @@ export function isSigningOut(qc: QueryClient): boolean {
   return signingOut.has(qc);
 }
 
-export function useConversations() {
+/** The conversations outside every project, or those of one. */
+export function useConversations(projectId: string | null = null) {
   const qc = useQueryClient();
   return useInfiniteQuery({
     // Coming back to the tab picks up changes made on another device (design.md).
     refetchOnWindowFocus: () => !signingOut.has(qc),
-    queryKey: conversationsKey,
+    queryKey: listKey(projectId),
     queryFn: ({ pageParam }) => {
       const qs = new URLSearchParams({ limit: String(LIST_DEFAULT) });
+      if (projectId !== null) qs.set('projectId', projectId);
       if (pageParam) qs.set('cursor', pageParam);
       return apiFetch<ConversationPage>(`/conversations?${qs.toString()}`);
     },
@@ -45,13 +51,11 @@ export function useConversations() {
 }
 
 function mapPages(
-  qc: QueryClient,
+  old: ListData | undefined,
   fn: (items: ConversationSummary[], index: number) => ConversationSummary[],
-): void {
+): ListData | undefined {
   // A list that was never loaded stays untouched: its first fetch will see the change.
-  qc.setQueryData<ListData>(conversationsKey, (old) =>
-    old ? { ...old, pages: old.pages.map((p, i) => ({ ...p, items: fn(p.items, i) })) } : old,
-  );
+  return old && { ...old, pages: old.pages.map((p, i) => ({ ...p, items: fn(p.items, i) })) };
 }
 
 /**
@@ -62,9 +66,11 @@ export function bumpConversation(
   qc: QueryClient,
   e: { id: string; title: string },
   now: Date = new Date(),
+  projectId: string | null = null,
 ): void {
+  const key = listKey(projectId);
   const known = qc
-    .getQueryData<ListData>(conversationsKey)
+    .getQueryData<ListData>(key)
     ?.pages.flatMap((p) => p.items)
     .find((item) => item.id === e.id);
   const row: ConversationSummary = {
@@ -72,32 +78,44 @@ export function bumpConversation(
     title: known?.title ?? e.title,
     lastMessageAt: now.toISOString(),
   };
-  mapPages(qc, (items, i) => {
-    const rest = items.filter((item) => item.id !== e.id);
-    return i === 0 ? [row, ...rest] : rest;
-  });
+  qc.setQueryData<ListData>(key, (old) =>
+    mapPages(old, (items, i) => {
+      const rest = items.filter((item) => item.id !== e.id);
+      return i === 0 ? [row, ...rest] : rest;
+    }),
+  );
 }
 
 export function removeConversation(qc: QueryClient, id: string): void {
-  mapPages(qc, (items) => items.filter((item) => item.id !== id));
+  qc.setQueriesData<ListData>({ queryKey: conversationsKey }, (old) =>
+    mapPages(old, (items) => items.filter((item) => item.id !== id)),
+  );
 }
 
 export function renameInCache(qc: QueryClient, id: string, title: string): void {
-  mapPages(qc, (items) => items.map((item) => (item.id === id ? { ...item, title } : item)));
+  qc.setQueriesData<ListData>({ queryKey: conversationsKey }, (old) =>
+    mapPages(old, (items) => items.map((item) => (item.id === id ? { ...item, title } : item))),
+  );
 }
 
-/** The two ChatView seams: bump on an accepted send, reconcile with the server once a stream ends. */
-export function useConversationSync() {
+/**
+ * The two ChatView seams: bump on an accepted send, reconcile with the server once a stream
+ * ends. `projectId`: where the conversation is listed.
+ */
+export function useConversationSync(projectId: string | null = null) {
   const qc = useQueryClient();
   return useMemo(
     () => ({
       onConversationActivity: (e: { id: string; title: string }) => {
-        if (!signingOut.has(qc)) bumpConversation(qc, e);
+        if (!signingOut.has(qc)) bumpConversation(qc, e, new Date(), projectId);
       },
       onStreamEnd: () => {
-        if (!signingOut.has(qc)) void qc.invalidateQueries({ queryKey: conversationsKey });
+        if (signingOut.has(qc)) return;
+        void qc.invalidateQueries({ queryKey: conversationsKey });
+        // Its project moved to the front of the list of projects.
+        if (projectId !== null) void qc.invalidateQueries({ queryKey: ['projects'], exact: true });
       },
     }),
-    [qc],
+    [qc, projectId],
   );
 }

@@ -20,10 +20,13 @@ export function ConversationMenu({
   onRename,
   onDelete,
   active = false,
+  className,
 }: {
   onRename: () => void;
   onDelete: () => void;
+  /** Always shown, not only on hover. */
   active?: boolean;
+  className?: string;
 }) {
   const t = useTranslations('app');
   return (
@@ -35,6 +38,7 @@ export function ConversationMenu({
         className={cn(
           'text-muted-foreground hover:bg-accent focus-visible:outline-ring absolute top-0 right-0 inline-flex size-11 items-center justify-center rounded-sm opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100',
           active && 'opacity-100',
+          className,
         )}
       >
         <Ellipsis aria-hidden="true" className="size-4" />

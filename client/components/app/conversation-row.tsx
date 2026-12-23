@@ -9,15 +9,23 @@ import { ConversationMenu } from './conversation-menu';
 import { DeleteConversationDialog } from './delete-conversation-dialog';
 import { RenameInput } from './rename-input';
 
-/** A 44px row. The wrapper is `relative group`: the ⋯ menu sits over the link's right padding. */
+/**
+ * A 44px row, or with `day` the wider one of a project page, which has room for the date and
+ * the menu. The wrapper is `relative group`: the ⋯ menu sits over the link's right
+ * padding.
+ */
 export function ConversationRow({
   item,
   active,
   onNavigate,
+  day,
+  onDeleted,
 }: {
   item: ConversationSummary;
   active: boolean;
   onNavigate?: () => void;
+  day?: string;
+  onDeleted?: () => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -32,7 +40,8 @@ export function ConversationRow({
     }
   }, [renaming]);
 
-  // The row is gone after a delete: focus goes to "Cuộc chat mới" of the same sidebar. After
+  // The row is gone after a delete: focus goes to "Cuộc chat mới" of the same sidebar, or to
+  // the heading of the project's list. After
   // Cancel it returns to the row's ⋯ button.
   const li = useRef<HTMLLIElement>(null);
   const afterDelete = useRef<HTMLElement | null>(null);
@@ -50,7 +59,7 @@ export function ConversationRow({
   }
 
   return (
-    <li ref={li} className="group relative">
+    <li ref={li} className={cn('group relative', day && 'border-border border-b py-1')}>
       {renaming ? (
         <RenameInput
           initial={item.title}
@@ -70,12 +79,17 @@ export function ConversationRow({
             className={cn(
               'hover:bg-ghost-hover focus-visible:outline-ring flex h-11 items-center rounded-sm pr-11 pl-3 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2',
               active && 'bg-primary-tint font-medium',
+              day && 'gap-3 font-medium',
             )}
           >
-            <span className="truncate">{item.title}</span>
+            <span className={cn('truncate', day && 'flex-1')}>{item.title}</span>
+            {day && (
+              <span className="text-muted-foreground shrink-0 text-xs font-normal">{day}</span>
+            )}
           </Link>
           <ConversationMenu
-            active={active}
+            active={active || day !== undefined}
+            className={day && 'top-1'}
             onRename={() => setRenaming(true)}
             onDelete={() => setDeleting(true)}
           />
@@ -87,11 +101,12 @@ export function ConversationRow({
         onOpenChange={setDeleting}
         onDeleted={() => {
           const next = li.current
-            ?.closest('nav')
-            ?.querySelector<HTMLElement>('a[data-new-chat]') ?? null;
+            ?.closest('nav, [data-conversations]')
+            ?.querySelector<HTMLElement>('a[data-new-chat], [data-after-delete]') ?? null;
           afterDelete.current = next;
           // The row unmounts with the cache update; do not rely on the dialog's close hook.
           setTimeout(() => next?.focus(), 0);
+          onDeleted?.();
         }}
         onCloseAutoFocus={closeFocus}
       />

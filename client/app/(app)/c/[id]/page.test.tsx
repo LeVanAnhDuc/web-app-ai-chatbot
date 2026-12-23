@@ -46,6 +46,7 @@ describe('/c/[id] page', () => {
       conversation: { id: ID, title: 'Tiêu đề', lastMessageAt: '2026-12-21T00:00:00.000Z' },
       messages,
       olderCursor: 'c1',
+      project: { id: 'p1', name: 'Luận văn' },
     });
     const element = (await ConversationPage({ params })) as {
       type: unknown;
@@ -59,6 +60,7 @@ describe('/c/[id] page', () => {
       initialTitle: 'Tiêu đề',
       initialMessages: messages,
       initialOlderCursor: 'c1',
+      project: { id: 'p1', name: 'Luận văn' },
       isNew: false,
     });
   });

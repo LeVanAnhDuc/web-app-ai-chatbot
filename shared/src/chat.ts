@@ -1,4 +1,5 @@
 import type { ErrorCode } from './errors';
+import type { ProjectRef } from './projects';
 
 export type ProviderId = 'gemini' | 'openrouter' | 'groq';
 
@@ -30,6 +31,8 @@ export interface ChatRequestBody {
     role: 'user';
     parts: { type: 'text'; text: string }[];
   };
+  /** Only read when the conversation is created: it then stays in that project for good. */
+  projectId?: string;
   /** The skill called for this message (submit only). */
   skillId?: string;
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
@@ -77,10 +80,19 @@ export type SearchMatches = [number, number][];
 /** One search result; each conversation appears at most once. Dates are ISO 8601 strings. */
 export type SearchHit =
   | {
+      kind: 'project';
+      id: string;
+      name: string;
+      matches: SearchMatches;
+      conversationCount: number;
+    }
+  | {
       kind: 'title';
       id: string;
       title: string;
       lastMessageAt: string;
+      /** Null for a conversation outside every project. */
+      project: ProjectRef | null;
       matches: SearchMatches;
     }
   | {
@@ -88,6 +100,7 @@ export type SearchHit =
       id: string;
       title: string;
       lastMessageAt: string;
+      project: ProjectRef | null;
       messageId: string;
       role: 'user' | 'assistant';
       snippet: string;
