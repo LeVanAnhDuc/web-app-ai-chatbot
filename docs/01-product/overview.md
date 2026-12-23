@@ -2,7 +2,7 @@
 
 > **Trả lời:** Sản phẩm này là gì, cho ai, và **KHÔNG** làm gì?
 > **Trạng thái:** 🟡 một phần — §6 chưa có chỉ số, trần chi phí hạ tầng chưa chốt
-> **Cập nhật:** 2026-12-21 · commit —
+> **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** định vị đổi · thêm/bớt một Non-Goal · trần chi phí đổi
 
 <!-- CÁCH ĐIỀN
@@ -43,7 +43,7 @@ học, lập trình. Bản đầu chỉ dùng API key miễn phí của bên mì
 
 **Để sau — không phải Non-Goal** (sẽ làm, chưa làm ở bản đầu): người dùng gắn API key riêng ·
 key trả phí của bên mình · quên mật khẩu / xác minh email · đăng nhập qua Ducker ID · gửi
-ảnh/file · tìm kiếm lịch sử · chia sẻ cuộc chat · sửa tin nhắn đã gửi · dark mode.
+ảnh/file · chia sẻ cuộc chat · dark mode. (Tìm kiếm lịch sử và sửa tin nhắn đã vào đợt 2: FR-12, FR-14.)
 
 ## 5. Mô hình
 

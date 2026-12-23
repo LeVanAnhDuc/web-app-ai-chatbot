@@ -1,8 +1,8 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟢 đủ — FR-01…11 đều xong (phần 1–3)
-> **Cập nhật:** 2026-12-21 · commit —
+> **Trạng thái:** 🟡 một phần — FR-01…11 xong, FR-12…20 (đợt 2) chưa
+> **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
 <!-- CÁCH ĐIỀN
@@ -20,6 +20,8 @@ KHÔNG chứa: cách hiện thực, ngưỡng phi chức năng (-> nfr.md), lý 
 
 Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (FR-01…03) → **2 · chat** (FR-04…07, FR-11) → **3 · lịch sử** (FR-08…10).
 
+Đợt 2 (`docs/specs/wave-2/design.md`): **A · tìm kiếm** (FR-12) · **B · tin nhắn** (FR-13, 14) · **C · chỉ dẫn + skill** (FR-15…17) → **D · project** (FR-18, 19) · **E · so sánh** (FR-20).
+
 | ID | Chức năng | Thuộc luồng | Trạng thái |
 | --- | --- | --- | --- |
 | FR-01 | Đăng ký bằng email + mật khẩu | US-01 | xong |
@@ -33,3 +35,12 @@ Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (
 | FR-09 | Tự đặt tên cuộc chat từ tin nhắn đầu, đổi tên | US-03 | xong |
 | FR-10 | Xoá cuộc chat, có xác nhận | US-03 | xong |
 | FR-11 | Gợi ý câu hỏi ở cuộc chat mới | US-02 | xong |
+| FR-12 | Tìm theo tên project, tên cuộc chat và nội dung tin nhắn (đủ từ, không cần dấu), mở đúng tin | US-03 | chưa |
+| FR-13 | Mở cuộc chat chỉ tải tin mới nhất, cuộn lên tải tin cũ | US-03 | chưa |
+| FR-14 | Sửa tin nhắn đã gửi rồi hỏi lại | US-02 | chưa |
+| FR-15 | Chỉ dẫn riêng của tài khoản, áp dụng cho mọi model | US-02 | chưa |
+| FR-16 | Tạo, sửa, xoá skill | US-02 | chưa |
+| FR-17 | Dùng skill cho một tin nhắn bằng lệnh `/` | US-02 | chưa |
+| FR-18 | Project: chỉ dẫn, model mặc định và cuộc chat riêng, ngữ cảnh độc lập | US-04 | chưa |
+| FR-19 | Tài liệu của project (dán chữ hoặc file .txt/.md) | US-04 | chưa |
+| FR-20 | So sánh hai model trên cùng một câu hỏi, chọn một câu để chat tiếp | US-05 | chưa |

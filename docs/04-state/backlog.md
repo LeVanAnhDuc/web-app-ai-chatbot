@@ -2,7 +2,7 @@
 
 > **Trả lời:** Đang làm gì, tiếp theo làm gì, và đang nợ những gì?
 > **Trạng thái:** 🟡 một phần
-> **Cập nhật:** 2026-12-21 · commit —
+> **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** bắt đầu/kết thúc một việc · brainstorm ra việc mới · cố ý đi đường tắt
 
 <!-- CÁCH ĐIỀN
@@ -18,11 +18,9 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Phần 3 · lịch sử chat** (`docs/specs/history/`) — code + docs xong trên branch `feat/history`
-(FR-08…10 → xong). Còn lại: PR `feat/history` → `main` → merge. Phần 2 (`docs/specs/chat/`; model thật:
-`gemini-3.5-flash-lite` + `nvidia/nemotron-3.5-lightning:free`, xem `server/src/ai/models.config.ts`)
-và phần 1 (`docs/specs/auth/`) đã xong. Chạy subagent-driven, mỗi phần một branch, PR + merge vào `main`. Key dev: Gemini + OpenRouter chép tạm từ Match CV
-`server/.env` (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`); Groq + danh mục model đầy đủ thêm cuối chặng.
+**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20): spec đã viết, UI đã duyệt. Tiếp theo: duyệt spec → plan từng nhóm →
+A, B, C song song → D, E song song. Phần 1–3 đã merge vào `main`. Key dev Gemini + OpenRouter chép tạm từ Match CV
+`server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
 
 ## Việc tiếp theo
 

@@ -2,7 +2,7 @@
 
 > **Trả lời:** Người dùng đi qua những luồng nào từ đầu đến cuối?
 > **Trạng thái:** 🟢 đủ cho bản đầu
-> **Cập nhật:** 2026-12-21 · commit —
+> **Cập nhật:** 2026-12-23 · commit —
 > **Cập nhật khi:** có luồng người dùng mới · một luồng cũ đổi bản chất
 
 <!-- CÁCH ĐIỀN
@@ -60,7 +60,7 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Bấm gửi hai lần → chỉ gửi một tin.
 - Bấm dừng → phần đã nhận được giữ và lưu.
 
-**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11
+**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17
 
 ---
 
@@ -82,4 +82,43 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Danh sách rất dài → tải dần, không tải hết một lúc.
 - Cuộc chat đã xoá ở máy khác → mở ra thì báo không còn.
 
-**Chức năng liên quan:** FR-08 · FR-09 · FR-10
+**Chức năng liên quan:** FR-08 · FR-09 · FR-10 · FR-12 · FR-13
+
+---
+
+## US-04 · Làm việc theo project
+
+**Bối cảnh:** Người dùng có vài việc dài hơi khác nhau, mỗi việc cần AI biết những thứ khác nhau.
+
+**Các bước:**
+1. Mở Project ở thanh bên, tạo một project.
+2. Viết chỉ dẫn, thêm tài liệu, chọn model mặc định.
+3. Hỏi ngay trong trang project; AI trả lời theo chỉ dẫn và tài liệu đó.
+4. Quay lại project sau này, mở tiếp một cuộc chat cũ của nó.
+
+**Kết quả mong đợi:** Chỉ dẫn, tài liệu và cuộc chat của project này không ảnh hưởng project khác hay cuộc chat bên ngoài.
+
+**Điều gì có thể sai:**
+- Tài liệu quá dài → báo còn bao nhiêu ký tự, không tự cắt.
+- Xoá project → hỏi xác nhận, nói rõ số cuộc chat và tài liệu sẽ mất.
+
+**Chức năng liên quan:** FR-18 · FR-19
+
+---
+
+## US-05 · So hai model rồi chat tiếp
+
+**Bối cảnh:** Người dùng chưa biết model nào trả lời tốt hơn cho câu hỏi của mình.
+
+**Các bước:**
+1. Bấm dấu cộng trong ô chat, chọn "So sánh 2 model", chọn hai model.
+2. Gửi một câu hỏi; hai câu trả lời cùng chạy.
+3. Chọn câu tốt hơn; cuộc chat tiếp tục từ câu đó.
+
+**Kết quả mong đợi:** AI chỉ nhớ câu đã chọn; câu kia vẫn mở xem lại được.
+
+**Điều gì có thể sai:**
+- Một model lỗi → vẫn chọn được câu còn lại.
+- Đóng trang trước khi chọn → mở lại vẫn chọn được.
+
+**Chức năng liên quan:** FR-20
