@@ -131,7 +131,7 @@ This is the one bold thing. Everything around it stays neutral.
 White surface, `--radius-xl`, `--shadow-float`, 1px `--color-input-border`. One row, 58px min height, 6px padding: a round 44px "+" button, the textarea, the action button — both buttons stay at the bottom while the textarea grows to 8 lines, then it scrolls.
 - **Action button:** only there when there is text to send, or while a reply streams (then it is stop, even with an empty box).
 - **"+" menu:** opens upward, 280px, items are icon + label + a small muted hint. Holds everything that is about the next message and is not text.
-- **Model picker:** exactly one, below the box, right-aligned, at every width. The top bar holds the conversation title.
+- **Model picker:** exactly one, below the box, right-aligned, at every width. The top bar holds the conversation title; below 1024px also a 44px new-chat icon button at its right end.
 
 ### Slash menu and skill chip
 Typing `/` first opens a list above the composer: full width on phones, 400px from 700px, `--radius-md`, `--shadow-pop`. Rows 44px min: `/name` in 600, description in `--text-xs` muted; the active row is `--color-primary-tint`. "Tạo skill mới" is always last, after a divider. The focus never leaves the textarea.
@@ -156,7 +156,7 @@ The chosen skill is a chip before the text: `--color-primary-tint` bg, `--color-
 Placement: opens **directly below** its ⋯ trigger, left edge aligned with the trigger, extending right — past the sidebar's edge and above the chat pane (rendered in a portal so no container clips it). Only when the space right of the trigger is narrower than the menu does it align its right edge with the trigger and extend left (still below). Every item is icon + text, 44px tall. Neutral items: muted icon, foreground text. Destructive item: icon **and** text in `--color-destructive`, hover `--color-destructive-tint`, separated from neutral items by a divider. Destructive actions always open a confirm dialog.
 
 ### Account menu
-The sidebar footer is one 52px row (avatar, email, up-down chevron) that opens a menu upward over its own width: email in `--text-xs` muted, "Cài đặt", divider, "Đăng xuất". Failure to log out shows a destructive-tint note above the row.
+The sidebar footer is one 52px row (avatar with two initials, email, up-down chevron) that opens a menu upward over its own width: email in `--text-xs` muted, "Cài đặt", divider, "Đăng xuất". Failure to log out shows a destructive-tint note above the row.
 
 ### Settings
 Column max 760px. Tabs 44px tall with a 2px primary underline on the active one. Lists are rows split by borders, with icon buttons at the right. Forms open in a dialog (max 560px) that a click outside does not close.

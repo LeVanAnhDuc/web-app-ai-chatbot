@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { apiFetch } from '@/lib/api';
 import { markSigningOut } from '@/lib/conversations';
+import { emailInitials } from '@/lib/initials';
 
 /**
  * The sidebar footer: one row that opens the account menu above itself.
@@ -69,9 +70,9 @@ export function AccountMenu({ user, onNavigate }: { user: PublicUser; onNavigate
         >
           <span
             aria-hidden="true"
-            className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold"
+            className="bg-primary text-primary-foreground grid size-8 shrink-0 place-items-center rounded-full text-[13px] font-semibold"
           >
-            {user.email.charAt(0).toUpperCase()}
+            {emailInitials(user.email)}
           </span>
           <span className="min-w-0 flex-1 truncate">{user.email}</span>
           <ChevronsUpDown aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />

@@ -35,6 +35,10 @@ function setup() {
 
 const account = () => screen.getByRole('button', { name: `Tài khoản ${user.email}` });
 
+/** The sidebar's row; the top bar has a link of the same name for small screens. */
+const newChatRow = () =>
+  within(screen.getByRole('navigation')).getByRole('link', { name: messages.app.newChat });
+
 async function logout(u: ReturnType<typeof userEvent.setup>) {
   await u.click(account());
   await u.click(await screen.findByRole('menuitem', { name: messages.app.logout }));
@@ -76,10 +80,10 @@ afterEach(async () => {
 });
 
 describe('AppShell', () => {
-  it('shows the email, the uppercase avatar letter and the page content', async () => {
+  it('shows the email, its two initials and the page content', async () => {
     setup();
     expect(screen.getByText('minh.tran@outlook.com')).toBeInTheDocument();
-    expect(screen.getByText('M')).toBeInTheDocument();
+    expect(screen.getByText('MT')).toBeInTheDocument();
     expect(screen.getByText('page content')).toBeInTheDocument();
     expect(await screen.findByText(messages.app.emptyHistory)).toBeInTheDocument();
   });
@@ -100,14 +104,14 @@ describe('AppShell', () => {
     setup();
     const open = await screen.findByRole('link', { name: 'Câu hỏi A' });
     expect(open).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: messages.app.newChat })).not.toHaveAttribute(
+    expect(newChatRow()).not.toHaveAttribute(
       'aria-current',
     );
   });
 
   it('marks "new chat" as the current page on /', async () => {
     setup();
-    expect(screen.getByRole('link', { name: messages.app.newChat })).toHaveAttribute(
+    expect(newChatRow()).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -201,6 +205,18 @@ describe('AppShell', () => {
     await logout(u);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
     expect(auth).toHaveBeenCalledTimes(2);
+  });
+
+  it('has a new-chat button in the top bar below 1024px that always gives a fresh chat', async () => {
+    const u = setup();
+    const button = within(screen.getByRole('banner')).getByRole('link', {
+      name: messages.app.newChat,
+    });
+    expect(button).toHaveAttribute('href', '/');
+    expect(button.className).toContain('lg:hidden');
+    const before = getNewChatNonce();
+    await u.click(button);
+    expect(getNewChatNonce()).toBe(before + 1);
   });
 
   it('opens the account menu from the footer row: email, settings, divider, log out', async () => {
