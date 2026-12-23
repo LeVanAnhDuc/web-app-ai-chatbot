@@ -18,8 +18,8 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20): spec đã viết, UI đã duyệt. Tiếp theo: duyệt spec → plan từng nhóm →
-A, B, C song song → D, E song song. Phần 1–3 đã merge vào `main`. Key dev Gemini + OpenRouter chép tạm từ Match CV
+**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20): spec đã viết, UI đã duyệt. Nhóm A, B (FR-12…14) đã
+merge vào `main`; nhóm C (FR-15…17) xong trên `feat/skills`, chờ merge. Tiếp theo: D, E song song (FR-18…20). Key dev Gemini + OpenRouter chép tạm từ Match CV
 `server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
 
 ## Việc tiếp theo
@@ -57,6 +57,7 @@ A, B, C song song → D, E song song. Phần 1–3 đã merge vào `main`. Key d
 | Index `Conversation` (userId, lastMessageAt desc, id asc) (phần 3) | Truy vấn danh sách sắp `id desc` nên Postgres phải sắp xếp tăng dần một phần (incremental sort) | Quy mô hiện tại không đáng kể | Khi một tài khoản có hàng chục nghìn cuộc chat, hoặc đo thấy chậm |
 | Client — rời Cài đặt khi chưa lưu chỉ dẫn (FR-15) | Hỏi trước khi rời bằng link, nút quay lại, đóng tab; **không** hỏi khi đăng xuất, hoặc khi giữ nút quay lại để nhảy nhiều trang một lúc | App Router không có API chặn điều hướng; ba đường kia là những đường hay gặp | Khi có người mất chữ, hoặc khi Next.js có API chặn điều hướng |
 | Client — hộp tạo / sửa skill (FR-16) | Bấm Esc hoặc "Huỷ" là đóng luôn, chữ đã gõ mất, không hỏi lại (bấm ra ngoài thì không đóng) | Form ngắn, Esc là thao tác có chủ ý; hỏi lại thêm một hộp thoại chồng lên hộp thoại | Khi có người mất chữ, hoặc khi có hộp thoại khác cần hỏi trước khi đóng |
+| Client — chữ trả về ô chat khi tin đang sửa không còn (FR-14, FR-17) | Bản chép skill mất theo tin gốc, nên nhãn trả về gọi skill **đang có tên đó**; không còn skill nào thì mất nhãn, chữ vẫn còn | Bản chép không ra khỏi server; chỉ xảy ra khi tin gốc bị xoá hoặc sửa ở nơi khác | Khi có người gặp thường xuyên |
 | `GET /skills` (FR-16) | Trả hết danh sách, không phân trang — ngoại lệ với NFR-PERF-01 | Tối đa 50 skill mỗi tài khoản, và menu `/` lọc ngay trên máy | Khi nâng trần 50 |
 | `GET /conversations` — cursor/limit sai (phần 3) | Báo mã trường `REQUIRED` thay vì mã riêng cho con trỏ/giới hạn không hợp lệ | Client luôn gửi đúng; chỉ ảnh hưởng người gọi API trực tiếp | Khi mở API cho client khác |
 | `GET /search` — từ khoá, cursor, limit sai (đợt 2) | Cũng báo mã trường `REQUIRED`, như dòng trên | Client không gửi từ khoá dưới 2 hoặc trên 100 ký tự | Cùng lúc với dòng trên |

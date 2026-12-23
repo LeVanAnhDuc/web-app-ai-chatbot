@@ -29,6 +29,7 @@ lời đọc skill từ bản chép trên tin người dùng đang được tr�
 **Được:**
 - Trả lời lại luôn cùng một hướng dẫn. Xoá skill là xoá thật, không cần giữ lại cho tin cũ.
 - Thử lại một tin đã lưu vẫn chạy khi skill không còn.
+- Sửa tin cũng mang bản chép theo (`keepSkill` trong `POST /chat`), trừ khi người dùng bỏ nhãn skill trong khung sửa.
 
 **Mất / phải chấp nhận:**
 - Tối đa 4.000 ký tự lặp lại ở mỗi tin dùng skill.
