@@ -57,7 +57,7 @@ export interface ChatRequestBody {
 /** `POST /chat/compare`: the question of a submit, for two different models. */
 export type CompareRequestBody = Pick<
   ChatRequestBody,
-  'conversationId' | 'isNew' | 'message' | 'skillId'
+  'conversationId' | 'isNew' | 'message' | 'projectId' | 'skillId'
 > & { modelIds: [string, string] };
 
 /**

@@ -3,7 +3,12 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConversationPage, ConversationSummary, ProjectDetail } from '@ai-chatbot/shared';
+import type {
+  CompareEvent,
+  ConversationPage,
+  ConversationSummary,
+  ProjectDetail,
+} from '@ai-chatbot/shared';
 import messages from '@/messages/vi.json';
 
 const { apiFetch, router, path } = vi.hoisted(() => ({
@@ -172,6 +177,11 @@ const box = () => screen.findByRole('textbox', { name: messages.chat.composerLab
 const modelButton = () =>
   main()
     .getAllByRole('button', { name: /^Model m\d$/ })
+    .find((el) => !el.closest('section'))!;
+/** The composer's "+"; adding a document on the project page has the same name. */
+const addButton = () =>
+  main()
+    .getAllByRole('button', { name: messages.chat.add })
     .find((el) => !el.closest('section'))!;
 const list = () => main().findByRole('region', { name: t.conversations });
 const bodyOf = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body as string);
@@ -366,6 +376,179 @@ describe('chat on a project page', () => {
     await user.type(await box(), 'Viết dàn ý{Enter}');
     await waitFor(async () => expect(await box()).toHaveValue('Viết dàn ý'));
     expect(main().getByRole('heading', { level: 1 })).toHaveTextContent('Luận văn thạc sĩ');
+  });
+});
+
+describe('comparing on a project page', () => {
+  const c = messages.chat;
+  const pair: CompareEvent[] = [
+    {
+      type: 'start',
+      compareId: 'c1',
+      sides: [
+        { messageId: 'l', modelId: 'm2' },
+        { messageId: 'r', modelId: 'm1' },
+      ],
+    },
+    { type: 'delta', side: 0, text: 'Câu trái' },
+    { type: 'delta', side: 1, text: 'Câu phải' },
+    { type: 'end', side: 0, status: 'complete' },
+    { type: 'end', side: 1, status: 'complete' },
+    { type: 'done' },
+  ];
+  const bothAnswer = () =>
+    new Response(pair.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''), { status: 200 });
+  type User = ReturnType<typeof openProject>['user'];
+  async function turnOn(user: User) {
+    await waitFor(() => expect(modelButton()).toHaveTextContent('Model m2'));
+    await user.click(addButton());
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp(c.compare) }));
+  }
+  const column = (id: string) =>
+    within(document.querySelector<HTMLElement>(`[data-message-id="${id}"]`)!);
+
+  it('starts the chat in the project, as a normal first message does', async () => {
+    fetchMock.mockImplementation(async () => bothAnswer());
+    const pushState = vi.spyOn(window.history, 'pushState');
+    const { user, qc } = openProject();
+    await list();
+    await turnOn(user);
+    // Still the project page, with its settings and two pickers.
+    expect(main().getByRole('region', { name: t.documents })).toBeInTheDocument();
+    expect(main().getByRole('button', { name: /^Model thứ nhất: Model m2/ })).toBeInTheDocument();
+    expect(await box()).toHaveAttribute('placeholder', t.composerPlaceholder);
+
+    await user.type(await box(), 'Viết dàn ý{Enter}');
+    expect(await screen.findByText('Câu trái')).toBeInTheDocument();
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/chat\/compare$/);
+    const { conversationId } = bodyOf(0);
+    expect(bodyOf(0)).toMatchObject({ isNew: true, projectId: 'p1', modelIds: ['m2', 'm1'] });
+    // A new entry, so Back leads to the project page.
+    expect(pushState).toHaveBeenCalledExactlyOnceWith(null, '', `/c/${conversationId}`);
+    expect(main().queryByRole('region', { name: t.documents })).not.toBeInTheDocument();
+    expect(screen.getByRole('banner')).toHaveTextContent('Luận văn thạc sĩ / Viết dàn ý');
+    expect(titlesOf(qc.getQueryData([...conversationsKey, 'p1']))).toEqual([
+      'Viết dàn ý',
+      'Dàn ý chương 1',
+    ]);
+    expect(titlesOf(qc.getQueryData(conversationsKey))).toEqual([]);
+    expect(await box()).toHaveAttribute('placeholder', c.pickFirst);
+  });
+
+  it('picking changes the model of this chat only', async () => {
+    localStorage.setItem(MODEL_STORAGE_KEY, 'm3');
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/chat/compare') ? bothAnswer() : streaming().response,
+    );
+    const { user } = openProject();
+    await turnOn(user);
+    // The remembered model is not the project's: the second one is the first other in the list.
+    await user.type(await box(), 'Viết dàn ý{Enter}');
+    await screen.findByText('Câu phải');
+    await user.click(await column('r').findByRole('button', { name: c.pick }));
+    await waitFor(() => expect(modelButton()).toHaveTextContent('Model m1'));
+    expect(localStorage.getItem(MODEL_STORAGE_KEY)).toBe('m3');
+    await user.type(await box(), 'Tiếp{Enter}');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1)).toMatchObject({ modelId: 'm1', isNew: false });
+    expect(bodyOf(1)).not.toHaveProperty('projectId');
+  });
+
+  it('waits for a setting on its way before asking', async () => {
+    fetchMock.mockImplementation(async () => bothAnswer());
+    let saved!: () => void;
+    onPatch = () =>
+      new Promise((resolve) => {
+        saved = () => resolve({ project: { ...project, useAccountInstructions: false } });
+      });
+    const { user } = openProject();
+    await turnOn(user);
+    await user.click(await screen.findByRole('switch'));
+    await user.type(await box(), 'Hỏi ngay{Enter}');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fetchMock).not.toHaveBeenCalled();
+    saved();
+    await screen.findByText('Câu trái');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the text and its skill back when that setting cannot be saved', async () => {
+    fetchMock.mockImplementation(async () => bothAnswer());
+    let fail!: () => void;
+    onPatch = () => new Promise((_, reject) => (fail = () => reject(new ApiError(0, null))));
+    const serve = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === '/skills'
+        ? { skills: [{ id: 's1', name: 'dich', description: 'd', instructions: 'i' }] }
+        : serve(url, init),
+    );
+    const error = vi.spyOn(toast, 'error');
+    const { user } = openProject();
+    await turnOn(user);
+    await user.click(await screen.findByRole('switch'));
+    await user.type(await box(), '/dich');
+    await user.click(await screen.findByRole('option', { name: /dich/ }));
+    await user.type(await box(), 'Hỏi ngay{Enter}');
+    fail();
+    await waitFor(async () => expect(await box()).toHaveValue('Hỏi ngay'));
+    expect(screen.getByRole('button', { name: 'Bỏ skill /dich' })).toBeInTheDocument();
+    expect(error).toHaveBeenCalledExactlyOnceWith(messages.errors.NETWORK);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(main().getByRole('heading', { level: 1 })).toHaveTextContent('Luận văn thạc sĩ');
+
+    // Still comparing; sending again starts the conversation.
+    await user.type(await box(), '{Enter}');
+    expect(await screen.findByText('Câu trái')).toBeInTheDocument();
+    expect(bodyOf(0)).toMatchObject({ isNew: true, projectId: 'p1', skillId: 's1' });
+  });
+
+  it('asked again but not sent for that reason: the question stays, with its way to ask', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    let fail!: () => void;
+    onPatch = () => new Promise((_, reject) => (fail = () => reject(new ApiError(0, null))));
+    const { user } = renderPage(
+      <Shell>
+        <InstructionsCard project={project} />
+        <SyncedChatView
+          id="c1"
+          initialMessages={answered('m2')}
+          initialOlderCursor={null}
+          initialTitle="T"
+          isNew={false}
+          project={{ id: 'p1', name: 'Luận văn thạc sĩ' }}
+        />
+      </Shell>,
+    );
+    await turnOn(user);
+    await user.type(await box(), 'Hỏi lại{Enter}');
+    await screen.findByRole('alert');
+    await user.click(await screen.findByRole('switch'));
+    await user.click(screen.getByRole('button', { name: c.retry }));
+    fail();
+    await waitFor(() => expect(screen.getByRole('button', { name: c.retry })).toBeEnabled());
+    expect(screen.getByText('Hỏi lại')).toBeInTheDocument();
+    expect(await box()).toHaveValue('');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockImplementation(async () => bothAnswer());
+    await user.click(screen.getByRole('button', { name: c.retry }));
+    await screen.findByText('Câu trái');
+    expect(bodyOf(1).message).toEqual(bodyOf(0).message);
+  });
+
+  it('opens its "+" menu downward, and upward once it is a chat', async () => {
+    fetchMock.mockImplementation(async () => streaming().response);
+    const { user } = openProject();
+    const open = async () => {
+      await user.click(addButton());
+      return screen.findByRole('menu');
+    };
+    await box();
+    expect(await open()).toHaveAttribute('data-side', 'bottom');
+    await user.keyboard('{Escape}');
+    await user.type(await box(), 'Viết dàn ý{Enter}');
+    await screen.findByText('Phần đầu');
+    expect(await open()).toHaveAttribute('data-side', 'top');
   });
 });
 

@@ -38,7 +38,7 @@ import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
 import { projectSettled } from '@/lib/projects';
 import { markRateLimited } from '@/lib/rate-limited-models';
 import { skillsKey, skillsQuery } from '@/lib/skills';
-import { useCompare, type CompareQuestion } from '@/lib/use-compare';
+import { useCompare, type CompareFailure, type CompareQuestion } from '@/lib/use-compare';
 import { useConversationTitle } from '@/lib/use-conversation-title';
 import { useMounted } from '@/lib/use-mounted';
 import { cn } from '@/lib/utils';
@@ -280,13 +280,16 @@ export function ChatView({
     if (unconfirmed !== null) setUnsaved((ids) => new Set(ids).add(unconfirmed));
   }
 
+  /** Waits for project settings on their way to the server; false when one was not saved. */
+  const ready = async () => project === null || projectSettled(project.id);
+
   const [transport] = useState(() =>
     createChatTransport({
       conversationId: id,
       getModelId: () => live.modelId,
       isNew: () => live.isNew,
       projectId: project?.id,
-      ready: async () => project === null || projectSettled(project.id),
+      ready,
       getEdit: () => live.edit,
       onAccepted: () => {
         live.setEdit(null);
@@ -336,6 +339,8 @@ export function ChatView({
   const comparing = compareIds && pairOf(compareIds, models);
   const compare = useCompare({
     conversationId: id,
+    projectId: project?.id,
+    ready,
     onPicked: (answer) => {
       markChanged(id);
       switching.current = null;
@@ -654,23 +659,22 @@ export function ChatView({
     }
   }
 
-  /** The compared question the server took last: asking it again must not take it off the screen. */
-  const storedQuestion = useRef<string | null>(null);
-
-  /** Two models, one question that is already on screen. Resolves once both have ended. */
-  async function askBoth(question: CompareQuestion) {
+  /**
+   * Two models, one question that is already on screen. Resolves once both have ended.
+   * `again`: an earlier attempt failed, but the server may have the question.
+   */
+  async function askBoth(question: CompareQuestion, again = false) {
     const { message } = question;
     startRequest(message.id);
     let accepted = false; // of this attempt
     const stopped = await compare.ask(question, live.isNew, {
       onAccepted: () => {
         accepted = true;
-        storedQuestion.current = message.id;
         confirmSent();
         live.markAccepted(id);
       },
       onReady: (answers) => setMessages((now) => [...now, ...answers]),
-      onRefused: (refusal) => comparisonRefused(question, refusal),
+      onRefused: (refusal) => comparisonRefused(question, refusal, again),
     });
     settleSent();
     // Stopped before the server answered: it may have stored the question all the same.
@@ -681,9 +685,16 @@ export function ChatView({
   async function comparisonRefused(
     { message }: CompareQuestion,
     refusal: unknown,
-  ): Promise<true | ChatErrorCode> {
+    again: boolean,
+  ): Promise<true | CompareFailure> {
     const code = chatErrorCode(refusal);
     const text = { id: message.id, text: messageText(message), metadata: message.metadata };
+    if (refusal instanceof NotSentError) {
+      // A toast already said which setting was not saved.
+      if (again) return { code: null, stopped: true };
+      takeOff(text);
+      return true;
+    }
     if (code === 'MODEL_UNAVAILABLE' || code === 'SKILL_NOT_FOUND') {
       toast.error(tErrors(code));
       if (code === 'MODEL_UNAVAILABLE') {
@@ -692,21 +703,19 @@ export function ChatView({
       } else {
         void qc.invalidateQueries({ queryKey: skillsKey });
       }
-      // Asked again after it was stored: it stays, and can be answered by one model.
-      if (storedQuestion.current === message.id) return true;
-      live.setSending(null);
-      setMessages((now) => now.filter((m) => m.id !== message.id));
-      if (titledBySend.current) setTitle(null);
-      giveBack([code === 'SKILL_NOT_FOUND' ? { ...text, metadata: undefined } : text]);
+      // It may be stored, so it stays, and can be answered by one model. (A missing skill
+      // is only refused for a question that is not stored.)
+      if (code === 'MODEL_UNAVAILABLE' && again) return true;
+      takeOff(code === 'SKILL_NOT_FOUND' ? { ...text, metadata: undefined } : text);
       return true;
     }
     if (chatErrorStatus(refusal) === 404) {
       setGone(true);
       return true;
     }
-    if (code !== 'COMPARE_PENDING' && code !== 'CHAT_DUPLICATE') return code;
+    if (code !== 'COMPARE_PENDING' && code !== 'CHAT_DUPLICATE') return { code, stopped: false };
     const stored = await loadStored();
-    if (stored === null) return 'NETWORK';
+    if (stored === null) return { code: 'NETWORK', stopped: false };
     setCompareIds(null);
     live.setSending(null);
     if (!stored.some((m) => m.id === message.id)) {
@@ -714,6 +723,14 @@ export function ChatView({
       giveBack([text]);
     }
     return true;
+  }
+
+  /** A compared question that is not stored: off the screen and back into the box. */
+  function takeOff(question: SentText) {
+    live.setSending(null);
+    setMessages((now) => now.filter((m) => m.id !== question.id));
+    if (titledBySend.current) setTitle(null);
+    giveBack([question]);
   }
 
   /** Replaces what is shown by what is stored; null when that could not be read, or for nobody. */
@@ -733,7 +750,7 @@ export function ChatView({
   function retryCompare() {
     if (!canSend || !compare.question) return;
     setEditing(null);
-    void askBoth(compare.question);
+    void askBoth(compare.question, true);
   }
 
   async function pickAnswer(answer: ChatMessage) {

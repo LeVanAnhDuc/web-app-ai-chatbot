@@ -53,7 +53,7 @@ export interface ComposerProps {
   /** Entries of the "+" menu above "Dùng skill", which the composer adds itself. */
   menuItems: ComposerMenuItem[];
   placeholder?: string;
-  /** The box is near the top of the page: the skill list opens under it. */
+  /** The box is near the top of the page: the "+" menu and the skill list open under it. */
   menuBelow?: boolean;
 }
 
@@ -272,6 +272,7 @@ export function Composer({
             },
           ]}
           disabled={locked !== null}
+          below={menuBelow}
           onPicked={() => textarea.current?.focus()}
         />
         {/* On a phone a chip beside the text would leave it a very narrow column. */}

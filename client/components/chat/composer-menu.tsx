@@ -21,14 +21,16 @@ export interface ComposerMenuItem {
   onSelect(): void;
 }
 
-/** The composer's "+" button and its menu, opening upward. */
+/** The composer's "+" button and its menu, opening upward unless the box is near the top. */
 export function ComposerMenu({
   items,
   disabled,
+  below = false,
   onPicked,
 }: {
   items: ComposerMenuItem[];
   disabled?: boolean;
+  below?: boolean;
   /** After a pick, once the menu let go of the focus (dismissing gives it back to "+"). */
   onPicked(): void;
 }) {
@@ -44,7 +46,7 @@ export function ComposerMenu({
         <PlusIcon aria-hidden="true" className="size-5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="top"
+        side={below ? 'bottom' : 'top'}
         align="start"
         sideOffset={14}
         className="shadow-pop w-[280px] max-w-[calc(100vw-1rem)]"

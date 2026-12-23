@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isPickable, type CompareRequestBody } from '@ai-chatbot/shared';
 import { API_URL, apiFetch } from './api';
 import type { ChatErrorCode } from './chat-errors';
-import { fetchWithRefresh, type ChatMessage } from './chat-transport';
+import { fetchWithRefresh, NotSentError, type ChatMessage } from './chat-transport';
 import { readCompareStream } from './compare-stream';
 import { messageText } from './message-text';
 import { markRateLimited } from './rate-limited-models';
@@ -38,10 +38,10 @@ export interface CompareCallbacks {
   /** Both have ended and at least one can be picked. They are stored messages from here on. */
   onReady(answers: Answers): void;
   /**
-   * The server turned the request down. Resolves to true when that is dealt with, else to the
-   * code to show with a way to ask again.
+   * The server turned the request down, or it was never made (`NotSentError`). Resolves to
+   * true when that is dealt with, else to what to show with a way to ask again.
    */
-  onRefused(error: unknown): Promise<true | ChatErrorCode>;
+  onRefused(error: unknown): Promise<true | CompareFailure>;
 }
 
 const withMeta = (m: ChatMessage, metadata: ChatMessage['metadata']): ChatMessage => ({
@@ -71,9 +71,15 @@ function blank({ message, modelIds }: CompareQuestion): Answers {
  */
 export function useCompare({
   conversationId,
+  projectId,
+  ready,
   onPicked,
 }: {
   conversationId: string;
+  /** The project a new conversation is created in. */
+  projectId?: string;
+  /** As in `createChatTransport`: no request is made when it resolves false. */
+  ready(): Promise<boolean>;
   onPicked(answer: ChatMessage): void;
 }) {
   const [state, setState] = useState<State | null>(null);
@@ -116,12 +122,15 @@ export function useCompare({
         parts: [{ type: 'text', text: messageText(message) }],
       },
       ...(skillId ? { skillId } : {}),
+      ...(isNew && projectId ? { projectId } : {}),
     };
 
     let done = false;
     let started = false;
     let refusal: unknown = null;
     try {
+      if (!(await ready())) throw new NotSentError();
+      controller.signal.throwIfAborted();
       const res = await fetchWithRefresh(`${API_URL}/chat/compare`, {
         method: 'POST',
         credentials: 'include',
@@ -158,8 +167,9 @@ export function useCompare({
         // The same shape as an error of the useChat transport, so chatErrorCode reads it.
         refusal = Object.assign(new Error(await res.text()), { statusCode: res.status });
       }
-    } catch {
-      // Lost or stopped: told apart below.
+    } catch (err) {
+      // Anything else is lost or stopped: told apart below.
+      if (err instanceof NotSentError && !controller.signal.aborted) refusal = err;
     }
     if (abort.current === controller) abort.current = null;
     if (!mounted.current) return true;
@@ -167,7 +177,7 @@ export function useCompare({
     if (refusal !== null) {
       const outcome = await on.onRefused(refusal);
       if (outcome === true) setState(null);
-      else fail({ code: outcome, stopped: false });
+      else fail(outcome);
       return false;
     }
     // What was still running ended with the connection; the server keeps it as stopped too.

@@ -20,10 +20,17 @@ export function initialModel(input: {
   return models[0] ?? null;
 }
 
-/** The model of the newest answer; a failed attempt is no answer. */
+/**
+ * The model of the newest answer. A failed attempt is no answer, and of two compared ones
+ * only the picked one is.
+ */
 export function lastAnswerModel(messages: ChatMessage[]): string | null {
   const answer = messages.findLast(
-    (m) => m.role === 'assistant' && m.metadata?.modelId && m.metadata.status !== 'error',
+    ({ role, metadata }) =>
+      role === 'assistant' &&
+      metadata?.modelId &&
+      metadata.status !== 'error' &&
+      (!metadata.compare || metadata.compare.picked === true),
   );
   return answer?.metadata?.modelId ?? null;
 }

@@ -42,6 +42,17 @@ describe('lastAnswerModel', () => {
     parts: [],
     metadata: { modelId, status },
   });
+
+  it('of two compared answers takes the picked one, and neither before the pick', () => {
+    const side = (modelId: string, picked: boolean | null) => ({
+      ...answer(modelId, 'complete'),
+      metadata: { modelId, status: 'complete' as const, compare: { id: 'c', picked } },
+    });
+    expect(lastAnswerModel([answer('old', 'complete'), side('a', true), side('b', false)])).toBe('a');
+    expect(lastAnswerModel([answer('old', 'complete'), side('a', false), side('b', true)])).toBe('b');
+    expect(lastAnswerModel([answer('old', 'complete'), side('a', null), side('b', null)])).toBe('old');
+  });
+
   it('is the model of the newest answer; a failed attempt is none', () => {
     expect(lastAnswerModel([])).toBeNull();
     expect(lastAnswerModel([answer('a', 'complete'), answer('b', 'stopped')])).toBe('b');

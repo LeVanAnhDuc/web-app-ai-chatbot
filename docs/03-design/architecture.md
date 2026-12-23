@@ -73,7 +73,7 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 6. Lỗi nhà cung cấp → `ai` chuẩn hoá thành mã lỗi (`PROVIDER_RATE_LIMITED`, `PROVIDER_TIMEOUT`, …) → client hiện khung lỗi.
 
 **So sánh hai model (ADR-0010):**
-1. `useCompare` gửi `POST /chat/compare`: như trên nhưng có hai model, không kèm sửa tin. Kiểm tra, khoá, lưu câu hỏi và ghép ngữ cảnh dùng chung `ChatService.runTurn` với `POST /chat`.
+1. `useCompare` gửi `POST /chat/compare`: như trên nhưng có hai model, không kèm sửa tin. Kiểm tra, khoá, lưu câu hỏi và ghép ngữ cảnh dùng chung `ChatService.runTurn` với `POST /chat`, nên trong project cả hai model nhận cùng chỉ dẫn và tài liệu, và cuộc chat mới thuộc project đó (bất biến 21).
 2. `CompareService` gọi hai model cùng lúc, gửi cả hai trong một SSE stream (`start`, `delta`, `end` theo từng bên, `done` sau khi đã lưu). Một bên lỗi không dừng bên kia; đóng kết nối thì dừng cả hai và lưu phần đã có.
 3. Ít nhất một câu chọn được → lưu cả cặp với `picked = null`. Từ đó `POST /chat` và `/chat/compare` trả `409 COMPARE_PENDING` cho tới khi có lựa chọn; sửa một tin cũ thì vẫn được.
 4. `POST /conversations/:id/compare/:compareId/pick` đặt `picked`; câu được chọn là câu trả lời duy nhất mà ngữ cảnh, tìm kiếm và "tạo lại" thấy.
