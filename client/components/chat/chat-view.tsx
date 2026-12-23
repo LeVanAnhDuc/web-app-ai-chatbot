@@ -10,6 +10,7 @@ import { makeTitle } from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
 import { Button } from '@/components/ui/button';
 import { ApiError, apiFetch } from '@/lib/api';
+import { markChanged, wasChangedHere } from '@/lib/changed-conversations';
 import { chatErrorCode, type ChatErrorCode } from '@/lib/chat-errors';
 import { registerChatStop } from '@/lib/chat-stops';
 import { chatErrorStatus, createChatTransport, type ChatMessage } from '@/lib/chat-transport';
@@ -199,6 +200,7 @@ export function ChatView({
       isNew: () => live.isNew,
       getEdit: () => live.edit,
       onAccepted: () => {
+        markChanged(id);
         live.setEdit(null);
         const sent = live.takeSending();
         if (sent !== null) {
@@ -325,6 +327,26 @@ export function ChatView({
       cancelled = true;
     };
   }, [reloading, error, id, live, clearError]);
+
+  // Browser back/forward shows this page with the messages it first had. Skipped once
+  // something else happened here: the server checks an edit made on old messages anyway.
+  const takeIfNewer = useEffectEvent((page: MessagePage) => {
+    const lastId = messages.at(-1)?.id;
+    if (busy || editing || lastId !== initialMessages.at(-1)?.id) return;
+    if (page.messages.at(-1)?.id !== lastId) takeStored(page);
+  });
+  useEffect(() => {
+    if (isNew || !wasChangedHere(id)) return;
+    let cancelled = false;
+    apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}`)
+      .then((page) => {
+        if (!cancelled) takeIfNewer(page);
+      })
+      .catch(() => undefined); // still the messages the page came with
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isNew]);
 
   // Announce completion once instead of per token (the reply text is not a live region).
   const busy = status === 'submitted' || status === 'streaming';
