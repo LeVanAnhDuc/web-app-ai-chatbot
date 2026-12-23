@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ColumnsIcon } from 'lucide-react';
@@ -11,15 +12,17 @@ function setup(props: Partial<React.ComponentProps<typeof Composer>> = {}) {
   const onStop = vi.fn();
   render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <Composer
-        onSend={onSend}
-        onStop={onStop}
-        streaming={false}
-        disabled={false}
-        belowSlot={<span>picker</span>}
-        menuItems={[]}
-        {...props}
-      />
+      <QueryClientProvider client={new QueryClient()}>
+        <Composer
+          onSend={onSend}
+          onStop={onStop}
+          streaming={false}
+          disabled={false}
+          belowSlot={<span>picker</span>}
+          menuItems={[]}
+          {...props}
+        />
+      </QueryClientProvider>
     </NextIntlClientProvider>,
   );
   const textbox = screen.getByRole('textbox', { name: messages.chat.composerLabel });
@@ -30,7 +33,7 @@ describe('Composer', () => {
   it('sends on Enter and clears the box', async () => {
     const { onSend, textbox, user } = setup();
     await user.type(textbox, 'xin chào{Enter}');
-    expect(onSend).toHaveBeenCalledWith('xin chào');
+    expect(onSend).toHaveBeenCalledWith('xin chào', null);
     expect(textbox).toHaveValue('');
   });
 
@@ -56,7 +59,7 @@ describe('Composer', () => {
     expect(onSend).not.toHaveBeenCalled();
     // The same Enter outside a composition does send.
     fireEvent.keyDown(textbox, { key: 'Enter', keyCode: 13 });
-    expect(onSend).toHaveBeenCalledWith('xin');
+    expect(onSend).toHaveBeenCalledWith('xin', null);
   });
 
   it('shows the send button only once there is text', async () => {

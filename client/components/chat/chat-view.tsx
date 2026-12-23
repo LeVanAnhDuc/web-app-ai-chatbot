@@ -1,9 +1,11 @@
 'use client';
 
 import { useChat } from '@ai-sdk/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 import { makeTitle } from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
 import { Button } from '@/components/ui/button';
@@ -14,8 +16,9 @@ import { chatErrorStatus, createChatTransport, type ChatMessage } from '@/lib/ch
 import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
 import { markRateLimited } from '@/lib/rate-limited-models';
+import { skillsKey } from '@/lib/skills';
 import { useConversationTitle } from '@/lib/use-conversation-title';
-import { Composer } from './composer';
+import { Composer, type ComposerHandle, type SkillRef } from './composer';
 import { ConversationGone } from './conversation-gone';
 import { MessageList } from './message-list';
 import { ModelPicker } from './model-picker';
@@ -108,6 +111,9 @@ export function ChatView({
   const t = useTranslations('chat');
   const tApp = useTranslations('app');
   const tProviders = useTranslations('providers');
+  const tErrors = useTranslations('errors');
+  const qc = useQueryClient();
+  const composer = useRef<ComposerHandle>(null);
   const topBarSlot = useContext(TopBarSlotContext);
   const { models, status: modelsStatus, retry: retryModels } = useModels();
   const [selected, selectModel] = useSelectedModel(models);
@@ -194,6 +200,25 @@ export function ChatView({
     };
   }, [duplicate, error, id, setMessages, clearError]);
 
+  // SKILL_NOT_FOUND: the skill was deleted since the list was loaded, and the server stored
+  // nothing. Take the message back into the box instead of leaving one that cannot be retried.
+  const skillGone = error !== undefined && chatErrorCode(error) === 'SKILL_NOT_FOUND';
+  const titledBySend = useRef(false);
+  useEffect(() => {
+    if (!skillGone) return;
+    const last = messages.at(-1);
+    if (last?.role === 'user') {
+      setMessages(messages.slice(0, -1));
+      composer.current?.restore(messageText(last));
+    }
+    if (titledBySend.current) setTitle(null);
+    clearError();
+    toast.error(tErrors('SKILL_NOT_FOUND'));
+    void qc.invalidateQueries({ queryKey: skillsKey });
+    // Runs once per error: clearError ends it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skillGone]);
+
   // Announce completion once instead of per token (the reply text is not a live region).
   const busy = status === 'submitted' || status === 'streaming';
   const [wasBusy, setWasBusy] = useState(false);
@@ -205,16 +230,20 @@ export function ChatView({
 
   const canSend = !busy && selected !== null;
 
-  function send(text: string) {
+  function send(text: string, skill: SkillRef | null = null) {
     const clean = text.trim();
     if (!canSend || clean === '') return;
     const chatTitle = title ?? makeTitle(clean);
+    titledBySend.current = title === null;
     if (title === null) setTitle(chatTitle);
     live.keepSnapshot(null);
     setStopped(false);
     setFailedModelId(null);
     live.queueActivity({ id, title: chatTitle });
-    void sendMessage({ text: clean });
+    void sendMessage({
+      text: clean,
+      metadata: skill ? { skillName: skill.name, skillId: skill.id } : undefined,
+    });
   }
 
   function regenerateLast() {
@@ -234,7 +263,11 @@ export function ChatView({
       // again under the same id, so a stored copy is reused instead of duplicated.
       setStopped(false);
       setFailedModelId(null);
-      void sendMessage({ text: messageText(last), messageId: last.id });
+      void sendMessage({
+        text: messageText(last),
+        messageId: last.id,
+        metadata: last.metadata,
+      });
     } else {
       regenerateLast();
     }
@@ -296,7 +329,7 @@ export function ChatView({
   if (chatErrorStatus(error) === 404) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
-  const failure = error && !duplicate
+  const failure = error && !duplicate && !skillGone
     ? {
         code: chatErrorCode(error),
         provider: failedModel ? tProviders(failedModel.provider) : '',
@@ -325,7 +358,7 @@ export function ChatView({
                 </p>
               )}
             </div>
-            <Suggestions onPick={send} />
+            <Suggestions onPick={(text) => send(text)} />
           </div>
         </div>
       ) : (
@@ -343,6 +376,7 @@ export function ChatView({
       )}
       <div className="shrink-0 px-2 pb-1 min-[700px]:px-6 min-[700px]:pb-2">
         <Composer
+          ref={composer}
           onSend={send}
           onStop={() => void stopAnswer()}
           streaming={busy}

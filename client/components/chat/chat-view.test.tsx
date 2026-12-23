@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ModelInfo } from '@ai-chatbot/shared';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
@@ -81,15 +83,17 @@ function setup(props: Partial<React.ComponentProps<typeof ChatView>> = {}) {
   const id = props.id ?? crypto.randomUUID();
   const { container } = render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <ChatView
-        id={id}
-        initialMessages={[]}
-        initialTitle={null}
-        isNew
-        onConversationActivity={onConversationActivity}
-        onStreamEnd={onStreamEnd}
-        {...props}
-      />
+      <QueryClientProvider client={new QueryClient()}>
+        <ChatView
+          id={id}
+          initialMessages={[]}
+          initialTitle={null}
+          isNew
+          onConversationActivity={onConversationActivity}
+          onStreamEnd={onStreamEnd}
+          {...props}
+        />
+      </QueryClientProvider>
     </NextIntlClientProvider>,
   );
   return { id, container, onConversationActivity, onStreamEnd, user: userEvent.setup({ delay: null }) };
@@ -388,9 +392,11 @@ describe('ChatView', () => {
     document.body.append(bar);
     render(
       <NextIntlClientProvider locale="vi" messages={messages}>
-        <TopBarSlotContext.Provider value={bar}>
-          <ChatView id="t" initialMessages={[]} initialTitle="Tên chat" isNew={false} />
-        </TopBarSlotContext.Provider>
+        <QueryClientProvider client={new QueryClient()}>
+          <TopBarSlotContext.Provider value={bar}>
+            <ChatView id="t" initialMessages={[]} initialTitle="Tên chat" isNew={false} />
+          </TopBarSlotContext.Provider>
+        </QueryClientProvider>
       </NextIntlClientProvider>,
     );
     const pickers = screen.getAllByRole('button', { name: new RegExp(MODEL.label) });
@@ -399,6 +405,124 @@ describe('ChatView', () => {
     // Shown at every width: no class hides it on phones.
     expect(within(bar).getByText('Tên chat').className).not.toContain('hidden');
     bar.remove();
+  });
+
+  describe('skills (FR-17)', () => {
+    const SKILL = { id: 'sk-1', name: 'dich', description: 'd', instructions: 'i' };
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    const chatCalls = () =>
+      fetchMock.mock.calls.flatMap(([url], i) => (url === `${API_URL}/chat` ? [bodyOf(i)] : []));
+    const skillCalls = () => fetchMock.mock.calls.filter(([url]) => url === `${API_URL}/skills`);
+    /** `/skills` answers the list; `/chat` answers with the given responses in turn. */
+    const serve = (...answers: (() => Response)[]) => {
+      let n = 0;
+      fetchMock.mockImplementation(async (url: string) =>
+        url === `${API_URL}/skills` ? json({ skills: [SKILL] }) : answers[n++](),
+      );
+    };
+    const box = () => screen.getByLabelText(messages.chat.composerLabel);
+    const chip = () => screen.queryByRole('button', { name: 'Bỏ skill /dich' });
+    async function sendWithSkill(user: ReturnType<typeof userEvent.setup>, text: string) {
+      await user.type(box(), '/');
+      await user.click(await screen.findByRole('option', { name: /\/dich/ }));
+      await user.type(box(), text);
+      await user.click(screen.getByRole('button', { name: messages.chat.send }));
+    }
+    const gone = () =>
+      json({ code: 'VALIDATION_FAILED', fields: { skillId: 'SKILL_NOT_FOUND' } }, 400);
+    const bubbleOf = (text: string) => within(screen.getByText(text).closest('article')!);
+
+    it('sends the skill with its message only, and shows it in the bubble', async () => {
+      serve(
+        () => streamResponse('một'),
+        () => streamResponse('hai'),
+      );
+      const { user } = setup();
+      await sendWithSkill(user, 'Hello');
+      expect(await screen.findByText('một')).toBeInTheDocument();
+      expect(bubbleOf('Hello').getByText('/dich')).toBeInTheDocument();
+      await user.type(box(), 'Tiếp{Enter}');
+      expect(await screen.findByText('hai')).toBeInTheDocument();
+      expect(chatCalls()[0].skillId).toBe('sk-1');
+      expect(chatCalls()[1]).not.toHaveProperty('skillId');
+      expect(bubbleOf('Tiếp').queryByText('/dich')).toBeNull();
+    });
+
+    it('shows the skill of a stored message (after a reload)', () => {
+      setup({
+        isNew: false,
+        initialTitle: 'T',
+        initialMessages: [
+          {
+            id: 'a',
+            role: 'user',
+            parts: [{ type: 'text', text: 'Hello' }],
+            metadata: { skillName: 'dich' },
+          },
+        ],
+      });
+      expect(screen.getByText('/dich')).toBeInTheDocument();
+    });
+
+    it('a retry sends the same skill again', async () => {
+      serve(
+        () => json({ code: 'INTERNAL' }, 500),
+        () => streamResponse('ok'),
+      );
+      const { user } = setup();
+      await sendWithSkill(user, 'Hello');
+      await user.click(await screen.findByRole('button', { name: messages.chat.retry }));
+      expect(await screen.findByText('ok')).toBeInTheDocument();
+      expect(chatCalls().map((b) => b.skillId)).toEqual(['sk-1', 'sk-1']);
+      expect(screen.getByText('/dich')).toBeInTheDocument();
+    });
+
+    it('SKILL_NOT_FOUND: says so, drops the chip, gives the text back, refetches the skills', async () => {
+      const toastError = vi.spyOn(toast, 'error');
+      serve(gone, () => streamResponse('ok'));
+      const { user, onConversationActivity } = setup();
+      await sendWithSkill(user, 'Hello');
+      await waitFor(() => expect(box()).toHaveValue('Hello'));
+      expect(toastError).toHaveBeenCalledTimes(1);
+      expect(toastError).toHaveBeenCalledWith(messages.errors.SKILL_NOT_FOUND);
+      expect(chip()).toBeNull();
+      expect(screen.queryByRole('article')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByText(messages.app.greeting)).toBeInTheDocument();
+      await user.clear(box());
+      await user.type(box(), '/');
+      await waitFor(() => expect(skillCalls()).toHaveLength(2));
+
+      // The chat is still new and takes its title from what is really sent.
+      await user.clear(box());
+      await user.type(box(), 'Khác');
+      await user.click(screen.getByRole('button', { name: messages.chat.send }));
+      expect(await screen.findByText('ok')).toBeInTheDocument();
+      expect(chatCalls()[1]).toMatchObject({ isNew: true });
+      expect(chatCalls()[1]).not.toHaveProperty('skillId');
+      expect(onConversationActivity).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Khác' }),
+      );
+      toastError.mockRestore();
+    });
+
+    it('SKILL_NOT_FOUND keeps what was typed in the meantime', async () => {
+      let answer!: (r: Response) => void;
+      fetchMock.mockImplementation((url: string) =>
+        url === `${API_URL}/skills`
+          ? Promise.resolve(json({ skills: [SKILL] }))
+          : new Promise((resolve) => (answer = resolve)),
+      );
+      const { user } = setup();
+      await sendWithSkill(user, 'Hello');
+      await user.type(box(), 'thêm');
+      act(() => answer(gone()));
+      await waitFor(() => expect(box()).toHaveValue('Hello\nthêm'));
+    });
   });
 
   describe('send with another model (FR-07)', () => {

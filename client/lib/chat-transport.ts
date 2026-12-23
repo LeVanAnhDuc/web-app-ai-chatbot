@@ -1,13 +1,16 @@
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import type { AssistantMetadata, ChatRequestBody } from '@ai-chatbot/shared';
+import type { AssistantMetadata, ChatRequestBody, UserMetadata } from '@ai-chatbot/shared';
 import { API_URL, redirectToLogin, refreshOnce } from '@/lib/api';
 
 /**
  * A chat message as the server stores and streams it (assistant messages carry metadata).
  * A live stream only announces `modelId` (at `start`); `status` is known for stored messages
- * and for the ones the client builds itself, so here it is optional.
+ * and for the ones the client builds itself, so here it is optional. A user message carries
+ * the name of the skill it used; `skillId` only until a reload, for sending it (again).
  */
-export type ChatMessage = UIMessage<Omit<AssistantMetadata, 'status'> & Partial<Pick<AssistantMetadata, 'status'>>>;
+export type ChatMessage = UIMessage<
+  Partial<AssistantMetadata> & UserMetadata & { skillId?: string }
+>;
 
 /**
  * fetch with the same 401 handling as `apiFetch`: refresh the session once and retry
@@ -53,6 +56,7 @@ export function createChatTransport(opts: {
             part.type === 'text' ? [{ type: 'text' as const, text: part.text }] : [],
           ),
         };
+        if (last.metadata?.skillId) body.skillId = last.metadata.skillId;
       }
       return { body };
     },
