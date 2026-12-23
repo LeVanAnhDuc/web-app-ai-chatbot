@@ -43,10 +43,13 @@ model Conversation {
   title         String   @db.VarChar(100)
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   lastMessageAt DateTime @db.Timestamptz(3)
+  // normalizeSearch(title): every write of title must write this too.
+  titleSearch   String   @default("") @db.Text
 
   messages Message[]
 
   @@index([userId, lastMessageAt(sort: Desc), id])
+  @@index([titleSearch(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
 // id is the AI SDK message id (not a uuid), chosen by the client, so it is only
@@ -64,6 +67,8 @@ model Message {
   errorCode      String?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   seq            BigInt        @default(autoincrement()) @unique
+  // normalizeSearch(text of parts): every write of parts must write this too.
+  searchText     String        @default("") @db.Text
 
   // Copy of the skill the user called, taken when the message was sent (ADR-0008).
   skillName         String? @db.VarChar(32)
@@ -71,6 +76,7 @@ model Message {
 
   @@id([conversationId, id])
   @@index([conversationId, seq])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
 // name is stored without the leading slash the user types.

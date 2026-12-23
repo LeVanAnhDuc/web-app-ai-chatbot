@@ -81,7 +81,12 @@ export function AssistantMessage({
   const CopyIcon_ = copied ? CheckIcon : CopyIcon;
 
   return (
-    <article data-role="assistant" className="relative pl-4">
+    <article
+      data-role="assistant"
+      data-message-id={message.id}
+      tabIndex={-1}
+      className="relative rounded-sm pl-4"
+    >
       <Rail provider={provider} streaming={streaming} />
       {text ? (
         <Markdown text={text} />

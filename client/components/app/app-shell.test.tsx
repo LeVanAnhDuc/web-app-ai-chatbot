@@ -253,6 +253,34 @@ describe('AppShell', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('has a search row under "new chat" that opens the search dialog', async () => {
+    const u = setup();
+    const row = screen.getByRole('button', { name: messages.search.open });
+    expect(newChatRow().nextElementSibling).toBe(row);
+    await u.click(row);
+    expect(await screen.findByRole('dialog', { name: messages.search.title })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: messages.search.label })).toHaveFocus();
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(row).toHaveFocus());
+  });
+
+  it('opening a search result from the drawer closes the drawer too; Esc closes only the search', async () => {
+    conversations = [{ id: 'a', title: 'Câu hỏi A', lastMessageAt: new Date().toISOString() }];
+    const u = setup();
+    await u.click(screen.getByRole('button', { name: messages.app.openHistory }));
+    const drawer = await screen.findByRole('dialog', { name: messages.app.historyTitle });
+    const row = within(drawer).getByRole('button', { name: messages.search.open });
+    await u.click(row);
+    await screen.findByRole('combobox');
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(drawer).toBeInTheDocument();
+
+    await u.click(row);
+    await u.click(await screen.findByRole('option', { name: /Câu hỏi A/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('bumps the new-chat nonce from the sidebar link and from the drawer link', async () => {
     const u = setup();
     const before = getNewChatNonce();

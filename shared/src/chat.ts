@@ -32,14 +32,30 @@ export interface ChatRequestBody {
   };
   /** The skill called for this message (submit only). */
   skillId?: string;
+  /** Edit: id of the sent message that `message` replaces, with everything after it. */
+  replaceFrom?: string;
+  /**
+   * Required with `replaceFrom`: ids of every message the client has after that one, stored or
+   * not. When the server holds one that is not listed, nothing is deleted and the answer is
+   * 409 CONVERSATION_CHANGED.
+   */
+  removes?: string[];
 }
 
 export const MESSAGE_MAX = 20_000;
+/** Most ids in `ChatRequestBody.removes`. */
+export const REMOVES_MAX = 10_000;
 export const TITLE_MAX = 60;
 /** Conversation.title is VARCHAR(100); Postgres counts code points. */
 const TITLE_DB_MAX = 100;
 export const CONTEXT_CHARS_DEFAULT = 24_000;
+/** Most messages read in one go: the AI context, and a page opened around a message. */
 export const CONVERSATION_LOAD_LIMIT = 500;
+/** Messages per page of a conversation (FR-13), and the most a caller may ask for. */
+export const MESSAGES_PAGE = 30;
+export const MESSAGES_PAGE_MAX = 100;
+/** Messages shown before the one a conversation is opened at. */
+export const AROUND_BEFORE = 10;
 
 /** A row of the history list; `lastMessageAt` is an ISO 8601 string. */
 export interface ConversationSummary {
@@ -51,6 +67,47 @@ export interface ConversationSummary {
 export interface ConversationPage {
   items: ConversationSummary[];
   nextCursor: string | null;
+}
+
+/** UTF-16 ranges `[start, end)` of the matching letters in the text beside them. */
+export type SearchMatches = [number, number][];
+
+/** One search result; each conversation appears at most once. Dates are ISO 8601 strings. */
+export type SearchHit =
+  | {
+      kind: 'title';
+      id: string;
+      title: string;
+      lastMessageAt: string;
+      matches: SearchMatches;
+    }
+  | {
+      kind: 'message';
+      id: string;
+      title: string;
+      lastMessageAt: string;
+      messageId: string;
+      role: 'user' | 'assistant';
+      snippet: string;
+      matches: SearchMatches;
+    };
+
+export interface SearchPage {
+  items: SearchHit[];
+  nextCursor: string | null;
+}
+
+export const SEARCH_QUERY_MIN = 2;
+export const SEARCH_QUERY_MAX = 100;
+
+/**
+ * A search query as both sides judge it: null when it is too short or too long. Composed
+ * first, so a decomposed accent does not count as a character of its own.
+ */
+export function cleanSearchQuery(raw: string): string | null {
+  const q = raw.replaceAll('\u0000', '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  const length = Array.from(q).length;
+  return length >= SEARCH_QUERY_MIN && length <= SEARCH_QUERY_MAX ? q : null;
 }
 
 /** Longest title a user may set, in graphemes (the column also caps code points). */

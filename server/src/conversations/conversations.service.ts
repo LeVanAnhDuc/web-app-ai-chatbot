@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { UIMessage } from 'ai';
+import {
+  AROUND_BEFORE,
+  CONVERSATION_LOAD_LIMIT,
+  MESSAGES_PAGE,
+} from '@ai-chatbot/shared';
 import type {
   AssistantMetadata,
   ConversationPage,
@@ -7,8 +12,12 @@ import type {
   ErrorCode,
   UserMetadata,
 } from '@ai-chatbot/shared';
+import { ApiException } from '../common/api-exception.js';
+import type { Message } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { normalizeSearch } from '../search/normalize.js';
 import { decodeCursor, encodeCursor } from './cursor.js';
+import { decodeMessageCursor, encodeMessageCursor } from './message-cursor.js';
 
 function toSharedSummary(row: {
   id: string;
@@ -21,8 +30,6 @@ function toSharedSummary(row: {
     lastMessageAt: row.lastMessageAt.toISOString(),
   };
 }
-
-const LOAD_LIMIT = 500;
 
 export interface StoredAssistant {
   id: string;
@@ -54,6 +61,56 @@ export interface NewUserMessage {
 
 export type ChatUIMessage = UIMessage<AssistantMetadata | UserMetadata>;
 
+/** Messages oldest first; `olderCursor` is null when none are older. */
+export interface MessagePage {
+  messages: ChatUIMessage[];
+  olderCursor: string | null;
+}
+
+export interface LoadedPage extends MessagePage {
+  conversation: ConversationSummaryRow;
+}
+
+/** The wire shape of a stored message. `seq` never leaves here. */
+function toUIMessage(row: Message): ChatUIMessage {
+  const base = {
+    id: row.id,
+    parts: row.parts as unknown as ChatUIMessage['parts'],
+  };
+  if (row.role === 'user') {
+    return {
+      ...base,
+      role: 'user',
+      ...(row.skillName ? { metadata: { skillName: row.skillName } } : {}),
+    };
+  }
+  return {
+    ...base,
+    role: 'assistant',
+    metadata: {
+      modelId: row.modelId ?? '',
+      status: row.status,
+      ...(row.errorCode ? { errorCode: row.errorCode as ErrorCode } : {}),
+    },
+  };
+}
+
+/** `rows` oldest first; `hasOlder` when messages older than them exist. */
+function toPage(
+  conversationId: string,
+  rows: Message[],
+  hasOlder: boolean,
+): MessagePage {
+  const oldest = rows[0];
+  return {
+    messages: rows.map(toUIMessage),
+    olderCursor:
+      hasOlder && oldest
+        ? encodeMessageCursor({ conversationId, seq: oldest.seq })
+        : null,
+  };
+}
+
 const textParts = (text: string) => [{ type: 'text', text }];
 
 const skillColumns = (skill: SkillCopy | undefined) => ({
@@ -63,10 +120,12 @@ const skillColumns = (skill: SkillCopy | undefined) => ({
 
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
- * (`findOwned`, `list`, `rename`, `remove`, `load`, `createWithFirstMessage`),
+ * (`findOwned`, `list`, `rename`, `remove`, `loadPage`, `loadAround`,
+ * `createWithFirstMessage`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
- * `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
- * `replaceLastAssistant`, `lastMessage`, `lastUserSkill`) are chat-internal: they trust that the
+ * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
+ * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
+ * `hasUnseenAfter`) are chat-internal: they trust that the
  * caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -126,7 +185,7 @@ export class ConversationsService {
   ): Promise<SharedConversationSummary | null> {
     const { count } = await this.prisma.conversation.updateMany({
       where: { id, userId },
-      data: { title },
+      data: { title, titleSearch: normalizeSearch(title) },
     });
     if (count === 0) return null;
     const row = await this.findOwned(userId, id);
@@ -141,55 +200,113 @@ export class ConversationsService {
     return count > 0;
   }
 
-  /** The 500 newest messages, returned oldest first. `seq` never leaves here. */
-  async load(
+  /**
+   * One page of messages, oldest first: the newest `limit`, or those older than
+   * `cursor`. Keyset pagination on `seq`, so messages written between two pages
+   * shift nothing. Null when the conversation is not the user's.
+   */
+  async loadPage(
     userId: string,
     id: string,
-  ): Promise<{
-    conversation: ConversationSummaryRow;
-    messages: ChatUIMessage[];
-  } | null> {
+    opts: { cursor?: string; limit: number },
+  ): Promise<LoadedPage | null> {
     const conversation = await this.findOwned(userId, id);
     if (!conversation) return null;
-    const rows = await this.prisma.message.findMany({
-      where: { conversationId: id },
-      orderBy: { seq: 'desc' },
-      take: LOAD_LIMIT,
-    });
-    rows.reverse();
-    const messages = rows.map((row): ChatUIMessage => {
-      const base = {
-        id: row.id,
-        parts: row.parts as unknown as ChatUIMessage['parts'],
-      };
-      if (row.role === 'user') {
-        return {
-          ...base,
-          role: 'user',
-          ...(row.skillName ? { metadata: { skillName: row.skillName } } : {}),
-        };
+    let before: bigint | undefined;
+    if (opts.cursor) {
+      const cursor = decodeMessageCursor(opts.cursor);
+      if (cursor?.conversationId !== id) {
+        throw new ApiException(400, {
+          code: 'VALIDATION_FAILED',
+          fields: { cursor: 'REQUIRED' },
+        });
       }
-      return {
-        ...base,
-        role: 'assistant',
-        metadata: {
-          modelId: row.modelId ?? '',
-          status: row.status,
-          ...(row.errorCode ? { errorCode: row.errorCode as ErrorCode } : {}),
-        },
-      };
+      before = cursor.seq;
+    }
+    return { conversation, ...(await this.pageBefore(id, before, opts.limit)) };
+  }
+
+  /**
+   * One unbroken run from AROUND_BEFORE messages before `messageId` to the
+   * newest, at most CONVERSATION_LOAD_LIMIT long. A message that is gone or
+   * further back than that gives the newest page and `aroundFound: false`.
+   */
+  async loadAround(
+    userId: string,
+    id: string,
+    messageId: string,
+  ): Promise<(LoadedPage & { aroundFound: boolean }) | null> {
+    const conversation = await this.findOwned(userId, id);
+    if (!conversation) return null;
+    const target = await this.findMessage(id, messageId);
+    const rows = target
+      ? await this.prisma.message.findMany({
+          where: { conversationId: id, seq: { gte: target.seq } },
+          orderBy: { seq: 'asc' },
+          take: CONVERSATION_LOAD_LIMIT + 1,
+        })
+      : [];
+    if (!target || rows.length > CONVERSATION_LOAD_LIMIT) {
+      const newest = await this.pageBefore(id, undefined, MESSAGES_PAGE);
+      return { conversation, ...newest, aroundFound: false };
+    }
+    const room = Math.min(AROUND_BEFORE, CONVERSATION_LOAD_LIMIT - rows.length);
+    const before = await this.prisma.message.findMany({
+      where: { conversationId: id, seq: { lt: target.seq } },
+      orderBy: { seq: 'desc' },
+      take: room + 1,
     });
-    return { conversation, messages };
+    const shown = [...before.slice(0, room).reverse(), ...rows];
+    return {
+      conversation,
+      ...toPage(id, shown, before.length > room),
+      aroundFound: true,
+    };
+  }
+
+  /** What the AI may read, oldest first: never tied to the page on screen. */
+  async loadContext(conversationId: string): Promise<ChatUIMessage[]> {
+    const { messages } = await this.pageBefore(
+      conversationId,
+      undefined,
+      CONVERSATION_LOAD_LIMIT,
+    );
+    return messages;
+  }
+
+  /** The `limit` newest messages older than `before`; one more tells whether any are left. */
+  private async pageBefore(
+    conversationId: string,
+    before: bigint | undefined,
+    limit: number,
+  ): Promise<MessagePage> {
+    const rows = await this.prisma.message.findMany({
+      where: {
+        conversationId,
+        ...(before === undefined ? {} : { seq: { lt: before } }),
+      },
+      orderBy: { seq: 'desc' },
+      take: limit + 1,
+    });
+    return toPage(
+      conversationId,
+      rows.slice(0, limit).reverse(),
+      rows.length > limit,
+    );
   }
 
   /** Message ids are only unique inside their conversation. */
   async findMessage(
     conversationId: string,
     id: string,
-  ): Promise<{ conversationId: string; seq: bigint } | null> {
+  ): Promise<{
+    conversationId: string;
+    seq: bigint;
+    role: 'user' | 'assistant';
+  } | null> {
     return this.prisma.message.findUnique({
       where: { conversationId_id: { conversationId, id } },
-      select: { conversationId: true, seq: true },
+      select: { conversationId: true, seq: true, role: true },
     });
   }
 
@@ -202,17 +319,15 @@ export class ConversationsService {
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.conversation.create({
-        data: { id, userId, title, lastMessageAt: new Date() },
-      }),
-      this.prisma.message.create({
         data: {
-          id: msg.id,
-          conversationId: id,
-          role: 'user',
-          parts: textParts(msg.text),
-          ...skillColumns(msg.skill),
+          id,
+          userId,
+          title,
+          titleSearch: normalizeSearch(title),
+          lastMessageAt: new Date(),
         },
       }),
+      this.insertUser(id, msg),
     ]);
   }
 
@@ -232,17 +347,31 @@ export class ConversationsService {
     msg: NewUserMessage,
   ): Promise<void> {
     await this.prisma.$transaction([
-      this.prisma.message.create({
-        data: {
-          id: msg.id,
-          conversationId,
-          role: 'user',
-          parts: textParts(msg.text),
-          ...skillColumns(msg.skill),
-        },
-      }),
+      this.insertUser(conversationId, msg),
       this.touch(conversationId),
     ]);
+  }
+
+  /**
+   * Edit: `targetId` and every message after it give way to `msg`, all or
+   * nothing. `missing` (nothing changed) when the target is not there. Call it
+   * inside the conversation lock.
+   */
+  async replaceFromMessage(
+    conversationId: string,
+    targetId: string,
+    msg: NewUserMessage,
+  ): Promise<'replaced' | 'missing'> {
+    const target = await this.findMessage(conversationId, targetId);
+    if (!target) return 'missing';
+    await this.prisma.$transaction([
+      this.prisma.message.deleteMany({
+        where: { conversationId, seq: { gte: target.seq } },
+      }),
+      this.insertUser(conversationId, msg),
+      this.touch(conversationId),
+    ]);
+    return 'replaced';
   }
 
   async saveAssistant(
@@ -294,6 +423,51 @@ export class ConversationsService {
       : undefined;
   }
 
+  /**
+   * True when a message after `seq` is not in `known`. One stopped or failed
+   * answer right after a known user message (or the one at `seq`) does not
+   * count: the client may have lost that stream before the answer's id arrived.
+   */
+  async hasUnseenAfter(
+    conversationId: string,
+    seq: bigint,
+    known: string[],
+  ): Promise<boolean> {
+    const rows = await this.prisma.message.findMany({
+      where: { conversationId, seq: { gte: seq } },
+      orderBy: { seq: 'asc' },
+      select: { id: true, role: true, status: true },
+    });
+    const ids = new Set(known);
+    const unseen = rows.flatMap((row, i) =>
+      i > 0 && !ids.has(row.id) ? [i] : [],
+    );
+    const [at] = unseen;
+    if (at === undefined) return false;
+    const row = rows[at]!;
+    const asked = rows[at - 1]!;
+    const lostAnswer =
+      row.role === 'assistant' &&
+      row.status !== 'complete' &&
+      asked.role === 'user';
+    // `asked` is known: it comes before the first unseen message.
+    return unseen.length > 1 || !lostAnswer;
+  }
+
+  /** Every user message is written here, every assistant one just below. */
+  private insertUser(conversationId: string, msg: NewUserMessage) {
+    return this.prisma.message.create({
+      data: {
+        id: msg.id,
+        conversationId,
+        role: 'user',
+        parts: textParts(msg.text),
+        searchText: normalizeSearch(msg.text),
+        ...skillColumns(msg.skill),
+      },
+    });
+  }
+
   private insertAssistant(conversationId: string, msg: StoredAssistant) {
     return this.prisma.message.create({
       data: {
@@ -301,6 +475,7 @@ export class ConversationsService {
         conversationId,
         role: 'assistant',
         parts: textParts(msg.text),
+        searchText: normalizeSearch(msg.text),
         modelId: msg.modelId,
         status: msg.status,
         errorCode: msg.errorCode ?? null,

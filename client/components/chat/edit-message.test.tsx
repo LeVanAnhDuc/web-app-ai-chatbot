@@ -1,0 +1,92 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NextIntlClientProvider } from 'next-intl';
+import { describe, expect, it, vi } from 'vitest';
+import messages from '@/messages/vi.json';
+import { EditMessage } from './edit-message';
+
+const t = messages.chat;
+
+function setup(props: Partial<React.ComponentProps<typeof EditMessage>> = {}) {
+  const onCancel = vi.fn();
+  const onSubmit = vi.fn();
+  render(
+    <NextIntlClientProvider locale="vi" messages={messages}>
+      <EditMessage
+        initial="câu cũ"
+        laterCount={2}
+        disabled={false}
+        onCancel={onCancel}
+        onSubmit={onSubmit}
+        {...props}
+      />
+    </NextIntlClientProvider>,
+  );
+  const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: t.edit });
+  const again = screen.getByRole('button', { name: t.sendAgain });
+  return { onCancel, onSubmit, box, again, user: userEvent.setup({ delay: null }) };
+}
+
+describe('EditMessage', () => {
+  it('opens on the old text, focused with the caret at the end', () => {
+    const { box } = setup();
+    expect(box).toHaveValue('câu cũ');
+    expect(box).toHaveFocus();
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 6]);
+  });
+
+  it('says how many later messages go, and nothing when there is none', () => {
+    const { box } = setup();
+    expect(box).toHaveAccessibleDescription('2 tin phía sau sẽ bị xoá và hỏi lại.');
+  });
+
+  it('has no line about later messages when there is none', () => {
+    setup({ laterCount: 0 });
+    expect(screen.queryByText(/tin phía sau/)).toBeNull();
+  });
+
+  it('sends trimmed text on Enter and with the button; Shift+Enter breaks the line', async () => {
+    const { box, again, onSubmit, user } = setup();
+    await user.type(box, '{Shift>}{Enter}{/Shift}thêm  ');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(box).toHaveValue('câu cũ\nthêm  ');
+    await user.keyboard('{Enter}');
+    expect(onSubmit).toHaveBeenLastCalledWith('câu cũ\nthêm');
+    await user.click(again);
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves an Enter or Esc that belongs to the input method alone', () => {
+    const { box, onSubmit, onCancel } = setup();
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(box, { key: 'Escape', isComposing: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('cancels with Esc and with the button', async () => {
+    const { onCancel, user } = setup();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: t.editCancel }));
+    expect(onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['   ', messages.errors.MESSAGE_EMPTY],
+    ['x'.repeat(20_001), 'Tin nhắn quá dài, tối đa 20.000 ký tự. Hãy rút gọn trước khi gửi.'],
+  ])('refuses unusable text and says why', (value, reason) => {
+    const { box, again, onSubmit } = setup();
+    fireEvent.change(box, { target: { value } });
+    expect(again).toBeDisabled();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(box).toHaveAccessibleDescription(expect.stringContaining(reason));
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('cannot send without a model', () => {
+    const { again } = setup({ disabled: true });
+    expect(again).toBeDisabled();
+  });
+});

@@ -40,11 +40,13 @@ const history: ChatMessage[] = [
   userMessage,
 ];
 
-function setup(isNew = true) {
+function setup(isNew = true, over: Partial<Parameters<typeof createChatTransport>[0]> = {}) {
   return createChatTransport({
     conversationId: 'c-1',
     getModelId: () => 'gemini-flash-lite',
     isNew: () => isNew,
+    getEdit: () => null,
+    ...over,
   });
 }
 
@@ -109,6 +111,36 @@ describe('createChatTransport', () => {
     });
     expect(body).not.toHaveProperty('message');
     expect(body).not.toHaveProperty('messages');
+  });
+
+  it('names the message a submit replaces, but not on regenerate', async () => {
+    fetchMock.mockImplementation(async () => streamResponse());
+    const transport = setup(false, { getEdit: () => ({ target: 'm-0', removes: ['m-1'] }) });
+    const common = { chatId: 'c-1', messages: history, messageId: undefined, abortSignal: undefined };
+    await transport.sendMessages({ ...common, trigger: 'submit-message' });
+    await transport.sendMessages({ ...common, trigger: 'regenerate-message' });
+    expect(sentBody(0)).toMatchObject({ replaceFrom: 'm-0', removes: ['m-1'] });
+    expect(sentBody(1)).not.toHaveProperty('replaceFrom');
+    expect(sentBody(1)).not.toHaveProperty('removes');
+  });
+
+  it('reports acceptance only when the server answered with a stream', async () => {
+    const onAccepted = vi.fn();
+    const transport = setup(false, { onAccepted });
+    const send = () =>
+      transport.sendMessages({
+        chatId: 'c-1',
+        messages: history,
+        trigger: 'submit-message',
+        messageId: undefined,
+        abortSignal: undefined,
+      });
+    fetchMock.mockResolvedValueOnce(new Response('{"code":"CHAT_BUSY"}', { status: 409 }));
+    await send().catch(() => undefined);
+    expect(onAccepted).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(streamResponse());
+    await send();
+    expect(onAccepted).toHaveBeenCalledTimes(1);
   });
 
   it('on a 401 refreshes the session once and retries the same request', async () => {

@@ -10,7 +10,10 @@ const { replace, router } = vi.hoisted(() => {
   // Next's router object is referentially stable, so the mock must be too.
   return { replace, router: { replace } };
 });
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/lib/models', () => ({
   useModels: () => ({ models: [], status: 'ready', retry: vi.fn() }),
   useSelectedModel: () => [null, vi.fn()],

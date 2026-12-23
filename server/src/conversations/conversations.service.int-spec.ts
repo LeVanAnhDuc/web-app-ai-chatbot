@@ -13,6 +13,7 @@ if (!hasDb) {
 }
 
 const CONV = '11111111-1111-4111-8111-111111111111';
+const PAGE = { limit: 30 };
 
 describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
   let app: INestApplication;
@@ -53,15 +54,15 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     expect(await svc.findOwned(userB, CONV)).toBeNull();
   });
 
-  it('load returns null for another user and for an unknown id', async () => {
+  it('loadPage returns null for another user and for an unknown id', async () => {
     await make(userA, CONV);
-    expect(await svc.load(userB, CONV)).toBeNull();
+    expect(await svc.loadPage(userB, CONV, PAGE)).toBeNull();
     expect(
-      await svc.load(userA, '22222222-2222-4222-8222-222222222222'),
+      await svc.loadPage(userA, '22222222-2222-4222-8222-222222222222', PAGE),
     ).toBeNull();
   });
 
-  it('load returns messages ascending with assistant metadata and no seq', async () => {
+  it('loadPage returns messages ascending with assistant metadata and no seq', async () => {
     await make(userA, CONV);
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'hello' });
     await svc.saveAssistant(CONV, {
@@ -78,7 +79,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
       status: 'error',
       errorCode: 'PROVIDER_TIMEOUT',
     });
-    const loaded = await svc.load(userA, CONV);
+    const loaded = await svc.loadPage(userA, CONV, PAGE);
     expect(loaded!.messages.map((m) => m.id)).toEqual(['u1', 'a1', 'u2', 'a2']);
     expect(loaded!.messages[0]).toEqual({
       id: 'u1',
@@ -98,7 +99,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     expect(JSON.stringify(loaded)).not.toContain('seq');
   });
 
-  it('load returns the 500 newest of 510 messages, ascending', async () => {
+  it('loadContext returns the 500 newest of 510 messages, ascending', async () => {
     await make(userA, CONV);
     await prisma.message.createMany({
       data: Array.from({ length: 510 }, (_, i) => ({
@@ -108,10 +109,10 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
         parts: [{ type: 'text', text: `t${i}` }],
       })),
     });
-    const loaded = await svc.load(userA, CONV);
-    expect(loaded!.messages).toHaveLength(500);
-    expect(loaded!.messages[0]!.id).toBe('m10');
-    expect(loaded!.messages[499]!.id).toBe('m509');
+    const context = await svc.loadContext(CONV);
+    expect(context).toHaveLength(500);
+    expect(context[0]!.id).toBe('m10');
+    expect(context[499]!.id).toBe('m509');
   });
 
   it('replaceLastAssistant leaves exactly one assistant at the end', async () => {
@@ -129,7 +130,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
       modelId: 'm2',
       status: 'complete',
     });
-    const loaded = await svc.load(userA, CONV);
+    const loaded = await svc.loadPage(userA, CONV, PAGE);
     expect(loaded!.messages.map((m) => m.id)).toEqual(['u1', 'a2']);
     expect(await svc.findMessage(CONV, 'a1')).toBeNull();
   });

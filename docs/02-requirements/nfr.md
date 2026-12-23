@@ -83,6 +83,7 @@ Tài liệu thiết kế của feature tham chiếu ID ở dòng `Liên quan:` �
 | `User.passwordHash` (argon2id, không phải PII gốc nhưng nhạy cảm) | PostgreSQL | đến khi xoá tài khoản |
 | Cookie `access_token` / `refresh_token` (chứa `userId`) | Trình duyệt | 15 phút / 30 ngày |
 | Nội dung tin nhắn (phần 2) — người dùng có thể gõ thông tin cá nhân vào | PostgreSQL | đến khi xoá cuộc chat / tài khoản |
+| `Message.searchText`, `Conversation.titleSearch` (đợt 2) — bản không dấu của tin nhắn và tên cuộc chat, nhạy cảm như bản gốc | PostgreSQL (cột + index) | đến khi xoá cuộc chat / tài khoản |
 | `User.instructions` (chỉ dẫn riêng) — chữ tự do, thường mô tả chính người dùng; gửi cho nhà cung cấp AI ở mọi lượt | PostgreSQL | đến khi người dùng xoá trống / xoá tài khoản |
 | `Skill.description`, `Skill.instructions` — chữ tự do | PostgreSQL | đến khi xoá skill / tài khoản |
 | `Message.skillInstructions` — bản chép của skill, **còn lại sau khi xoá skill** (ADR-0008) | PostgreSQL | đến khi xoá cuộc chat / tài khoản |

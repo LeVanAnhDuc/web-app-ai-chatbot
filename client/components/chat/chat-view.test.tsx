@@ -87,6 +87,7 @@ function setup(props: Partial<React.ComponentProps<typeof ChatView>> = {}) {
         <ChatView
           id={id}
           initialMessages={[]}
+          initialOlderCursor={null}
           initialTitle={null}
           isNew
           onConversationActivity={onConversationActivity}
@@ -394,7 +395,13 @@ describe('ChatView', () => {
       <NextIntlClientProvider locale="vi" messages={messages}>
         <QueryClientProvider client={new QueryClient()}>
           <TopBarSlotContext.Provider value={bar}>
-            <ChatView id="t" initialMessages={[]} initialTitle="Tên chat" isNew={false} />
+            <ChatView
+              id="t"
+              initialMessages={[]}
+              initialOlderCursor={null}
+              initialTitle="Tên chat"
+              isNew={false}
+            />
           </TopBarSlotContext.Provider>
         </QueryClientProvider>
       </NextIntlClientProvider>,
@@ -521,7 +528,7 @@ describe('ChatView', () => {
       await sendWithSkill(user, 'Hello');
       await user.type(box(), 'thêm');
       act(() => answer(gone()));
-      await waitFor(() => expect(box()).toHaveValue('Hello\nthêm'));
+      await waitFor(() => expect(box()).toHaveValue('Hello\n\nthêm'));
     });
   });
 

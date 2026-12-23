@@ -136,16 +136,22 @@ export class ChatService {
     try {
       let replaceId: string | undefined;
       if (turn) {
-        if (!userSaved) await this.saveUserTurn(id, turn);
+        if (body.replaceFrom) {
+          await this.replaceUserTurn(id, body.replaceFrom, body.removes!, turn);
+        } else if (!userSaved) {
+          await this.saveUserTurn(id, turn);
+        }
       } else {
         const last = await this.conversations.lastMessage(id);
         if (!last) throw new ApiException(400, { code: 'VALIDATION_FAILED' });
         if (last.role === 'assistant') replaceId = last.id;
       }
 
-      const loaded = await this.conversations.load(userId, id);
-      if (!loaded) throw new ApiException(404, { code: 'NOT_FOUND' });
-      const history = loaded.messages.filter((m) => m.id !== replaceId);
+      const stored = await this.conversations.loadContext(id);
+      // At least the message above was there: the conversation was just deleted.
+      if (stored.length === 0)
+        throw new ApiException(404, { code: 'NOT_FOUND' });
+      const history = stored.filter((m) => m.id !== replaceId);
       const context = buildContext(history, resolved.config.contextChars);
       if (context.length === 0) {
         throw new ApiException(400, { code: 'VALIDATION_FAILED' });
@@ -229,6 +235,49 @@ export class ChatService {
     }
   }
 
+  /**
+   * Edit: the new message takes the place of the target and of everything after
+   * it. A target that is already gone means an earlier attempt went through, so
+   * the request goes on like any retry of the new message (NFR-REL-02) - before
+   * looking at `removes`, which that attempt already acted on. Otherwise nothing
+   * is deleted unless the client knows all of it (invariant 19).
+   */
+  private async replaceUserTurn(
+    conversationId: string,
+    targetId: string,
+    removes: string[],
+    turn: NewUserMessage,
+  ): Promise<void> {
+    const target = await this.conversations.findMessage(
+      conversationId,
+      targetId,
+    );
+    if (target?.role === 'assistant') {
+      throw new ApiException(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { replaceFrom: 'REQUIRED' },
+      });
+    }
+    if (
+      target &&
+      (await this.conversations.hasUnseenAfter(
+        conversationId,
+        target.seq,
+        removes,
+      ))
+    ) {
+      throw new ApiException(409, { code: 'CONVERSATION_CHANGED' });
+    }
+    const outcome = await this.storing(() =>
+      this.conversations.replaceFromMessage(conversationId, targetId, turn),
+    );
+    if (outcome === 'replaced') return;
+    if (!(await this.conversations.findMessage(conversationId, turn.id))) {
+      throw new ApiException(404, { code: 'NOT_FOUND' });
+    }
+    await this.saveUserTurn(conversationId, turn);
+  }
+
   /** Idempotent by message id (NFR-REL-02). */
   private async saveUserTurn(
     conversationId: string,
@@ -247,8 +296,15 @@ export class ChatService {
       if (answered) throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
       return; // stored, but never answered: answer it, do not store it twice
     }
+    await this.storing(() =>
+      this.conversations.saveUserMessage(conversationId, turn),
+    );
+  }
+
+  /** Runs a write of a user message, turning what a race can break into API errors. */
+  private async storing<T>(write: () => Promise<T>): Promise<T> {
     try {
-      await this.conversations.saveUserMessage(conversationId, turn);
+      return await write();
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new ApiException(409, { code: 'CHAT_DUPLICATE' });

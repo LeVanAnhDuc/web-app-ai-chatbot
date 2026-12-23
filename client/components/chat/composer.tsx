@@ -29,8 +29,12 @@ const MAX_HEIGHT_PX = 8 * 26 + 2 * 9;
 export type SkillRef = Pick<Skill, 'id' | 'name'>;
 
 export interface ComposerHandle {
-  /** Puts a refused message back, before anything typed since. */
-  restore(text: string): void;
+  focus(): void;
+  /**
+   * Returns unsent text to the box, in front of anything typed meanwhile, and focuses it.
+   * Its skill comes along unless another one was picked meanwhile.
+   */
+  putBack(text: string, skill?: SkillRef | null): void;
 }
 
 export interface ComposerProps {
@@ -70,6 +74,20 @@ export function Composer({
   const [creating, setCreating] = useState(false);
   const textarea = useRef<HTMLTextAreaElement | null>(null);
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => textarea.current?.focus(),
+      putBack: (text, itsSkill = null) => {
+        setDraft((typed) => (typed.trim() === '' ? text : `${text}\n\n${typed}`));
+        setSkill((picked) => picked ?? itsSkill);
+        setCommand(null);
+        textarea.current?.focus();
+      },
+    }),
+    [],
+  );
+
   useLayoutEffect(() => {
     const el = textarea.current;
     if (!el) return;
@@ -81,13 +99,6 @@ export function Composer({
   const tooLong = text.length > MESSAGE_MAX;
   const canSend = !streaming && !disabled && text !== '' && !tooLong;
   const hintId = useId();
-
-  useImperativeHandle(ref, () => ({
-    restore: (refused) => {
-      setDraft((now) => (now === '' ? refused : `${refused}\n${now}`));
-      setCommand(null);
-    },
-  }));
 
   const query = menuForced ? '' : command === null ? null : slashQuery(command);
   const menuWanted = focused && !menuDismissed && query !== null;

@@ -22,6 +22,7 @@
   --color-ring: #24684f;
   --color-overlay: rgba(27, 31, 39, 0.45);
   --color-ghost-hover: #ebedf1;
+  --color-scrollbar: #c5cad4;
 
   /* Provider colours — categorical, the signature element */
   --color-provider-gemini: #2f62c9;
@@ -125,6 +126,35 @@
   }
 }
 
+/*
+ * Thin scrollbar at the very edge of its container (MASTER "Scrollbar"). Not named
+ * `scrollbar-thin`: Tailwind has a utility of that name that sets `scrollbar-width`, and
+ * Chrome ignores the ::-webkit-scrollbar rules (the exact 6px) wherever that is set.
+ */
+.scrollbar-edge {
+  scrollbar-gutter: stable;
+}
+.scrollbar-edge::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scrollbar-edge::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-edge::-webkit-scrollbar-thumb {
+  background: var(--color-scrollbar);
+  border-radius: 3px;
+}
+.scrollbar-edge::-webkit-scrollbar-thumb:hover {
+  background: var(--color-input-border);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-edge {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scrollbar) transparent;
+  }
+}
+
 /* The provider rail draws downward when a reply starts (MASTER "Signature element"). */
 @keyframes rail-draw {
   from {
@@ -137,6 +167,23 @@
 
 .rail-draw {
   animation: rail-draw 600ms ease-out both;
+}
+
+/* The message a search result opened: outlined for 2s (lib/use-jump-to-message.ts). */
+@keyframes jump-outline {
+  0%,
+  88% {
+    outline-color: var(--color-primary);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+
+[data-jumped] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+  animation: jump-outline 2s ease-out both;
 }
 
 /*
@@ -190,7 +237,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail-draw {
+  .rail-draw,
+  [data-jumped] {
     animation: none;
   }
 

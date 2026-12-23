@@ -39,6 +39,7 @@
 | Destructive | `#B42318` | `--color-destructive` | white on it 6.6:1 |
 | Destructive tint (error panel) | `#FDF1EF` | `--color-destructive-tint` | destructive text on it 6.0:1 |
 | Ring (focus) | `#24684F` | `--color-ring` | 2px ring + 2px offset |
+| Scrollbar thumb (sidebar, dialog lists) | `#C5CAD4` | `--color-scrollbar` | decorative; hover uses Input border |
 | Overlay (drawer, dialog scrim) | `rgba(27,31,39,0.45)` | `--color-overlay` | |
 
 ### Provider colours (categorical — the signature element)
@@ -138,7 +139,10 @@ Typing `/` first opens a list above the composer: full width on phones, 400px fr
 The chosen skill is a chip inside the box: beside the text from 640px, on its own line above it below that, left-aligned with it. Look: `--color-primary-tint` bg, `--color-primary` text 14/600, `--radius-sm`. The same chip, on white, opens the bubble of a message that used one.
 
 ### Messages
-- User: right-aligned, `--color-primary-tint` bubble, `--radius-lg`, max 80% width.
+- User: right-aligned, `--color-primary-tint` bubble, `--radius-lg`, max 80% width. Under it, right-aligned: copy and edit icon buttons (44px, muted), shown on hover or focus and always shown where there is no hover (touch); shown with opacity, so nothing moves. Edit is disabled while a reply is running.
+- Editing a user message: the bubble gives way to a full-width box — surface background, 1px `--color-input-border`, `--radius-lg`, focus ring, at least 2 lines, grows to 8. Below the text: "N tin phía sau sẽ bị xoá và hỏi lại." (muted, `--text-sm`; absent when N is 0), ghost "Huỷ", primary "Gửi lại". Messages after it go to 40% opacity meanwhile.
+- Older messages: a 44px line above the first message, always reserved while older ones exist — 16px spinner + "Đang tải tin cũ hơn…", or "Không tải được tin cũ hơn" + ghost "Thử lại".
+- A message opened from a search result: 2px `--color-primary` outline, 4px offset, for 2 seconds; fades at the end, no fade under `prefers-reduced-motion`. The view jumps there, it does not glide.
 - Assistant: no bubble, full column width, provider rail on the left, actions (copy, regenerate) under the reply in muted icon buttons.
 - Code block: `#F5F6F8` bg, `--radius-md`, JetBrains Mono 14/22, header row with language + copy button.
 
@@ -151,6 +155,13 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 ### Sidebar
 `--color-background`. Rows `--radius-sm`, 44px tall (touch target, NFR-A11Y-03); selected row `--color-primary-tint`. Groups by date ("Hôm nay", "7 ngày trước", "Cũ hơn") in `--text-xs` muted, sentence case.
 "Cuộc chat mới" is a row, not a button: no background, no border; hover and selected (on an empty new chat) use the same states as history rows.
+"Tìm kiếm" is the row under it, same style; it opens the search dialog and is never selected.
+
+### Scrollbar
+Lists in the sidebar, drawer and dialogs use the class `scrollbar-edge`: 6px, `--color-scrollbar` thumb, no track, at the very edge of the container. The list has 8px left padding and 2px right padding, so rows keep equal 8px gutters and the scrollbar never covers one. Do not use Tailwind's `scrollbar-thin` for this: it sets `scrollbar-width`, which makes Chrome ignore the 6px rules.
+
+### Search dialog
+720×560 centred from 700px, `--radius-lg`, `--shadow-pop`; full screen below. Header row: search icon, 16px input without a box (the row's bottom border turns primary while it has focus), close button. Rows: 44px or taller, `--radius-sm`, message icon, title 14/20 medium on one line, excerpt 14/20 muted on at most two lines, date in `--text-xs`. Matching letters are weight 600 in foreground colour, no background. Active row `--color-primary-tint`. Group headings as in the sidebar. Keyboard hints in the footer from 700px.
 
 ### Menus (row ⋯ menu, chat options)
 Placement: opens **directly below** its ⋯ trigger, left edge aligned with the trigger, extending right — past the sidebar's edge and above the chat pane (rendered in a portal so no container clips it). Only when the space right of the trigger is narrower than the menu does it align its right edge with the trigger and extend left (still below). Every item is icon + text, 44px tall. Neutral items: muted icon, foreground text. Destructive item: icon **and** text in `--color-destructive`, hover `--color-destructive-tint`, separated from neutral items by a divider. Destructive actions always open a confirm dialog.

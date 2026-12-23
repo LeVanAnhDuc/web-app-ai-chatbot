@@ -77,6 +77,7 @@ describe.skipIf(!hasDb)('GET /api/conversations/:id (e2e)', () => {
       'u1',
       'a1',
     ]);
+    expect(res.body.olderCursor).toBeNull();
     expect(JSON.stringify(res.body)).not.toContain('seq');
   });
 

@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   'CHAT_DUPLICATE',
   'CHAT_BUSY',
   'LIMIT_REACHED',
+  'CONVERSATION_CHANGED',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
