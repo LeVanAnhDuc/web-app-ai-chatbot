@@ -289,18 +289,22 @@ export function ChatView({
     !reloadFailed;
 
   /** Unsent texts go back to the composer, with the skill of the first one that calls any. */
-  async function giveBack(texts: SentText[]): Promise<void> {
+  function giveBack(texts: SentText[]): void {
     const { skillName, skillId } = texts.find((m) => m.metadata?.skillName)?.metadata ?? {};
-    let skill: SkillRef | null = null;
-    if (skillName && skillId) {
-      skill = { id: skillId, name: skillName };
-    } else if (skillName) {
-      // Only the name is known after a reload. A stored copy cannot be sent with a new
-      // message, so it calls the skill that has that name now, if there still is one.
-      const skills = await qc.fetchQuery(skillsQuery).catch(() => []);
-      skill = skills.find((s) => s.name === skillName) ?? null;
-    }
-    composer.current?.putBack(texts.map((m) => m.text).join('\n\n'), skill);
+    const text = texts.map((m) => m.text).join('\n\n');
+    const known = skillName && skillId ? { id: skillId, name: skillName } : null;
+    composer.current?.putBack(text, known);
+    if (!skillName || known) return;
+    // Only the name is known after a reload. A stored copy cannot be sent with a new
+    // message, so it calls the skill that has that name now, if there still is one.
+    // The text does not wait for the list.
+    void qc
+      .fetchQuery(skillsQuery)
+      .catch(() => [])
+      .then((skills) => {
+        const skill = skills.find((s) => s.name === skillName);
+        if (skill) composer.current?.addSkill(text, { id: skill.id, name: skill.name });
+      });
   }
 
   /** Nothing typed is lost to a reload: what `stored` does not have is sent or given back. */
@@ -316,7 +320,7 @@ export function ChatView({
         return;
       }
       toast(t('putBack'));
-      await giveBack(lost);
+      giveBack(lost);
       return;
     }
     toast(t('changedElsewhere'));
@@ -326,7 +330,7 @@ export function ChatView({
       ...(reopen ? lost.slice(1) : lost),
     ];
     // The box last: it takes the focus.
-    if (rest.length > 0) await giveBack(rest);
+    if (rest.length > 0) giveBack(rest);
     if (reopen) setEditing({ ...first, id: edit.target });
   });
   const takeStored = useEffectEvent((page: MessagePage) => {
@@ -492,12 +496,11 @@ export function ChatView({
   function regenerateLast() {
     if (!canSend) return;
     const last = messages.at(-1);
-    // Stopped before the server confirmed the edit: what it has stored may still be the old
-    // messages, so ask for the edit again rather than for a new answer to them.
-    if (last?.role === 'user' && live.edit) return resend(last);
+    // Never confirmed by the server: its last message may still be an earlier answer, which a
+    // request for a new answer would replace. Send the message (or the edit) again instead.
+    if (last?.role === 'user' && (live.edit || unsaved.has(last.id))) return resend(last);
     live.keepSnapshot(messages);
-    // Stopped before the server confirmed it: an accepted request for its answer does.
-    startRequest(last?.role === 'user' && unsaved.has(last.id) ? last.id : null);
+    startRequest(null);
     setEditing(null);
     setStopped(false);
     setFailedModelId(null);

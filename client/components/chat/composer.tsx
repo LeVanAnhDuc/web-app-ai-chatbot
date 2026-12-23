@@ -35,6 +35,8 @@ export interface ComposerHandle {
    * Its skill comes along unless another one was picked meanwhile.
    */
   putBack(text: string, skill?: SkillRef | null): void;
+  /** The skill of a text put back earlier, if that text is still in the box. */
+  addSkill(text: string, skill: SkillRef): void;
 }
 
 export interface ComposerProps {
@@ -63,6 +65,8 @@ export function Composer({
   const tSkills = useTranslations('skills');
   const [draft, setDraft] = useState('');
   const [skill, setSkill] = useState<SkillRef | null>(null);
+  // From addSkill, settled below against the draft of the same render.
+  const [offered, setOffered] = useState<{ text: string; skill: SkillRef } | null>(null);
   const [focused, setFocused] = useState(false);
   // The command being typed at the start of the box ("/di"), whatever text follows it.
   const [command, setCommand] = useState<string | null>(null);
@@ -84,9 +88,15 @@ export function Composer({
         setCommand(null);
         textarea.current?.focus();
       },
+      addSkill: (text, itsSkill) => setOffered({ text, skill: itsSkill }),
     }),
     [],
   );
+
+  if (offered !== null) {
+    setOffered(null);
+    if (skill === null && draft.startsWith(offered.text)) setSkill(offered.skill);
+  }
 
   useLayoutEffect(() => {
     const el = textarea.current;

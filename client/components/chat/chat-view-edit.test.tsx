@@ -459,6 +459,27 @@ describe('ChatView: editing a sent message', () => {
     expect(editButton('hỏi z1')).toBeEnabled();
   });
 
+  // Asking for a new answer would replace the previous, good one: the server's last message.
+  it('"Tạo lại" under a message the server never confirmed sends that message again', async () => {
+    fetchMock.mockImplementationOnce(
+      (_url: string, init: RequestInit) =>
+        new Promise((_, reject) =>
+          init.signal!.addEventListener('abort', () =>
+            reject(new DOMException('x', 'AbortError')),
+          ),
+        ),
+    );
+    const { user: u } = setup();
+    await u.type(composer(), 'hỏi z1{Enter}');
+    await u.click(await screen.findByRole('button', { name: t.stop }));
+    serve(() => streamResponse('mới-đáp'));
+    await u.click(await screen.findByRole('button', { name: t.regenerate }));
+    await screen.findByText('mới-đáp');
+    const [first, second] = chatBodies();
+    expect(second).toEqual(first);
+    expect(second.trigger).toBe('submit-message');
+  });
+
   it('moves focus to the composer after sending an edit', async () => {
     serve(() => streamResponse('mới-đáp'));
     const { user: u } = setup();
@@ -651,6 +672,31 @@ describe('ChatView: editing a sent message', () => {
       expect(chatBodies()[1]).not.toHaveProperty('keepSkill');
     });
 
+    it.each([true, false])(
+      'the text is back before the skill list is, and the chip follows only it (kept: %s)',
+      async (kept) => {
+        let list!: (res: Response) => void;
+        fetchMock.mockImplementation(async (url: string) =>
+          url.endsWith('/skills')
+            ? new Promise<Response>((resolve) => (list = resolve))
+            : url.endsWith('/chat')
+              ? json({ code: 'NOT_FOUND' }, 404)
+              : json({ messages: [user('u9'), reply('a9')], olderCursor: null }),
+        );
+        const { user: u } = setup(null, WITH_SKILL);
+        await edit(u, 'hỏi u3', 'mới');
+        await waitFor(() => expect(composer()).toHaveValue('mới'));
+        expect(chip()).toBeNull();
+        if (!kept) {
+          await u.clear(composer());
+          await u.type(composer(), 'việc khác');
+        }
+        await act(async () => list(json({ skills: [SKILL] })));
+        if (kept) expect(await screen.findByRole('button', { name: 'Bỏ skill /dich' })).toBeVisible();
+        else expect(chip()).toBeNull();
+      },
+    );
+
     it.each([
       ['with the skill of that name', true],
       ['without the skill when it no longer exists', false],
@@ -664,7 +710,8 @@ describe('ChatView: editing a sent message', () => {
       const { user: u } = setup(null, WITH_SKILL);
       await edit(u, 'hỏi u3', 'mới');
       await waitFor(() => expect(composer()).toHaveValue('mới'));
-      expect(chip() !== null).toBe(exists);
+      if (exists) await waitFor(() => expect(chip()).toBeInTheDocument());
+      else expect(chip()).toBeNull();
       await u.type(composer(), '{Enter}');
       await screen.findByText('mới-đáp');
       expect(chatBodies()[1].skillId).toBe(exists ? 'sk-1' : undefined);
