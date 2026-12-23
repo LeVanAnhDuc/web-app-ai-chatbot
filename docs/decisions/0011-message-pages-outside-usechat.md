@@ -17,9 +17,9 @@ nhau. Ngữ cảnh cho AI do server đọc bằng truy vấn riêng (`loadContex
 đang hiển thị.
 
 Sửa một tin là một `submit` bình thường có thêm `replaceFrom`. Client giữ giá trị này cho tới khi
-server nhận request (HTTP 200), nên thử lại sau khi mất mạng luôn an toàn. Kèm theo là `lastKnownId`,
-tin mới nhất client biết chắc đã lưu lúc bắt đầu sửa (thử lại vẫn giữ giá trị đầu): server từ chối
-bằng `409 CONVERSATION_CHANGED` thay vì xoá những tin người dùng chưa thấy.
+server nhận request (HTTP 200), nên thử lại sau khi mất mạng luôn an toàn. Kèm theo là `removes`,
+id của mọi tin client có sau tin gốc (thử lại vẫn giữ danh sách đầu): server giữ một tin ngoài danh
+sách thì từ chối bằng `409 CONVERSATION_CHANGED`, không xoá tin người dùng chưa thấy.
 
 ## 3. Phương án đã loại
 
@@ -28,6 +28,8 @@ bằng `409 CONVERSATION_CHANGED` thay vì xoá những tin người dùng chưa
 | Chèn tin cũ vào đầu danh sách của `useChat` bằng `setMessages` | Đụng với stream đang ghi tin cuối trong cùng danh sách |
 | Để TanStack Query giữ mọi trang, `useChat` chỉ giữ tin đang chạy | Phải tự chuyển tin từ bên này sang bên kia lúc stream xong; hai nguồn cho cùng một tin |
 | Phân trang theo số thứ tự trang | Tin mới chen vào giữa hai lần tải làm lệch trang; con trỏ theo `seq` thì không |
+
+| Sửa tin chỉ gửi id tin mới nhất client biết | Tab cũ gửi thêm một tin hoặc "Tạo lại" là biết tin mới nhất, dù còn tin chưa thấy ở giữa |
 
 ## 4. Hệ quả
 

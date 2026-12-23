@@ -102,7 +102,7 @@ Tất cả cần đăng nhập; lấy `userId` từ token; không thuộc ngư�
 - `GET /conversations/:id?around=<messageId>` trả một đoạn liền mạch từ 10 tin trước tin đó tới tin mới nhất, tối đa 500 tin (ngoại lệ NFR-PERF-01, ghi vào `backlog.md`). Tin không còn hoặc xa hơn mức đó → trả trang mới nhất như thường, client báo "Không mở được đúng tin này".
 - Ngữ cảnh cho AI đọc bằng truy vấn riêng, không phụ thuộc trang đang hiển thị.
 - `POST /chat` thêm `replaceFrom?: string` (chỉ với `submit-message`, tin gốc phải là của người dùng). Trong khoá của cuộc chat, một transaction: xoá tin gốc và mọi tin sau, thêm tin mới với id mới. Gửi lại cùng id mới khi tin gốc đã mất → coi như thử lại bình thường (NFR-REL-02). Cả hai đều không có → `404`. Tên cuộc chat giữ nguyên.
-- `replaceFrom` bắt buộc đi kèm `lastKnownId`: id tin mới nhất client biết chắc đã lưu. Trong khoá, khi tin gốc còn mà tin cuối đã lưu là tin khác → không xoá gì, `409 CONVERSATION_CHANGED`. Ngoại lệ: câu trả lời bị dừng hoặc lỗi nằm ngay sau `lastKnownId` là tin người dùng (client có thể chưa kịp nhận id của nó). Tin gốc đã mất thì không so, để lần gửi lại không thành xung đột.
+- `replaceFrom` bắt buộc đi kèm `removes: string[]`: id của mọi tin client có sau tin gốc, đã xác nhận hay chưa (tối đa 10 000; thân JSON tối đa 512kb). Trong khoá, khi tin gốc còn mà server có một tin phía sau không nằm trong danh sách → không xoá gì, `409 CONVERSATION_CHANGED`. Id server không có thì bỏ qua. Ngoại lệ: **một** câu trả lời bị dừng hoặc lỗi nằm ngay sau tin gốc hoặc sau một tin người dùng có trong danh sách (client có thể chưa kịp nhận id của nó). Tin gốc đã mất thì không so, để lần gửi lại không thành xung đột.
 
 ### C
 - `GET` / `PUT /settings/instructions` `{ instructions }`.

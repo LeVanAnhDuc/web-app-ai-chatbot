@@ -64,7 +64,7 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 **Gửi một tin nhắn (phần 2, viết trước để các phần sau theo):**
 1. `useChat` gửi `POST /chat` tới NestJS với cookie `access_token`: id cuộc chat, tin nhắn mới, model đã chọn.
 2. Guard `auth` kiểm JWT trong cookie `access_token` → `userId`. Không có / hết hạn → 401 (client refresh rồi gửi lại).
-3. DTO validate → `chat` kiểm cuộc chat thuộc người dùng (qua `conversations`), lấy khoá của cuộc chat, lưu tin. Có `replaceFrom` (sửa tin) thì so tin cuối với `lastKnownId` (khác → `409`, không xoá gì), xoá tin đó và mọi tin sau rồi thêm tin mới trong một transaction. Sau đó nạp lịch sử bằng truy vấn riêng, không phụ thuộc trang đang hiển thị.
+3. DTO validate → `chat` kiểm cuộc chat thuộc người dùng (qua `conversations`), lấy khoá của cuộc chat, lưu tin. Có `replaceFrom` (sửa tin) thì so các tin phía sau với `removes` (có tin ngoài danh sách → `409`, không xoá gì), xoá tin đó và mọi tin sau rồi thêm tin mới trong một transaction. Sau đó nạp lịch sử bằng truy vấn riêng, không phụ thuộc trang đang hiển thị.
 4. `chat` gọi `ai` lấy model → `streamText()` → `pipeUIMessageStreamToResponse()` stream về trình duyệt.
 5. Khi stream xong (hoặc bị dừng) → lưu tin nhắn người dùng + câu trả lời kèm model id.
 6. Lỗi nhà cung cấp → `ai` chuẩn hoá thành mã lỗi (`PROVIDER_RATE_LIMITED`, `PROVIDER_TIMEOUT`, …) → client hiện khung lỗi.
