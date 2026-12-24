@@ -1,8 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { USAGE_DAYS } from '@ai-chatbot/shared';
+import type { UsageDay, UsageHistory, UsageToday } from '@ai-chatbot/shared';
+import { ModelCatalog } from '../ai/model-catalog.service.js';
 import { MODELS } from '../ai/models.config.js';
 import { ApiException } from '../common/api-exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { pacificDay, utcDay } from './days.js';
+import { nextUtcMidnight, pacificDay, utcDay } from './days.js';
 
 /** What one model call used. */
 export interface CallUsage {
@@ -35,12 +38,95 @@ function errorCodes(err: unknown): string {
   return codes.filter((c) => typeof c === 'string').join(' ') || 'unknown';
 }
 
+/** A UTC day is always this long. */
+const DAY_MS = 86_400_000;
+
+/** How a model is shown. One that left the config is named by its id. */
+function labelled(modelId: string) {
+  const config = MODELS.find((m) => m.id === modelId);
+  return {
+    modelId,
+    label: config?.label ?? modelId,
+    provider: config?.provider ?? null,
+  };
+}
+
 /** Counts per day, never per call (ADR-0012). */
 @Injectable()
 export class UsageService {
   private readonly logger = new Logger('UsageService');
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly catalog: ModelCatalog,
+  ) {}
+
+  /**
+   * The UTC day of `now`: every available model, then those used that day which
+   * are not available any more.
+   */
+  async today(userId: string, now: Date): Promise<UsageToday> {
+    const [limits, rows] = await Promise.all([
+      this.limitsFor(userId),
+      this.prisma.usageDaily.findMany({
+        where: { userId, day: new Date(utcDay(now)) },
+        orderBy: { modelId: 'asc' },
+      }),
+    ]);
+    const byModel = new Map(rows.map((r) => [r.modelId, r]));
+    const modelIds = new Set([
+      ...this.catalog.available().map((m) => m.id),
+      ...byModel.keys(),
+    ]);
+    return {
+      resetsAt: nextUtcMidnight(now).toISOString(),
+      models: [...modelIds].map((modelId) => {
+        const row = byModel.get(modelId);
+        return {
+          ...labelled(modelId),
+          used: row ? Number(row.inputTokens + row.outputTokens) : 0,
+          limit: limits.get(modelId) ?? null,
+          turns: row?.turns ?? 0,
+        };
+      }),
+    };
+  }
+
+  /**
+   * The USAGE_DAYS UTC days that end with the one of `now`, oldest first, and
+   * the models used in them: those of the config in its order, then the others.
+   */
+  async history(userId: string, now: Date): Promise<UsageHistory> {
+    const days = Array.from({ length: USAGE_DAYS }, (_, i) =>
+      utcDay(new Date(now.getTime() - (USAGE_DAYS - 1 - i) * DAY_MS)),
+    );
+    const rows = await this.prisma.usageDaily.findMany({
+      where: {
+        userId,
+        day: { gte: new Date(days[0]!), lte: new Date(utcDay(now)) },
+      },
+      orderBy: { modelId: 'asc' },
+    });
+    const byDay = new Map<string, UsageDay['models']>(
+      days.map((day) => [day, []]),
+    );
+    for (const row of rows) {
+      byDay.get(utcDay(row.day))!.push({
+        modelId: row.modelId,
+        tokens: Number(row.inputTokens + row.outputTokens),
+        turns: row.turns,
+      });
+    }
+    const used = new Set(rows.map((r) => r.modelId));
+    const modelIds = new Set([
+      ...MODELS.map((m) => m.id).filter((id) => used.has(id)),
+      ...used,
+    ]);
+    return {
+      days: days.map((day) => ({ day, models: byDay.get(day)! })),
+      models: [...modelIds].map(labelled),
+    };
+  }
 
   /**
    * Refuses a turn when the user has used up one of its models for the UTC day of
