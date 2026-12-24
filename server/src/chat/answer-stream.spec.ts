@@ -3,6 +3,7 @@ import { APICallError, simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { describe, expect, it, vi } from 'vitest';
 import { CLIENT_STOP, DEFAULT_TIMEOUTS, runAnswer } from './answer-stream.js';
+import type { Part } from './answer-stream.js';
 
 type Chunk =
   Awaited<
@@ -49,7 +50,11 @@ const modelOf = (chunks: Chunk[]) =>
     }),
   });
 
-const run = (model: MockLanguageModelV4, abort = new AbortController()) =>
+const run = (
+  model: MockLanguageModelV4,
+  abort = new AbortController(),
+  { emit = (_part: Part) => {}, timeouts = DEFAULT_TIMEOUTS } = {},
+) =>
   runAnswer(
     {
       modelId: 'm',
@@ -63,11 +68,65 @@ const run = (model: MockLanguageModelV4, abort = new AbortController()) =>
     },
     {
       abort,
-      timeouts: DEFAULT_TIMEOUTS,
-      emit: () => undefined,
+      timeouts,
+      emit,
       logger: { warn: vi.fn() } as unknown as Logger,
     },
   );
+
+describe('the last part of runAnswer', () => {
+  /** Streams text, then does what `end` says; by default nothing more. */
+  const cut = (
+    end: (c: ReadableStreamDefaultController<Chunk>) => void = () => {},
+  ) =>
+    new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: new ReadableStream<Chunk>({
+          start(controller) {
+            for (const chunk of TEXT) controller.enqueue(chunk);
+            end(controller);
+          },
+        }),
+      }),
+    });
+  const refusing = new MockLanguageModelV4({
+    doStream: async () => {
+      throw new Error('x');
+    },
+  });
+
+  it.each([
+    ['a finish', modelOf([...TEXT, finishWith(1, 1)]), 'complete', 'finish'],
+    ['an error part', modelOf([...TEXT, error(500)]), 'error', 'error'],
+    ['a broken stream', cut((c) => c.error(new Error('x'))), 'error', 'error'],
+    ['a refused call', refusing, 'error', 'error'],
+    ['a timeout', cut(), 'error', 'error'],
+  ])(
+    'hands back %s instead of emitting it',
+    async (_name, model, status, type) => {
+      const emitted: string[] = [];
+      const end = await run(model, undefined, {
+        emit: (part) => emitted.push(part.type),
+        timeouts: { firstTextMs: 5000, totalMs: 200 },
+      });
+      expect(end.status).toBe(status);
+      expect(end.last?.type).toBe(type);
+      expect(emitted).not.toContain('finish');
+      expect(emitted).not.toContain('error');
+    },
+  );
+
+  it('has none for a stop', async () => {
+    const abort = new AbortController();
+    const end = await run(cut(), abort, {
+      emit: (part) => {
+        if (part.type === 'text-delta') abort.abort(CLIENT_STOP);
+      },
+    });
+    expect(end.status).toBe('stopped');
+    expect(end.last).toBeUndefined();
+  });
+});
 
 describe('usage of runAnswer', () => {
   it.each([

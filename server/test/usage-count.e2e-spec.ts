@@ -19,6 +19,7 @@ import { APICallError, simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { ModelCatalog } from '../src/ai/model-catalog.service.js';
 import { ChatService } from '../src/chat/chat.service.js';
+import { ConversationsService } from '../src/conversations/conversations.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { UsageService } from '../src/usage/usage.service.js';
 import { createTestApp } from './utils/test-app.js';
@@ -404,12 +405,42 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
   });
 
   it.each([
-    ['an answer', '/api/chat', () => chatBody(), 1, '"finish"'],
-    ['a comparison', '/api/chat/compare', () => compareBody(), 2, '"done"'],
+    [
+      'an answer',
+      '/api/chat',
+      () => chatBody(),
+      () => okModel(10, 5),
+      1,
+      '"finish"',
+    ],
+    [
+      'a failed answer',
+      '/api/chat',
+      () => chatBody(),
+      () => cutModel(providerError(500)),
+      1,
+      '"error"',
+    ],
+    [
+      'a comparison',
+      '/api/chat/compare',
+      () => compareBody(),
+      () => okModel(10, 5),
+      2,
+      '"done"',
+    ],
+    [
+      'a failed comparison',
+      '/api/chat/compare',
+      () => compareBody(),
+      () => cutModel(providerError(500)),
+      2,
+      '"done"',
+    ],
   ])(
     'counts %s before the end is sent and before the conversation is free',
-    async (_name, path, makeBody, calls, end) => {
-      useModels(okModel(10, 5), okModel(20, 7));
+    async (_name, path, makeBody, makeModel, calls, end) => {
+      useModels(makeModel(), makeModel());
       let release!: () => void;
       const gate = new Promise<void>((resolve) => (release = resolve));
       const record = vi.spyOn(usage, 'record').mockImplementation(() => gate);
@@ -431,7 +462,7 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
       });
       await vi.waitFor(() => {
         expect(record).toHaveBeenCalledTimes(calls);
-        expect(body).toContain('Xin chào');
+        expect(body).toMatch(/Xin chào|abcd/);
       });
       const busy = await chat({ isNew: false });
       expect(busy.body).toEqual({ code: 'CHAT_BUSY' });
@@ -441,6 +472,41 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
       expect(body).toContain(end);
     },
   );
+
+  it('still tells the client of a failure that could be neither stored nor counted', async () => {
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    vi.spyOn(app.get(ConversationsService), 'saveAssistant').mockRejectedValue(
+      new Error('down'),
+    );
+    vi.spyOn(prisma, '$executeRaw').mockRejectedValue(new Error('down'));
+    useModels(cutModel(providerError(500)));
+    const res = await chat().expect(200);
+    expect(res.text).toContain('"errorText":"PROVIDER_UNAVAILABLE"');
+    expect(res.text).toContain('[DONE]');
+    // One for the answer, one for each counter.
+    expect(log).toHaveBeenCalledTimes(3);
+  });
+
+  it('ends a failed answer whose client left while it was being counted', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let counting!: () => void;
+    const started = new Promise<void>((resolve) => (counting = resolve));
+    vi.spyOn(usage, 'record').mockImplementation(() => {
+      counting();
+      return gate;
+    });
+    useModels(cutModel(providerError(500)));
+    await hangUp(started);
+    expect((await chat({ isNew: false })).body).toEqual({ code: 'CHAT_BUSY' });
+    release();
+    useModels(okModel(10, 5));
+    await vi.waitFor(async () => {
+      expect((await chat({ isNew: false })).status).toBe(200);
+    });
+  });
 
   describe('UsageService.record', () => {
     const entry = (over: { userId?: string } = {}) => ({

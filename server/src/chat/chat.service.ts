@@ -394,8 +394,8 @@ export class ChatService {
 
   /**
    * Streams the answer to `res`, persists the outcome and counts it before the
-   * stream is closed, so a client that reacts to the end of the stream (reload,
-   * next message) always sees the stored state and a free lock.
+   * client is told how it ended, so one that reacts to that (reload, next
+   * message, try again) always sees the stored state and a free lock.
    */
   private async answer(res: Response, turn: Turn): Promise<void> {
     const abort = new AbortController();
@@ -444,7 +444,7 @@ export class ChatService {
       }),
     }).catch(() => undefined);
 
-    const { finish, usage, ...ended } = await runAnswer(turn, {
+    const { last, usage, ...ended } = await runAnswer(turn, {
       abort,
       timeouts: this.timeouts,
       emit,
@@ -460,7 +460,7 @@ export class ChatService {
     finished = true;
     res.off('close', onClose);
     turn.release();
-    if (finish && ended.status === 'complete') emit(finish);
+    if (last) emit(last);
     try {
       out.close();
     } catch {

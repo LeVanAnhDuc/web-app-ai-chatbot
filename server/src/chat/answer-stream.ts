@@ -96,8 +96,9 @@ function usageOf(
 /**
  * Runs one model call to its end and never throws: a failure, a timeout and a
  * stop (`abort` with CLIENT_STOP) are all ways to end. Every part goes to `emit`
- * as it arrives; the `finish` part is not emitted but handed back, for a caller
- * that sends it only once the answer is stored.
+ * as it arrives, except the one that tells the client how it ended: `last`, a
+ * `finish` or an `error`, is handed back, for a caller that sends it only once the
+ * answer is stored and counted (invariant 23). A stop has none.
  */
 export async function runAnswer(
   call: ModelCall,
@@ -107,7 +108,7 @@ export async function runAnswer(
     emit: (part: Part) => void;
     logger: Logger;
   },
-): Promise<AnswerEnd & { usage: CallUsage; finish?: Part }> {
+): Promise<AnswerEnd & { usage: CallUsage; last?: Part }> {
   const { abort, emit } = opts;
   const { signal } = abort;
 
@@ -163,7 +164,6 @@ export async function runAnswer(
         emit(part);
       } else if (part.type === 'error') {
         failure = { error: part.error };
-        emit(part);
       } else if (part.type === 'finish') {
         finish = part;
       } else if (part.type !== 'abort') {
@@ -172,8 +172,6 @@ export async function runAnswer(
     }
   } catch (error) {
     failure = { error };
-    // Same as the error part above: the client must hear about it too.
-    emit({ type: 'error', error });
   } finally {
     void reader.cancel().catch(() => undefined);
   }
@@ -182,17 +180,20 @@ export async function runAnswer(
 
   let status: StoredAssistant['status'];
   let errorCode: ErrorCode | undefined;
+  let last: Part | undefined;
   if (signal.aborted && signal.reason === PROVIDER_TIMEOUT_REASON) {
     status = 'error';
     errorCode = 'PROVIDER_TIMEOUT';
-    emit({ type: 'error', error: PROVIDER_TIMEOUT_REASON });
+    last = { type: 'error', error: PROVIDER_TIMEOUT_REASON };
   } else if (signal.aborted) {
     status = 'stopped';
   } else if (failure) {
     status = 'error';
     errorCode = mapProviderError(failure.error);
+    last = { type: 'error', error: failure.error };
   } else {
     status = 'complete';
+    last = finish;
   }
   if (errorCode) {
     const raw = (failure?.error as { statusCode?: unknown } | undefined)
@@ -211,7 +212,7 @@ export async function runAnswer(
   return {
     ...end,
     usage: usageOf(call, end, finish),
-    ...(finish ? { finish } : {}),
+    ...(last ? { last } : {}),
   };
 }
 
