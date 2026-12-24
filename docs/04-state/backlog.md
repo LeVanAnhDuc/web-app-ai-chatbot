@@ -18,7 +18,29 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Mức dùng và quản trị** (`docs/specs/usage/design.md`, FR-21…25) đã dựng xong, chờ review cả nhánh rồi merge.
+**Mức dùng và quản trị** (nhánh `feat/usage`, `docs/specs/usage/design.md`, FR-21…25): code xong, đã review cả nhánh
+và không còn điểm bắt buộc sửa. **Còn lại: merge vào `main`.** Làm tiếp ở máy khác:
+
+*Trước khi merge*
+
+- [ ] `git fetch origin && git switch feat/usage && git pull`; nếu `main` đã có commit mới thì `git merge origin/main`.
+- [ ] Node ≥ 22.19 (test client không chạy được với bản thấp hơn), rồi `pnpm install --frozen-lockfile`.
+- [ ] Tạo `server/.env` và `client/.env.local` từ file `.env.example` cùng thư mục. File thật không có trên git: tự điền
+      `DATABASE_URL`, `DATABASE_URL_TEST` (database riêng, test sẽ xoá dữ liệu trong đó), hai JWT secret, và
+      `GEMINI_API_KEY` / `OPENROUTER_API_KEY`.
+- [ ] `pnpm build:shared`, rồi `pnpm --filter @ai-chatbot/server prisma:migrate` (migration `add_usage` chỉ thêm bảng và cột).
+- [ ] `pnpm type-check`, `pnpm lint`, `pnpm test` lần lượt, rồi `pnpm --filter @ai-chatbot/server test:e2e`. Thiếu
+      `DATABASE_URL_TEST` thì e2e bị bỏ qua chứ không báo lỗi.
+- [ ] Chọn: có thêm lệnh `admin:grant` và câu "usage đã xong" vào `CLAUDE.md` không (chưa làm, chờ chủ dự án đồng ý).
+- [ ] Tạo Pull Request `feat/usage` → `main` rồi merge trên GitHub. Không commit thẳng vào `main`.
+
+*Sau khi merge, ở mỗi môi trường*
+
+- [ ] Chạy migration trước khi khởi động server mới (production: `prisma migrate deploy`).
+- [ ] Tạo admin đầu tiên từ một tài khoản đã đăng ký: `pnpm --filter @ai-chatbot/server admin:grant <email>`.
+- [ ] Đăng nhập admin, đặt trần ở tab Trần. Chưa đặt thì không ai bị giới hạn. Trần của Nemotron nên cao hơn Gemini
+      nhiều: nó tính cả token suy luận ẩn.
+- [ ] Xoá mục này khỏi "Đang làm".
 
 **Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20) đã xong cả năm nhóm A–E. Key dev Gemini + OpenRouter chép tạm từ Match CV
 `server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
