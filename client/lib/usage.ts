@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type { ModelUsage, UsageHistory, UsageToday } from '@ai-chatbot/shared';
 import { apiFetch } from './api';
 import { isSigningOut } from './conversations';
@@ -16,9 +17,28 @@ const RESET_WAIT_MAX_MS = 86_400_000;
 /** Today's usage of each model. Fetched again when the day resets, so a page left open catches up. */
 export function useUsageToday() {
   const qc = useQueryClient();
+  // A computer that slept through the reset fires its timer late: look again on coming back.
+  useEffect(() => {
+    function catchUp() {
+      const resetsAt = qc.getQueryData<UsageToday>(usageTodayKey)?.resetsAt;
+      if (!resetsAt || Date.now() < Date.parse(resetsAt)) return;
+      void qc.refetchQueries({ queryKey: usageTodayKey }, { cancelRefetch: false });
+    }
+    const events = ['focus', 'online'];
+    events.forEach((e) => window.addEventListener(e, catchUp));
+    return () => events.forEach((e) => window.removeEventListener(e, catchUp));
+  }, [qc]);
   return useQuery({
     queryKey: usageTodayKey,
-    queryFn: () => apiFetch<UsageToday>('/usage/today'),
+    queryFn: async () => {
+      const before = qc.getQueryData<UsageToday>(usageTodayKey)?.resetsAt;
+      const today = await apiFetch<UsageToday>('/usage/today');
+      // A new day: the history has gained one too.
+      if (before && before !== today.resetsAt) {
+        void qc.invalidateQueries({ queryKey: usageHistoryKey });
+      }
+      return today;
+    },
     enabled: !isSigningOut(qc),
     // Every answered message changes these numbers.
     refetchOnMount: 'always',

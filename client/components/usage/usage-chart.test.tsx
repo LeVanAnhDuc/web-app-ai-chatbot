@@ -15,7 +15,8 @@ describe('UsageChart', () => {
     expect(columns(container)).toHaveLength(30);
     expect(screen.getByText('31.001 token')).toBeInTheDocument();
     expect(screen.getByText('7 lượt hỏi · trung bình 0,2 lượt mỗi ngày')).toBeInTheDocument();
-    for (const day of ['25/11', '10/12']) expect(screen.getAllByText(day)[0]).toBeInTheDocument();
+    const axis = [...screen.getByTestId('usage-axis').children].map((c) => c.textContent);
+    expect(axis).toEqual(['25/11', '09/12', '24/12']);
     const legend = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(legend).toEqual(['Gemini Flash · 31.000', 'Model cũ · 1']);
     expect(screen.getByText(/từ 07:00 đến 07:00 theo giờ của bạn/)).toBeInTheDocument();
@@ -37,7 +38,10 @@ describe('UsageChart', () => {
     await user.tab();
     expect(plot()).toHaveFocus();
     await user.keyboard('{ArrowRight}');
-    expect(plot()).toHaveAttribute('aria-valuetext', today);
+    expect(plot()).toHaveAttribute(
+      'aria-valuetext',
+      `${today}. Gemini Flash · 30.000 token · 4 lượt. Model cũ · 1 token · 1 lượt`,
+    );
     await user.keyboard('{ArrowLeft}');
     expect(screen.getByText('23/12 · 1.000 token · 2 lượt hỏi')).toBeInTheDocument();
     expect(plot()).toHaveAttribute('aria-valuenow', '29');
@@ -47,10 +51,64 @@ describe('UsageChart', () => {
     expect(screen.getByText(today)).toBeInTheDocument();
   });
 
-  it('chooses the day whose column is pressed', () => {
-    const { container } = renderIntl(<UsageChart history={history()} />);
-    fireEvent.click(columns(container)[28]);
-    expect(screen.getByText('23/12 · 1.000 token · 2 lượt hỏi')).toBeInTheDocument();
+  it('lists each model of the chosen day by name, keeping room for all of them', async () => {
+    renderIntl(<UsageChart history={history()} />);
+    const lines = () => [...screen.getByTestId('usage-day').children].map((c) => c.textContent);
+    expect(lines()).toEqual([
+      '24/12 · 30.001 token · 5 lượt hỏi',
+      'Gemini Flash · 30.000 token · 4 lượt',
+      'Model cũ · 1 token · 1 lượt',
+    ]);
+    expect(screen.getByTestId('usage-day')).toHaveStyle({ height: '48px' });
+    const user = userEvent.setup();
+    await user.tab();
+    await user.keyboard('{ArrowLeft}');
+    expect(lines()).toEqual([
+      '23/12 · 1.000 token · 2 lượt hỏi',
+      'Gemini Flash · 1.000 token · 2 lượt',
+    ]);
+    expect(screen.getByTestId('usage-day')).toHaveStyle({ height: '48px' });
+  });
+
+  /** jsdom has no layout: 300px from x = 100, so a day is 10px wide. */
+  function placedPlot() {
+    renderIntl(<UsageChart history={history()} />);
+    plot().getBoundingClientRect = () => ({ left: 100, width: 300 }) as DOMRect;
+    return plot();
+  }
+  const chosen = () => Number(plot().getAttribute('aria-valuenow'));
+  const press = { button: 0, pointerId: 1 };
+
+  it('chooses the day under a press, and follows a drag clamped at both ends', () => {
+    const el = placedPlot();
+    fireEvent.pointerDown(el, { ...press, clientX: 385 });
+    expect(chosen()).toBe(29);
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: 105 });
+    expect(chosen()).toBe(1);
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: 255 });
+    expect(chosen()).toBe(16);
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: 900 });
+    expect(chosen()).toBe(30);
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: -50 });
+    expect(chosen()).toBe(1);
+  });
+
+  it('ignores hover, another mouse button, and moves after the press has ended', () => {
+    const el = placedPlot();
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: 105 });
+    fireEvent.pointerDown(el, { button: 2, pointerId: 1, clientX: 105 });
+    expect(chosen()).toBe(30);
+    for (const end of [fireEvent.pointerUp, fireEvent.pointerCancel]) {
+      fireEvent.pointerDown(el, { ...press, clientX: 255 });
+      end(el, { pointerId: 1 });
+      fireEvent.pointerMove(el, { pointerId: 1, clientX: 105 });
+      expect(chosen()).toBe(16);
+    }
+  });
+
+  it('leaves vertical scrolling to the page', () => {
+    renderIntl(<UsageChart history={history()} />);
+    expect(plot()).toHaveClass('touch-pan-y');
   });
 
   it('has a table of the 30 days for screen readers', () => {

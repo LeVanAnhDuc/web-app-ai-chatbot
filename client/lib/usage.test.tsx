@@ -9,7 +9,7 @@ vi.mock('@/lib/api', async (orig) => ({
   apiFetch,
 }));
 
-import { leftOf, useUsageToday } from './usage';
+import { leftOf, useUsageHistory, useUsageToday } from './usage';
 
 describe('leftOf', () => {
   const of = (used: number, limit: number | null) =>
@@ -36,14 +36,14 @@ describe('useUsageToday', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  function setup() {
+  function setup(useHook: () => ReturnType<typeof useUsageToday> = useUsageToday) {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    return renderHook(() => useUsageToday(), { wrapper });
+    return renderHook(useHook, { wrapper });
   }
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -65,6 +65,57 @@ describe('useUsageToday', () => {
     await pass(3_600_000);
     expect(apiFetch).toHaveBeenCalledTimes(2);
   });
+
+  /** Answers today with each reset time in turn (the last one for good). */
+  function serve(...resets: string[]) {
+    apiFetch.mockReset();
+    apiFetch.mockImplementation(async (path: string) =>
+      path === '/usage/today'
+        ? { resetsAt: resets.length > 1 ? resets.shift() : resets[0], models: [] }
+        : { days: [], models: [] },
+    );
+  }
+  const calls = (path: string) => apiFetch.mock.calls.filter(([p]) => p === path).length;
+  const useBoth = () => {
+    useUsageHistory();
+    return useUsageToday();
+  };
+
+  it('fetches the history again when the day has reset', async () => {
+    serve('2026-12-25T00:00:00.000Z', '2026-12-26T00:00:00.000Z');
+    setup(useBoth);
+    await pass(50_000);
+    expect(calls('/usage/history')).toBe(1);
+    await pass(15_000);
+    expect(calls('/usage/today')).toBe(2);
+    expect(calls('/usage/history')).toBe(2);
+  });
+
+  it('leaves the history alone while the day is the same', async () => {
+    serve('2026-12-24T23:58:00.000Z');
+    setup(useBoth);
+    await pass(61_000);
+    expect(calls('/usage/today')).toBe(2);
+    expect(calls('/usage/history')).toBe(1);
+  });
+
+  it.each(['focus', 'online'])(
+    'catches up on %s after sleeping through the reset',
+    async (event) => {
+      serve('2026-12-25T00:00:00.000Z', '2026-12-26T00:00:00.000Z');
+      setup(useBoth);
+      await pass(1_000);
+      await act(async () => void window.dispatchEvent(new Event(event)));
+      await pass(10);
+      expect(calls('/usage/today')).toBe(1);
+      // Asleep: the clock jumps, no timer has fired yet.
+      vi.setSystemTime(new Date('2026-12-25T06:00:00.000Z'));
+      await act(async () => void window.dispatchEvent(new Event(event)));
+      await pass(10);
+      expect(calls('/usage/today')).toBe(2);
+      expect(calls('/usage/history')).toBe(2);
+    },
+  );
 
   it('does not spin on a reset time too far off for a timer', async () => {
     apiFetch.mockReset();

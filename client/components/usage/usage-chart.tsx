@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { UsageDay, UsageHistory } from '@ai-chatbot/shared';
 import { providerColor } from '@/components/chat/provider-dot';
 import { formatCount } from '@/lib/format-count';
@@ -26,6 +26,7 @@ export function UsageChart({ history }: { history: UsageHistory }) {
   const t = useTranslations('usage');
   // The day itself, not its position: the window moves when the date changes.
   const [chosen, setChosen] = useState<string | null>(null);
+  const pressed = useRef(false);
   const { days, models } = history;
   const tokens = sum(days.map(tokensOf));
   const turns = sum(days.map(turnsOf));
@@ -43,6 +44,17 @@ export function UsageChart({ history }: { history: UsageHistory }) {
     tokens: formatCount(tokensOf(days[index])),
     turns: formatCount(turnsOf(days[index])),
   });
+  // By name: models of one provider share a colour.
+  const used = models.flatMap((m) => {
+    const own = days[index].models.find((u) => u.modelId === m.modelId);
+    if (!own || (own.tokens === 0 && own.turns === 0)) return [];
+    const text = t('dayModel', {
+      model: m.label,
+      tokens: formatCount(own.tokens),
+      turns: formatCount(own.turns),
+    });
+    return [{ ...m, text }];
+  });
 
   function move(e: KeyboardEvent) {
     const to = {
@@ -56,6 +68,25 @@ export function UsageChart({ history }: { history: UsageHistory }) {
     setChosen(days[Math.min(last, Math.max(0, to))].day);
   }
 
+  /** The day under the pointer, by its place across the plot; past an edge is the end day. */
+  function chooseAt(e: PointerEvent<HTMLDivElement>) {
+    const { left, width } = e.currentTarget.getBoundingClientRect();
+    const at = Math.floor(((e.clientX - left) / width) * days.length);
+    setChosen(days[Math.min(last, Math.max(0, at))].day);
+  }
+
+  function press(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    pressed.current = true;
+    // So a mouse drag that leaves the plot still reaches it.
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    chooseAt(e);
+  }
+
+  const release = () => {
+    pressed.current = false;
+  };
+
   return (
     <div>
       <div className="border-border bg-surface rounded-md border p-4">
@@ -66,7 +97,20 @@ export function UsageChart({ history }: { history: UsageHistory }) {
             average: formatCount(turns / days.length),
           })}
         </p>
-        <p className="mt-3 h-4 truncate text-xs font-medium">{line}</p>
+        {/* Room for every model, so nothing jumps from one day to the next. */}
+        <div
+          data-testid="usage-day"
+          className="mt-3 text-xs"
+          style={{ height: `${models.length + 1}rem` }}
+        >
+          <p className="truncate font-medium">{line}</p>
+          {used.map((m) => (
+            <p key={m.modelId} className="flex items-center gap-1.5">
+              <ModelDot provider={m.provider} />
+              <span className="truncate">{m.text}</span>
+            </p>
+          ))}
+        </div>
         <div
           role="slider"
           tabIndex={0}
@@ -74,18 +118,22 @@ export function UsageChart({ history }: { history: UsageHistory }) {
           aria-valuemin={1}
           aria-valuemax={days.length}
           aria-valuenow={index + 1}
-          aria-valuetext={line}
+          aria-valuetext={[line, ...used.map((m) => m.text)].join('. ')}
           onKeyDown={move}
-          className="border-border focus-visible:outline-ring mt-2 flex h-[120px] gap-0.5 border-b focus-visible:outline-2 focus-visible:outline-offset-2 min-[700px]:h-[150px] min-[700px]:gap-1"
+          onPointerDown={press}
+          onPointerMove={(e) => pressed.current && chooseAt(e)}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
+          className="border-border focus-visible:outline-ring mt-2 flex cursor-pointer touch-pan-y select-none h-[120px] gap-0.5 border-b focus-visible:outline-2 focus-visible:outline-offset-2 min-[700px]:h-[150px] min-[700px]:gap-1"
         >
           {days.map((d, i) => (
             <div
               key={d.day}
               data-day={d.day}
-              onClick={() => setChosen(d.day)}
               className={cn(
                 // Reversed, so the first model is the bottom of the stack.
-                'flex h-full min-w-0 flex-1 cursor-pointer flex-col-reverse gap-px',
+                'flex h-full min-w-0 flex-1 flex-col-reverse gap-px',
                 i === index && 'bg-primary-tint',
               )}
             >
@@ -104,6 +152,7 @@ export function UsageChart({ history }: { history: UsageHistory }) {
         </div>
         <div
           aria-hidden="true"
+          data-testid="usage-axis"
           className="text-muted-foreground mt-1.5 flex justify-between text-xs"
         >
           {[0, Math.floor(last / 2), last].map((i) => (
