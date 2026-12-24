@@ -220,12 +220,50 @@ describe('UsersTable', () => {
     expect(url()).toBe('?tab=users&size=50');
   });
 
-  it('can go back from a first page that fails to load', async () => {
+  /** The pager names this page and no other, and says nothing about how many there are. */
+  const expectOnlyPage = (page: number) => {
+    const pager = within(screen.getByRole('navigation', { name: t.pager }));
+    expect(pager.queryByText(/\//)).toBeNull();
+    const names = pager.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+    expect(names).toEqual([t.pagePrevious, `Trang ${page}`, t.pageNext]);
+    expect(button(t.pageNext)).toHaveAttribute('aria-disabled', 'true');
+  };
+
+  it('does not claim a number of pages before the first answer', async () => {
+    let done = () => {};
+    apiFetch.mockImplementation(
+      (path: string) => new Promise((resolve) => (done = () => resolve(answer(path)))),
+    );
+    open();
+    expectOnlyPage(1);
+    expect(button(t.pagePrevious)).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => done());
+    expect(await screen.findByText('1 / 6')).toBeInTheDocument();
+  });
+
+  it('can go back from a first page that fails to load, its number of pages unknown', async () => {
     apiFetch.mockRejectedValueOnce(new ApiError(500, null));
     const { user } = open('&page=3');
     expect(await screen.findByText(t.usersLoadFailed)).toBeInTheDocument();
+    expectOnlyPage(3);
     await user.click(button(t.pagePrevious));
     await row(26);
+    expect(screen.getByText('2 / 6')).toBeInTheDocument();
+  });
+
+  it('forgets the number of pages with a new search, pending or failed', async () => {
+    const { user } = open();
+    await row(1);
+    let fail = () => {};
+    apiFetch.mockImplementation(
+      () => new Promise((_, reject) => (fail = () => reject(new ApiError(500, null)))),
+    );
+    await user.type(box(), 'u00');
+    await waitFor(() => expect(url()).toBe('?tab=users&q=u00'));
+    expectOnlyPage(1);
+    await act(async () => fail());
+    expect(await screen.findByText(t.usersLoadFailed)).toBeInTheDocument();
+    expectOnlyPage(1);
   });
 
   it('has one link per row, and a click anywhere on the row follows it', async () => {
