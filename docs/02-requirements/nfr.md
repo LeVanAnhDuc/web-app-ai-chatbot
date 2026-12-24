@@ -2,7 +2,7 @@
 
 > **Trả lời:** Ngưỡng nào áp cho **mọi** feature, để không phải nhắc lại từng lần?
 > **Trạng thái:** 🟡 mặc định đề xuất, chưa rà theo dự án
-> **Cập nhật:** — · commit —
+> **Cập nhật:** 2026-12-24 · commit —
 > **Cập nhật khi:** thêm loại tài nguyên mới · thêm nhóm người dùng · sau sự cố sinh ra ngưỡng mới
 
 <!-- CÁCH ĐIỀN
@@ -89,3 +89,4 @@ Tài liệu thiết kế của feature tham chiếu ID ở dòng `Liên quan:` �
 | `Project.name`, `description`, `instructions`, `nameSearch` (bản không dấu của tên) — chữ tự do; `instructions` gửi cho nhà cung cấp AI ở mọi lượt trong project | PostgreSQL (cột + index) | đến khi xoá project / tài khoản |
 | `ProjectDocument.name`, `content` — tài liệu người dùng đưa vào, có thể chứa dữ liệu của người khác; gửi cho nhà cung cấp AI ở mọi lượt trong project | PostgreSQL | đến khi xoá tài liệu / project / tài khoản |
 | `Message.skillInstructions` — bản chép của skill, **còn lại sau khi xoá skill** (ADR-0008) | PostgreSQL | đến khi xoá cuộc chat / tài khoản |
+| Mức dùng và trần theo tài khoản (`UsageDaily`, `UserModelLimit`), `User.role` — chỉ chính tài khoản đó (mức dùng, trần đang áp dụng) và admin đọc được (FR-21, FR-24). Không log | PostgreSQL | đến khi xoá tài khoản; xoá cuộc chat không xoá |

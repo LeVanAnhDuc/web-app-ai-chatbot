@@ -18,7 +18,9 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-Không có việc nào dở. **Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20) đã xong cả năm nhóm A–E. Key dev Gemini + OpenRouter chép tạm từ Match CV
+**Mức dùng và quản trị** (`docs/specs/usage/design.md`, FR-21…25) đã dựng xong, chờ review cả nhánh rồi merge.
+
+**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20) đã xong cả năm nhóm A–E. Key dev Gemini + OpenRouter chép tạm từ Match CV
 `server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
 
 ## Việc tiếp theo
@@ -71,3 +73,10 @@ Không có việc nào dở. **Đợt 2** (`docs/specs/wave-2/design.md`, FR-12�
 | `GET /search` — từ khoá, cursor, limit sai (đợt 2) | Cũng báo mã trường `REQUIRED`, như dòng trên | Client không gửi từ khoá dưới 2 hoặc trên 100 ký tự | Cùng lúc với dòng trên |
 | `GET /search` — tìm trong tin nhắn (đợt 2) | Đi qua từng cuộc chat của người dùng rồi lọc tin, Postgres không chắc dùng index trigram; từ 1–2 ký tự thì index không giúp được | Đo một lần trên máy dev với 1 000 cuộc chat, 20 000 tin (khoảng 1 500 ký tự mỗi tin): chậm nhất 100ms, trong ngưỡng NFR-PERF-02 | Khi một tài khoản vượt xa mức đó, hoặc đo thấy p95 > 300ms |
 | `server/src/prisma/prisma.service.ts` — múi giờ (phát hiện ở đợt 2) | `@prisma/adapter-pg` 7.10.1 bỏ phần lệch múi giờ khi đọc và ghi `timestamptz`: phiên Postgres không ở UTC (máy dev: Asia/Bangkok) thì giá trị lưu sớm 7 giờ. App đọc lại vẫn đúng vì hai lỗi bù nhau; SQL thô dùng `now()`, chuỗi ISO và công cụ ngoài thì sai | Lỗi có từ trước, người dùng không thấy; sửa cần migration trên dữ liệu thật | Trước khi viết SQL thô so ngày giờ, hoặc trước khi chuyển DB sang máy khác. Cách sửa: `options: '-c TimeZone=UTC'` cho `PrismaPg` **kèm** một migration sửa dữ liệu cũ, chạy đúng một lần khi server đã dừng |
+| Trần token là trần mềm (FR-22, ADR-0012) | Lượt đang chạy luôn chạy hết; gửi song song ở nhiều cuộc chat thì cùng vượt trần | Không biết trước câu trả lời dài bao nhiêu | Khi dùng key trả phí, hoặc thấy có người cố ý vượt |
+| Token của câu bị dừng là ước tính (FR-21) | Chỉ ước tính từ chữ nhìn thấy, trong khi nhà cung cấp tính cả token suy luận ẩn → đếm thiếu. Thấy thật: câu trả lời OpenRouter 6 ký tự tốn 458 token đầu ra | Dừng rồi thì không có số của nhà cung cấp | Khi có người lợi dụng nút dừng, hoặc dùng key trả phí |
+| Trang Quản trị (FR-23, FR-24) | Không ghi lại ai đã đổi trần hay quyền (ADR-0013) | Ngoài phạm vi đợt này | Khi có hơn một người quản trị cần đối chiếu |
+| Client — câu hỏi bị từ chối vì hết trần (FR-22) | Câu vẫn nằm trong khung chat, không có dấu gì, tải lại thì mất | Server không lưu câu bị từ chối | Khi có người mất chữ |
+| Client — "hỏi lại cả hai" bị từ chối vì hết trần (FR-20, FR-22) | Bấm thử lại sau đó chỉ hỏi một model trong khi chế độ so sánh vẫn bật | Câu hỏi có thể đã được lưu nên phải giữ lại | Khi có người gặp |
+| Client — tải lại trang Quản trị khi đang có chốt "chưa lưu" | Dấu chốt còn sót trong lịch sử trình duyệt: bấm Back có thể về tab Trần thay vì trang người dùng | Cần đúng chuỗi thao tác tải lại rồi Back | Khi có người gặp |
+| Client — đăng xuất | Query project, chỉ dẫn, skill có thể tải lại một lần trong lúc đang đăng xuất | Chỉ thừa một request, không hiện gì sai | Khi dọn luồng đăng xuất |

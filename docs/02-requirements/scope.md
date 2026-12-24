@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…20 xong, FR-21…25 đang làm
+> **Trạng thái:** 🟡 một phần — FR-01…25 xong
 > **Cập nhật:** 2026-12-24 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -46,8 +46,8 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-18 | Project: chỉ dẫn, model mặc định và cuộc chat riêng, ngữ cảnh độc lập | US-04 | xong |
 | FR-19 | Tài liệu của project (dán chữ hoặc file .txt/.md) | US-04 | xong |
 | FR-20 | So sánh hai model trên cùng một câu hỏi, chọn một câu để chat tiếp | US-05 | xong |
-| FR-21 | Xem mức dùng của mình: token hôm nay theo model, lịch sử 30 ngày | US-06 | đang |
-| FR-22 | Chặn khi hết trần token trong ngày của một model, gửi được bằng model khác | US-06 | đang |
-| FR-23 | Admin đặt trần token mỗi ngày: mặc định theo model và riêng từng tài khoản | US-07 | đang |
-| FR-24 | Admin xem danh sách tài khoản, mức dùng của từng người, cấp / gỡ quyền admin | US-07 | đang |
-| FR-25 | Admin xem hạn mức còn lại của key ở từng nhà cung cấp | US-07 | đang |
+| FR-21 | Xem mức dùng của mình: token hôm nay theo model, lịch sử 30 ngày | US-06 | xong |
+| FR-22 | Chặn khi hết trần token trong ngày của một model, gửi được bằng model khác | US-06 | xong |
+| FR-23 | Admin đặt trần token mỗi ngày: mặc định theo model và riêng từng tài khoản | US-07 | xong |
+| FR-24 | Admin xem danh sách tài khoản, mức dùng của từng người, cấp / gỡ quyền admin | US-07 | xong |
+| FR-25 | Admin xem hạn mức còn lại của key ở từng nhà cung cấp | US-07 | xong |
