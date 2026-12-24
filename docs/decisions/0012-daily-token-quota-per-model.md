@@ -35,3 +35,5 @@ khi lưu bất cứ gì của một lượt, server so tổng đã dùng với t
 - Không xem lại được từng lượt hay theo cuộc chat; số liệu trước ngày có tính năng này không có.
 
 **Điều kiện xem lại quyết định này:** dùng key trả phí, hoặc thấy có người cố ý gửi song song để vượt trần.
+
+**Bổ sung 2026-12-24 (hệ quả thấy khi chạy thật):** số token đầu ra nhà cung cấp báo gồm cả token suy luận ẩn, nên model có suy luận tốn nhiều hơn hẳn chữ nhìn thấy — trần cho model như vậy phải đặt cao hơn nhiều.

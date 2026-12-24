@@ -1,8 +1,8 @@
 # Kiến trúc
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
-> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn, sửa tin, `settings`, `skills`, `projects`, so sánh hai model
-> **Cập nhật:** 2026-12-23 · commit —
+> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn, sửa tin, `settings`, `skills`, `projects`, so sánh hai model; mức dùng thêm `usage`, `quota`, `admin`
+> **Cập nhật:** 2026-12-24 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 
 <!-- CÁCH ĐIỀN
@@ -38,7 +38,7 @@ graph TD
   Browser -->|"JSON + SSE, cookie JWT (CORS credentials)"| API["server/ — NestJS :5400"]
   Web -->|"server-side: GET /auth/me, chuyển tiếp cookie"| API
   API -->|Prisma| DB[(PostgreSQL aichatbot)]
-  API -->|"AI SDK streamText, HTTPS"| Providers[Gemini · Groq · OpenRouter]
+  API -->|"AI SDK streamText + đọc hạn mức key OpenRouter, HTTPS"| Providers[Gemini · Groq · OpenRouter]
 ```
 
 API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không bao giờ gọi thẳng nhà cung cấp.
@@ -53,14 +53,17 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | `users` | Tạo / tìm người dùng, băm và kiểm mật khẩu, đọc / ghi chỉ dẫn riêng | `prisma` | `auth`, `chat` |
 | `auth` | Đăng ký, đăng nhập, đăng xuất, refresh, phát/kiểm JWT, guard xác thực, cookie | `users` | `chat`, `conversations` |
 | `ai` (phần 2, đã có) | Danh mục model (`models.config.ts`), tạo model AI SDK từ cấu hình + key trong env, chuẩn hoá lỗi nhà cung cấp | — | `prisma` |
-| `chat` (phần 2, đã có) | Nhận tin nhắn, ghép system prompt (`system-prompt.ts`), gọi `ai`, stream về client, lưu tin khi xong; so sánh hai model (`POST /chat/compare`) | `ai`, `conversations`, `skills` (tra skill được gọi), `projects` (chỉ dẫn + tài liệu của cuộc chat), `users` (chỉ để đọc chỉ dẫn riêng) | `prisma` |
+| `chat` (phần 2, đã có) | Nhận tin nhắn, ghép system prompt (`system-prompt.ts`), gọi `ai`, stream về client, lưu tin khi xong; so sánh hai model (`POST /chat/compare`) | `ai`, `conversations`, `skills` (tra skill được gọi), `projects` (chỉ dẫn + tài liệu của cuộc chat), `users` (chỉ để đọc chỉ dẫn riêng), `usage` (kiểm trần, đếm token) | `prisma` |
 | `conversations` (đã có: đọc một cuộc chat theo trang `GET /conversations/:id[?around=]` + `GET /conversations/:id/messages`, liệt kê `GET /conversations[?projectId=]`, đổi tên `PATCH /conversations/:id`, xoá `DELETE /conversations/:id`, chọn một câu `POST /conversations/:id/compare/:compareId/pick`) | Cuộc chat + tin nhắn của người sở hữu | `prisma`, `projects` (chỉ để kiểm quyền với `projectId`) | `ai` |
 | `search` (đợt 2, đã có) | Tìm project theo tên, cuộc chat theo tên và nội dung tin nhắn (`GET /search`); giữ hàm chuẩn hoá chữ mà `conversations` và `projects` gọi khi ghi (ADR-0007) | `prisma`, hàm đọc con trỏ trang của `conversations` | `ai`, `chat` |
 | `settings` | `GET` / `PUT /settings/instructions` | `users` | `chat` |
 | `skills` | Tạo, liệt kê, sửa, xoá skill của người sở hữu; `findOwned` cho `chat` | `prisma` | `chat`, `conversations` |
 | `projects` | Tạo, liệt kê, sửa, xoá project và tài liệu của người sở hữu; `findOwned`, `loadForPrompt`, `touch` cho `chat` | `prisma`, `ai` (chỉ danh mục model, để kiểm model mặc định) | `chat`, `conversations` |
+| `usage` | Bộ đếm token theo ngày, trần mặc định / trần riêng / trần của key, kiểm trần (ADR-0012); `GET /usage/today`, `/usage/history` | `prisma`, `ai` (danh mục model), `auth` (guard) | `chat`, `admin`, `quota` |
+| `quota` | Đọc hạn mức key ở từng nhà cung cấp qua adapter (ADR-0014) | `prisma`, `ai` (danh mục model), hàm ngày của `usage` | `chat`, `admin` |
+| `admin` | Route `/admin/*` sau `AccessGuard` + `AdminGuard` (ADR-0013): nhà cung cấp, trần, tài khoản, quyền | `auth`, `users` (đọc role), `usage`, `quota`, `prisma` (danh sách tài khoản, đổi role), `containsAll` của `search` | `chat`, `conversations` |
 
-**client/** — `app/(auth)/` trang đăng nhập/đăng ký · `app/(app)/` khung app cần đăng nhập · `lib/api` gọi server · `components/ui` (shadcn) · `messages/vi.json` chuỗi hiển thị.
+**client/** — `app/(auth)/` trang đăng nhập/đăng ký · `app/(app)/` khung app cần đăng nhập · `app/(app)/admin` trang quản trị (mức dùng của mình nằm trong Cài đặt) · `lib/api` gọi server · `components/ui` (shadcn) · `messages/vi.json` chuỗi hiển thị.
 
 ## 4. Luồng dữ liệu của đường đi quan trọng nhất
 
@@ -71,6 +74,10 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 4. `chat` đọc project từ cuộc chat đã lưu, trong khoá, ở mỗi lượt; ghép chỉ dẫn riêng (trừ khi project đã tắt) + chỉ dẫn và tài liệu của project + bản chép skill của tin đang trả lời thành `instructions`, gọi `ai` lấy model → `streamText()` → `pipeUIMessageStreamToResponse()` stream về trình duyệt.
 5. Khi stream xong (hoặc bị dừng) → lưu tin nhắn người dùng + câu trả lời kèm model id.
 6. Lỗi nhà cung cấp → `ai` chuẩn hoá thành mã lỗi (`PROVIDER_RATE_LIMITED`, `PROVIDER_TIMEOUT`, …) → client hiện khung lỗi.
+
+**Kiểm trần và đếm token (ADR-0012), cho cả `POST /chat` và `/chat/compare`:**
+1. Xác định model xong, `chat` gọi `UsageService.assertWithinQuota` trước mọi lệnh ghi; hết trần → `429 QUOTA_EXCEEDED`.
+2. Mỗi lần gọi model kết thúc (`answer-stream.ts` tính số token), `chat` lưu câu trả lời rồi gọi `UsageService.record`: cộng vào `UsageDaily` (ngày UTC) và `ProviderUsageDaily` (ngày theo múi giờ nhà cung cấp), sau đó mới báo client đã xong.
 
 **So sánh hai model (ADR-0010):**
 1. `useCompare` gửi `POST /chat/compare`: như trên nhưng có hai model, không kèm sửa tin. Kiểm tra, khoá, lưu câu hỏi và ghép ngữ cảnh dùng chung `ChatService.runTurn` với `POST /chat`, nên trong project cả hai model nhận cùng chỉ dẫn và tài liệu, và cuộc chat mới thuộc project đó (bất biến 21).
