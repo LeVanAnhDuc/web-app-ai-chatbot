@@ -1,8 +1,8 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…20 xong
-> **Cập nhật:** 2026-12-23 · commit —
+> **Trạng thái:** 🟡 một phần — FR-01…20 xong, FR-21…25 đang làm
+> **Cập nhật:** 2026-12-24 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
 <!-- CÁCH ĐIỀN
@@ -21,6 +21,8 @@ KHÔNG chứa: cách hiện thực, ngưỡng phi chức năng (-> nfr.md), lý 
 Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (FR-01…03) → **2 · chat** (FR-04…07, FR-11) → **3 · lịch sử** (FR-08…10).
 
 Đợt 2 (`docs/specs/wave-2/design.md`): **A · tìm kiếm** (FR-12) · **B · tin nhắn** (FR-13, 14) · **C · chỉ dẫn + skill** (FR-15…17) → **D · project** (FR-18, 19) · **E · so sánh** (FR-20).
+
+Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 
 | ID | Chức năng | Thuộc luồng | Trạng thái |
 | --- | --- | --- | --- |
@@ -44,3 +46,8 @@ Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (
 | FR-18 | Project: chỉ dẫn, model mặc định và cuộc chat riêng, ngữ cảnh độc lập | US-04 | xong |
 | FR-19 | Tài liệu của project (dán chữ hoặc file .txt/.md) | US-04 | xong |
 | FR-20 | So sánh hai model trên cùng một câu hỏi, chọn một câu để chat tiếp | US-05 | xong |
+| FR-21 | Xem mức dùng của mình: token hôm nay theo model, lịch sử 30 ngày | US-06 | đang |
+| FR-22 | Chặn khi hết trần token trong ngày của một model, gửi được bằng model khác | US-06 | đang |
+| FR-23 | Admin đặt trần token mỗi ngày: mặc định theo model và riêng từng tài khoản | US-07 | đang |
+| FR-24 | Admin xem danh sách tài khoản, mức dùng của từng người, cấp / gỡ quyền admin | US-07 | đang |
+| FR-25 | Admin xem hạn mức còn lại của key ở từng nhà cung cấp | US-07 | đang |
