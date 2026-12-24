@@ -9,6 +9,7 @@ vi.mock('@/lib/api', async (orig) => ({
   apiFetch,
 }));
 
+import { markSigningOut } from './conversations';
 import { leftOf, useUsageHistory, useUsageToday } from './usage';
 
 describe('leftOf', () => {
@@ -43,7 +44,7 @@ describe('useUsageToday', () => {
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    return renderHook(useHook, { wrapper });
+    return { ...renderHook(useHook, { wrapper }), client };
   }
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -116,6 +117,27 @@ describe('useUsageToday', () => {
       expect(calls('/usage/history')).toBe(2);
     },
   );
+
+  it.each(['focus', 'online'])('asks nothing on %s once the session has ended', async (event) => {
+    serve('2026-12-25T00:00:00.000Z');
+    const { client } = setup();
+    await pass(1_000);
+    // No re-render happens here, as between the logout and the unmount.
+    markSigningOut(client);
+    vi.setSystemTime(new Date('2026-12-25T06:00:00.000Z'));
+    await act(async () => void window.dispatchEvent(new Event(event)));
+    await pass(10);
+    expect(calls('/usage/today')).toBe(1);
+  });
+
+  it('asks nothing when the reset timer fires after the session has ended', async () => {
+    serve('2026-12-25T00:00:00.000Z');
+    const { client } = setup();
+    await pass(1_000);
+    markSigningOut(client);
+    await pass(3_600_000);
+    expect(calls('/usage/today')).toBe(1);
+  });
 
   it('does not spin on a reset time too far off for a timer', async () => {
     apiFetch.mockReset();

@@ -20,6 +20,8 @@ export function useUsageToday() {
   // A computer that slept through the reset fires its timer late: look again on coming back.
   useEffect(() => {
     function catchUp() {
+      // Checked here: nothing re-renders between the logout and the unmount.
+      if (isSigningOut(qc)) return;
       const resetsAt = qc.getQueryData<UsageToday>(usageTodayKey)?.resetsAt;
       if (!resetsAt || Date.now() < Date.parse(resetsAt)) return;
       void qc.refetchQueries({ queryKey: usageTodayKey }, { cancelRefetch: false });
@@ -31,10 +33,12 @@ export function useUsageToday() {
   return useQuery({
     queryKey: usageTodayKey,
     queryFn: async () => {
-      const before = qc.getQueryData<UsageToday>(usageTodayKey)?.resetsAt;
+      const cached = qc.getQueryData<UsageToday>(usageTodayKey);
+      // An interval armed before the logout still fires: answer it without a request.
+      if (cached && isSigningOut(qc)) return cached;
       const today = await apiFetch<UsageToday>('/usage/today');
       // A new day: the history has gained one too.
-      if (before && before !== today.resetsAt) {
+      if (cached && cached.resetsAt !== today.resetsAt) {
         void qc.invalidateQueries({ queryKey: usageHistoryKey });
       }
       return today;
@@ -44,7 +48,7 @@ export function useUsageToday() {
     refetchOnMount: 'always',
     refetchInterval: (query) => {
       const resetsAt = query.state.data?.resetsAt;
-      if (!resetsAt) return false;
+      if (!resetsAt || isSigningOut(qc)) return false;
       // A second late, so the server is on the new day too.
       const wait = Date.parse(resetsAt) + 1000 - Date.now();
       return wait > 0 ? Math.min(wait, RESET_WAIT_MAX_MS) : RESET_RETRY_MS;
