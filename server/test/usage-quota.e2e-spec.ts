@@ -249,6 +249,39 @@ describe.skipIf(!hasDb)('daily quota (e2e)', () => {
     });
   });
 
+  describe('the day of a turn', () => {
+    /** 00:00 UTC passes between the check and the count. */
+    const crossMidnight = () => {
+      const check = usage.assertWithinQuota.bind(usage);
+      const checked = vi
+        .spyOn(usage, 'assertWithinQuota')
+        .mockImplementation(async (...args) => {
+          await check(...args);
+          vi.setSystemTime(new Date(`${TODAY}T24:00:00Z`));
+        });
+      const recorded = vi.spyOn(usage, 'record');
+      return {
+        checked: () => checked.mock.calls.map(([, , now]) => now),
+        recorded: () => recorded.mock.calls.map(([entry]) => entry.startedAt),
+      };
+    };
+
+    it.each([
+      ['chat', () => chat(), 1],
+      ['compare', () => compare(), 2],
+    ])('is checked and counted alike in %s', async (_name, send, calls) => {
+      const times = crossMidnight();
+      await send().expect(200);
+
+      const [checkedAt] = times.checked();
+      expect(checkedAt).toEqual(NOW);
+      expect(times.recorded()).toHaveLength(calls);
+      for (const at of times.recorded()) expect(at).toBe(checkedAt);
+      const days = (await prisma.usageDaily.findMany()).map((r) => r.day);
+      expect(days).toEqual(Array(calls).fill(new Date(TODAY)));
+    });
+  });
+
   describe('POST /chat', () => {
     it('refuses the first message of a new conversation and stores nothing', async () => {
       await limit(A, 0);
@@ -318,14 +351,20 @@ describe.skipIf(!hasDb)('daily quota (e2e)', () => {
       expect(calls()).toEqual([1, 0]);
     });
 
-    it('fails, and stores nothing, when the quota cannot be read', async () => {
-      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-      vi.spyOn(usage, 'limitsFor').mockRejectedValue(new Error('db'));
-      const res = await chat().expect(500);
-      expect(res.body).toEqual({ code: 'INTERNAL' });
-      expect(await prisma.conversation.count()).toBe(0);
-      expect(calls()).toEqual([0, 0]);
-    });
+    it.each([
+      ['limits', () => vi.spyOn(usage, 'limitsFor')],
+      ['counts', () => vi.spyOn(prisma.usageDaily, 'findMany')],
+    ])(
+      'fails, and stores nothing, when the %s cannot be read',
+      async (_name, spy) => {
+        vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+        spy().mockRejectedValue(new Error('db'));
+        const res = await chat().expect(500);
+        expect(res.body).toEqual({ code: 'INTERNAL' });
+        expect(await prisma.conversation.count()).toBe(0);
+        expect(calls()).toEqual([0, 0]);
+      },
+    );
   });
 
   describe('POST /chat/compare', () => {

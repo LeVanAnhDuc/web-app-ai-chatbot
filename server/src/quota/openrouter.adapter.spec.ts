@@ -51,6 +51,16 @@ describe('OpenRouterQuotaAdapter', () => {
     );
   });
 
+  it('takes a null limit as no limit', async () => {
+    const { adapter } = setup(() =>
+      ok(body({ used: 23, limit: null, remaining: null })),
+    );
+
+    const [metric] = await adapter.read(NOW);
+
+    expect(metric).toMatchObject({ used: 23, limit: null });
+  });
+
   it.each<[string, () => Response, string]>([
     [
       'a refused key',
@@ -151,6 +161,24 @@ describe('OpenRouterQuotaAdapter', () => {
     );
     await expect(adapter.read(NOW)).rejects.toThrow();
 
+    expect(await adapter.read(NOW)).toHaveLength(1);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails both of two reads at the same time, then tries again', async () => {
+    const { adapter, fetchFn } = setup(
+      () => new Response(null, { status: 500 }),
+      () => ok(),
+    );
+
+    const both = await Promise.allSettled([
+      adapter.read(NOW),
+      adapter.read(NOW),
+    ]);
+
+    const failed = { status: 'rejected', reason: { code: 'HTTP_500' } };
+    expect(both).toMatchObject([failed, failed]);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(await adapter.read(NOW)).toHaveLength(1);
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });

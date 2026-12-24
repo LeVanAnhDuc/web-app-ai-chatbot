@@ -11,7 +11,7 @@ const keyInfo = z.object({
   data: z.object({
     free_model_daily_requests: z.object({
       used: z.number(),
-      limit: z.number(),
+      limit: z.number().nullable(),
     }),
   }),
 });

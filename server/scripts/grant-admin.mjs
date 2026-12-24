@@ -20,8 +20,15 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-await client.connect();
+let client;
+try {
+  client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+} catch {
+  // Never the error itself: it can hold the connection string.
+  console.error('Could not connect to the database.');
+  process.exit(1);
+}
 try {
   const changed = await client.query(
     `UPDATE "User" SET role = 'admin', "updatedAt" = $2 WHERE email = $1 AND role <> 'admin'`,

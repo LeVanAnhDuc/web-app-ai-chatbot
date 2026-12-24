@@ -6,7 +6,10 @@ import type { ProviderId, QuotaMetric } from '@ai-chatbot/shared';
  */
 export abstract class ProviderQuotaAdapter {
   abstract readonly provider: ProviderId;
-  /** Throws when the numbers cannot be had now; the error's `code` is logged. */
+  /**
+   * Throws when the numbers cannot be had now; the error's `code` is logged. An
+   * adapter limits its own time: nobody else stops a read that hangs.
+   */
   abstract read(now: Date): Promise<QuotaMetric[]>;
 }
 
