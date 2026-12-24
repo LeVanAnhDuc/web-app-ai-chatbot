@@ -1,8 +1,14 @@
 'use client';
 
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import type { ModelLimitRow, ProviderQuota } from '@ai-chatbot/shared';
+import type {
+  AdminUserDetail,
+  AdminUserPage,
+  ModelLimitRow,
+  ProviderQuota,
+  UserRole,
+} from '@ai-chatbot/shared';
 import { ApiError, apiFetch } from './api';
 import { isSigningOut } from './conversations';
 import { apiErrorKey, errorKey } from './error-message';
@@ -11,6 +17,8 @@ import { apiErrorKey, errorKey } from './error-message';
 const adminKey = ['admin'] as const;
 const providersKey = [...adminKey, 'providers'] as const;
 const limitsKey = [...adminKey, 'limits'] as const;
+const usersKey = [...adminKey, 'users'] as const;
+const accountKey = (id: string) => [...adminKey, 'account', id] as const;
 
 export interface AdminLimits {
   limits: ModelLimitRow[];
@@ -79,6 +87,14 @@ export function useSaveProviderLimit(): (modelId: string, limit: KeyLimit) => Pr
 
 export type LimitChange = Pick<ModelLimitRow, 'modelId' | 'dailyTokens'>;
 
+/** `rows` with the changed limits in place. */
+function withLimits<T extends LimitChange>(rows: T[], changes: LimitChange[]): T[] {
+  return rows.map((row) => {
+    const change = changes.find((c) => c.modelId === row.modelId);
+    return change ? { ...row, dailyTokens: change.dailyTokens } : row;
+  });
+}
+
 /** Saves default limits; a model not named keeps its limit, null removes one. */
 export function useSaveAdminLimits(): (changes: LimitChange[]) => Promise<void> {
   const qc = useQueryClient();
@@ -89,16 +105,82 @@ export function useSaveAdminLimits(): (changes: LimitChange[]) => Promise<void> 
       await qc.cancelQueries({ queryKey: limitsKey });
       qc.setQueryData<AdminLimits>(
         limitsKey,
-        (old) =>
-          old && {
-            ...old,
-            limits: old.limits.map((row) => {
-              const change = changes.find((c) => c.modelId === row.modelId);
-              return change ? { ...row, dailyTokens: change.dailyTokens } : row;
-            }),
-          },
+        (old) => old && { ...old, limits: withLimits(old.limits, changes) },
       );
     },
     [qc],
+  );
+}
+
+export interface UsersQuery {
+  q: string;
+  page: number;
+  size: number;
+}
+
+/** One page of accounts. While the next one loads the data is still the page before it. */
+export function useAdminUsers({ q, page, size }: UsersQuery) {
+  const qc = useQueryClient();
+  const text = q.trim();
+  return useQuery({
+    queryKey: [...usersKey, text, page, size],
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: String(page), size: String(size) });
+      if (text) params.set('q', text);
+      const found = await apiFetch<AdminUserPage>(`/admin/users?${params.toString()}`);
+      // With its place, so that rows kept on screen can still say which ones they are.
+      return { ...found, page, size };
+    },
+    placeholderData: keepPreviousData,
+    enabled: !isSigningOut(qc),
+  });
+}
+
+export function useAdminUser(id: string) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: accountKey(id),
+    queryFn: () => apiFetch<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}`),
+    enabled: !isSigningOut(qc),
+    // The default limits it shows may just have been changed on another page.
+    refetchOnMount: 'always',
+  });
+}
+
+/** Shows a saved change of an account at once, then reads the account again. */
+async function accountSaved(
+  qc: QueryClient,
+  id: string,
+  change: (old: AdminUserDetail) => AdminUserDetail,
+): Promise<void> {
+  // An account requested before the change must not land on top of it.
+  await qc.cancelQueries({ queryKey: accountKey(id) });
+  qc.setQueryData<AdminUserDetail>(accountKey(id), (old) => old && change(old));
+  void qc.invalidateQueries({ queryKey: accountKey(id) });
+}
+
+/** Saves an account's own limits; a model not named keeps its limit, null removes one. */
+export function useSaveUserLimits(id: string): (changes: LimitChange[]) => Promise<void> {
+  const qc = useQueryClient();
+  return useCallback(
+    async (changes) => {
+      await adminPut(qc, `/admin/users/${encodeURIComponent(id)}/limits`, { limits: changes });
+      await accountSaved(qc, id, (old) => ({ ...old, limits: withLimits(old.limits, changes) }));
+      // It counts the accounts with limits of their own.
+      void qc.invalidateQueries({ queryKey: limitsKey });
+    },
+    [qc, id],
+  );
+}
+
+export function useSaveUserRole(id: string): (role: UserRole) => Promise<void> {
+  const qc = useQueryClient();
+  return useCallback(
+    async (role) => {
+      await adminPut(qc, `/admin/users/${encodeURIComponent(id)}/role`, { role });
+      await accountSaved(qc, id, (old) => ({ ...old, user: { ...old.user, role } }));
+      void qc.invalidateQueries({ queryKey: usersKey });
+    },
+    [qc, id],
   );
 }

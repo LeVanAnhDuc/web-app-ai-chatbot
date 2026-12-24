@@ -49,6 +49,7 @@ export function NumberField({
   onChange,
   unit,
   className,
+  'aria-describedby': describedByToo,
   onKeyDown,
   onPaste,
   onDrop,
@@ -62,7 +63,9 @@ export function NumberField({
   if (draft && draft.value !== value) setDraft(null);
   const text = draft?.value === value ? draft.text : value === null ? '' : formatCount(value);
   const invalid = !isValidLimit(value);
-  const describedBy = [unit && `${id}-unit`, invalid && `${id}-error`].filter(Boolean).join(' ');
+  const describedBy = [describedByToo, unit && `${id}-unit`, invalid && `${id}-error`]
+    .filter(Boolean)
+    .join(' ');
 
   /** Takes `raw` as the new content of the box, with the caret at `caret` in it. */
   function apply(input: HTMLInputElement, raw: string, caret: number) {

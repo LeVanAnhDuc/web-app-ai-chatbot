@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 import type { ModelUsage, UsageToday } from '@ai-chatbot/shared';
 import { formatCount } from '@/lib/format-count';
 import { leftOf } from '@/lib/usage';
@@ -8,7 +9,14 @@ import { cn } from '@/lib/utils';
 import { ModelDot } from './model-dot';
 
 /** Today's tokens of each model against its limit. */
-export function UsageBars({ today }: { today: UsageToday }) {
+export function UsageBars({
+  today,
+  noteOf,
+}: {
+  today: UsageToday;
+  /** Something to say after a model's name. */
+  noteOf?: (modelId: string) => ReactNode;
+}) {
   const t = useTranslations('usage');
   if (today.models.length === 0) {
     return <p className="text-muted-foreground text-sm">{t('noModels')}</p>;
@@ -16,13 +24,13 @@ export function UsageBars({ today }: { today: UsageToday }) {
   return (
     <ul className="border-border bg-surface divide-border divide-y rounded-md border">
       {today.models.map((m) => (
-        <Row key={m.modelId} model={m} />
+        <Row key={m.modelId} model={m} note={noteOf?.(m.modelId)} />
       ))}
     </ul>
   );
 }
 
-function Row({ model }: { model: ModelUsage }) {
+function Row({ model, note }: { model: ModelUsage; note?: ReactNode }) {
   const t = useTranslations('usage');
   const { label, provider, used, limit, turns } = model;
   const left = leftOf(model);
@@ -30,13 +38,14 @@ function Row({ model }: { model: ModelUsage }) {
   const values = {
     used: formatCount(used),
     turns: formatCount(turns),
-    b: (chunks: React.ReactNode) => <b className="text-foreground font-medium">{chunks}</b>,
+    b: (chunks: ReactNode) => <b className="text-foreground font-medium">{chunks}</b>,
   };
   return (
     <li className="px-4 py-3.5">
       <p className="flex items-center gap-2 text-sm font-medium">
         <ModelDot provider={provider} />
         {label}
+        {note}
       </p>
       {limit !== null && (
         <div
