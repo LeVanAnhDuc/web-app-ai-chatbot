@@ -33,7 +33,7 @@ interface MessageRow extends TitleRow {
 }
 
 /** `column` contains every term. `%`, `_` and `\` in a term are plain characters. */
-function containsAll(column: Prisma.Sql, terms: string[]): Prisma.Sql {
+export function containsAll(column: Prisma.Sql, terms: string[]): Prisma.Sql {
   // One LIKE per term, not LIKE ALL(array): only the former can use the trigram index.
   return Prisma.join(
     terms.map((term) => {

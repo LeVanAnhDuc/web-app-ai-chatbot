@@ -20,7 +20,10 @@ import { ProviderQuotaService } from './provider-quota.service.js';
         env: Env,
         gemini: GeminiQuotaAdapter,
       ): ProviderQuotaAdapter[] => [
-        new OpenRouterQuotaAdapter(env.OPENROUTER_API_KEY, fetch),
+        // Looked up on each call, so a test can replace the global one later.
+        new OpenRouterQuotaAdapter(env.OPENROUTER_API_KEY, (input, init) =>
+          fetch(input, init),
+        ),
         gemini,
       ],
     },

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ProviderQuotaService } from '../src/quota/provider-quota.service.js';
@@ -66,5 +66,27 @@ describe.skipIf(!hasDb)('provider quotas (DB)', () => {
       ['requests', 0, 1000],
       ['tokens', 0, null],
     ]);
+  });
+
+  it('asks through the fetch of the moment, so a test can replace it', async () => {
+    const withKey = await createTestApp({ OPENROUTER_API_KEY: 'k' });
+    const fetchFn = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        data: { free_model_daily_requests: { used: 3, limit: 50 } },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchFn);
+    try {
+      const [card] = await withKey.get(ProviderQuotaService).readAll(BEFORE);
+      expect(card).toMatchObject({
+        provider: 'openrouter',
+        status: 'ok',
+        metrics: [{ used: 3, limit: 50 }],
+      });
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+      await withKey.close();
+    }
   });
 });
