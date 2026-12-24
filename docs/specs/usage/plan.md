@@ -32,6 +32,18 @@
 
 ---
 
+## Order and parallel work
+
+| Wave | Tasks | Where |
+| --- | --- | --- |
+| 1 | 1 | `feat/usage` |
+| 2 | 2 → 3 → 4 (server) · 7 (client) | server in `feat/usage`, client in its own worktree |
+| 3 | 5 · 6 · 8 · 9 | one worktree each |
+| 4 | 10 | `feat/usage` |
+| 5 | 11, with one independent review of the whole branch | `feat/usage` |
+
+Tasks that run at the same time get their own worktree, branch and test database (`aichatbot_usage_t<N>_test`), and are merged into `feat/usage` in task order. `client/messages/vi.json` and `app.module.ts` are shared: add keys or lines, never reorder.
+
 ### Task 1: Schema, shared types, role
 
 **Files:** Modify `server/prisma/schema.prisma`, `shared/src/{user,errors,index}.ts`, `server/src/users/users.service.ts`, `server/package.json`, `server/test/utils/db.ts`. Create migration `add_usage`, `shared/src/usage.ts`, `server/scripts/grant-admin.mjs`. Tests: `server/test/auth.e2e-spec.ts`.
@@ -48,7 +60,7 @@ interface UsageToday { resetsAt: string; models: ModelUsage[] }
 interface UsageDay { day: string; models: { modelId: string; tokens: number; turns: number }[] }
 interface UsageHistory { days: UsageDay[]; models: { modelId: string; label: string; provider: ProviderId | null }[] }
 interface QuotaMetric { kind: 'requests' | 'tokens'; window: 'day' | 'minute'; modelId?: string; modelLabel?: string; used: number; limit: number | null; source: 'provider' | 'counted'; observedAt: string; resetsAt: string | null; editable: boolean }
-interface ProviderQuota { provider: ProviderId; status: 'ok' | 'no-data' | 'unavailable'; metrics: QuotaMetric[] }
+interface ProviderQuota { provider: ProviderId; status: 'ok' | 'unavailable'; metrics: QuotaMetric[] }
 interface ModelLimitRow { modelId: string; label: string; provider: ProviderId; dailyTokens: number | null }
 interface AdminUserRow { id: string; email: string; role: UserRole; tokensToday: number }
 interface AdminUserPage { items: AdminUserRow[]; total: number }
@@ -112,22 +124,20 @@ UsageService.record(e: { userId: string; modelId: string; startedAt: Date; usage
 
 ### Task 5: Provider quota adapters
 
-**Files:** Create `server/src/quota/{quota.module,provider-quota.adapter,openrouter.adapter,groq.adapter,gemini.adapter,provider-quota.service}.ts` and one spec per adapter. Modify `server/src/chat/answer-stream.ts`, `chat.service.ts`, `compare.service.ts`.
+**Files:** Create `server/src/quota/{quota.module,provider-quota.adapter,openrouter.adapter,gemini.adapter,provider-quota.service}.ts` and one spec per adapter. Modify `server/src/ai/model-catalog.service.ts` only if it cannot already say which providers are usable.
 
 **Produces:**
 
 ```ts
 abstract class ProviderQuotaAdapter {
   abstract readonly provider: ProviderId;
-  abstract read(now: Date): Promise<QuotaMetric[]>;            // [] = no data; throws = unavailable
-  onResponse(headers: Record<string, string>, now: Date): void {}
+  abstract read(now: Date): Promise<QuotaMetric[]>;            // throws = unavailable
 }
-ProviderQuotaService.readAll(now: Date): Promise<ProviderQuota[]>;  // configured keys only
-ProviderQuotaService.onResponse(provider: ProviderId, headers: Record<string, string>): void;
+ProviderQuotaService.readAll(now: Date): Promise<ProviderQuota[]>;  // providers of ModelCatalog.available() that have an adapter
 ```
 
-- [ ] **Step 1: Failing unit tests**, `fetch` injected. OpenRouter: maps `free_model_daily_requests {used, limit, remaining}`; field missing, 401, malformed JSON or 5s timeout → throws an error without key or body; two reads in 30s make one request; after a failure the next read tries again. Groq: `limit - remaining` = used; `x-ratelimit-reset-requests` such as `2m59.56s` and `7.66s` parsed; requests are `day`, tokens `minute`; a metric whose `resetsAt` passed is dropped; no headers yet → `[]`. Gemini: counts of the Pacific day per model against `ProviderLimit`, `source: 'counted'`, `editable: true`, `limit: null` when unset. Service: one adapter throwing leaves the other cards `ok`; no key → no card.
-- [ ] **Step 2: Run** — FAIL. **Step 3: Implement**; response headers come from the AI SDK result (check the installed type), and a failure to read them is ignored.
+- [ ] **Step 1: Failing unit tests**, `fetch` injected. OpenRouter: maps `free_model_daily_requests {used, limit, remaining}`; field missing, 401, malformed JSON or 5s timeout → throws an error without key or body; two reads in 30s make one request; after a failure the next read tries again. Gemini: counts of the Pacific day per model against `ProviderLimit`, `source: 'counted'`, `editable: true`, `limit: null` when unset. Service: one adapter throwing leaves the other cards `ok`; no key → no card; `GROQ_API_KEY` set but no Groq model → no card.
+- [ ] **Step 2: Run** — FAIL. **Step 3: Implement.**
 - [ ] **Step 4: Run** — PASS. **Step 5:** With the dev key, call the OpenRouter adapter once and compare the shape with the test fixture; print field names only.
 - [ ] **Step 6: Commit** `feat(quota): read provider quotas through adapters`
 
@@ -165,7 +175,7 @@ ProviderQuotaService.onResponse(provider: ProviderId, headers: Record<string, st
 
 **Files:** Create `client/app/(app)/admin/{layout,page}.tsx`, `client/lib/admin.ts`, `client/components/admin/{admin-view,provider-cards,provider-limit-dialog,limits-form}.tsx` with tests. Modify `client/components/app/account-menu.tsx`, `client/messages/vi.json`.
 
-- [ ] **Step 1: Failing tests** — menu item only for `role: 'admin'`; layout calls `notFound()` for a user; a card for each status (`ok`, `no-data`, `unavailable`); every metric shows its source and time; "Cập nhật" fetches again; limits form: thousands separators while typing, empty = no limit, `12a` refused in the field, "Huỷ" restores, save sends only changed models, the number of accounts with their own limit is shown.
+- [ ] **Step 1: Failing tests** — menu item only for `role: 'admin'`; layout calls `notFound()` for a user; a card for each provider the API returns and no other, in both statuses (`ok`, `unavailable`); every metric shows its source and time; "Cập nhật" fetches again; limits form: thousands separators while typing, empty = no limit, `12a` refused in the field, "Huỷ" restores, save sends only changed models, the number of accounts with their own limit is shown.
 - [ ] **Step 2: Run** — FAIL. **Step 3: Implement** to mockup screens 3 and 4. **Step 4: Run** — PASS.
 - [ ] **Step 5: Commit** `feat(admin): provider quotas and default limits pages`
 
@@ -183,6 +193,6 @@ ProviderQuotaService.onResponse(provider: ProviderId, headers: Record<string, st
 
 - [ ] **Step 1:** `pnpm test`, `pnpm type-check`, `pnpm lint`, server e2e, client `build` — all pass.
 - [ ] **Step 2:** Run the app; screenshot all six screens at 375, 768, 1024 and 1440 and compare with the mockup; go through keyboard, focus, submit and error states. One real message per provider: its tokens appear in the usage tab. Set a limit of 1 and see the refusal, then send with the other model.
-- [ ] **Step 3:** Update `architecture.md` (modules `usage`, `quota`, `admin`), `glossary.md` (mức dùng, trần, admin), `nfr.md` (PII: usage per account), `scope.md` (FR-21…25 `xong`), `backlog.md` (soft limit under parallel sends; estimated tokens; Groq snapshot in memory; no admin audit log), `README.md` features, `docs/README.md`, `CLAUDE.md` (`admin:grant`).
+- [ ] **Step 3:** Update `architecture.md` (modules `usage`, `quota`, `admin`), `glossary.md` (mức dùng, trần, admin), `nfr.md` (PII: usage per account), `scope.md` (FR-21…25 `xong`), `backlog.md` (soft limit under parallel sends; estimated tokens; no admin audit log), `README.md` features, `docs/README.md`, `CLAUDE.md` (`admin:grant`).
 - [ ] **Step 4:** superpowers:requesting-code-review on the whole branch; fix what is real; run Step 1 again.
 - [ ] **Step 5: Commit**, then superpowers:finishing-a-development-branch.

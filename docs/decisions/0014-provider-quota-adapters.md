@@ -13,7 +13,7 @@ header của mỗi lượt gọi, Gemini không báo gì. Người dùng yêu c�
 
 Lớp trừu tượng `ProviderQuotaAdapter` trả về danh sách `QuotaMetric`; mỗi chỉ số ghi `source` (`provider` hoặc `counted`), `observedAt` và
 `resetsAt`. Màn hình chỉ vẽ `QuotaMetric`, không biết nhà cung cấp nào. Gemini dùng bộ đếm riêng `ProviderUsageDaily` theo ngày
-Pacific, so với trần admin nhập tay.
+Pacific, so với trần admin nhập tay. Chỉ nhà cung cấp có key và có model trong danh mục mới có thẻ; Groq chưa có model nên chưa viết adapter.
 
 ## 3. Phương án đã loại
 
@@ -29,6 +29,6 @@ Pacific, so với trần admin nhập tay.
 
 **Mất / phải chấp nhận:**
 - Số của Gemini lệch nếu key được dùng ở nơi khác; trần nhập tay có thể cũ.
-- Số của Groq mất khi khởi động lại, và mỗi tiến trình một bản.
+- Thêm Groq sau này cần đưa header của mỗi lượt gọi tới adapter, khuôn hiện tại chưa có đường đó.
 
-**Điều kiện xem lại quyết định này:** chạy nhiều instance server, hoặc Gemini có API hạn mức.
+**Điều kiện xem lại quyết định này:** thêm nhà cung cấp chỉ báo hạn mức qua header, hoặc Gemini có API hạn mức.

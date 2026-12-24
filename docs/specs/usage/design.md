@@ -70,7 +70,7 @@ Mọi route sau `AccessGuard`. `/admin/*` thêm `AdminGuard`, đọc role từ D
 | --- | --- |
 | `GET /usage/today` | `resetsAt`, và mỗi model đang dùng được hoặc đã dùng hôm nay: `used`, `limit`, `turns` |
 | `GET /usage/history` | 30 ngày UTC gần nhất, ngày trống có mặt với giá trị rỗng |
-| `GET /admin/providers` | Mỗi nhà cung cấp có key một thẻ |
+| `GET /admin/providers` | Mỗi nhà cung cấp đang dùng được (§6) một thẻ |
 | `PUT /admin/provider-limits/:modelId` | Đặt / bỏ trần của key |
 | `GET`, `PUT /admin/limits` | Trần mặc định từng model, và số tài khoản có trần riêng |
 | `GET /admin/users?q&page&size` | `items`, `total`; `size` là 25, 50 hoặc 100; xếp theo email |
@@ -85,17 +85,17 @@ Mọi route sau `AccessGuard`. `/admin/*` thêm `AdminGuard`, đọc role từ D
 
 ## 6. Adapter hạn mức nhà cung cấp
 
-Lớp trừu tượng `ProviderQuotaAdapter`: `provider`, `read(now)` trả `QuotaMetric[]`, và `onResponse(headers)` tuỳ chọn. Màn hình chỉ
+Lớp trừu tượng `ProviderQuotaAdapter`: `provider` và `read(now)` trả `QuotaMetric[]`. Màn hình chỉ
 biết `QuotaMetric` (`kind`, `window`, `modelId?`, `used`, `limit`, `source`, `observedAt`, `resetsAt`, `editable`). Thêm nhà cung cấp = thêm một lớp con.
+
+Chỉ hiện nhà cung cấp **đang dùng được**: có key và có ít nhất một model trong danh mục. Groq đang chờ tích hợp nên không có adapter và không có thẻ.
 
 | Nhà cung cấp | Nguồn | Reset |
 | --- | --- | --- |
 | OpenRouter | `GET /api/v1/key` → `free_model_daily_requests`; hạn 5 giây, giữ kết quả 30 giây | 00:00 UTC |
-| Groq | Header `x-ratelimit-*-requests` (ngày) và `-tokens` (phút) của lượt gọi gần nhất, giữ trong bộ nhớ | Theo header |
 | Gemini | `ProviderUsageDaily` so với `ProviderLimit` | 00:00 giờ Pacific |
 
-- Một nhà cung cấp lỗi chỉ hỏng thẻ của nó (`status: unavailable`). Số của lần đọc cũ có `resetsAt` đã qua thì không hiện nữa.
-- Groq chưa có model nào trong danh mục, nên thẻ luôn ở trạng thái "chưa có số liệu" cho tới khi thêm model.
+- Một nhà cung cấp lỗi chỉ hỏng thẻ của nó (`status: unavailable`).
 - Lỗi của adapter không bao giờ log hay trả về key hoặc thân phản hồi.
 
 ## 7. Giao diện
