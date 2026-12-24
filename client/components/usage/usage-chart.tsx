@@ -22,7 +22,14 @@ const tokensOfModel = (day: UsageDay, modelId: string) =>
   day.models.find((m) => m.modelId === modelId)?.tokens ?? 0;
 
 /** Tokens per UTC day, stacked by model. One day is chosen and its numbers written out. */
-export function UsageChart({ history }: { history: UsageHistory }) {
+export function UsageChart({
+  history,
+  emptyText,
+}: {
+  history: UsageHistory;
+  /** In place of the sentence for the reader's own account. */
+  emptyText?: string;
+}) {
   const t = useTranslations('usage');
   // The day itself, not its position: the window moves when the date changes.
   const [chosen, setChosen] = useState<string | null>(null);
@@ -32,7 +39,7 @@ export function UsageChart({ history }: { history: UsageHistory }) {
   const turns = sum(days.map(turnsOf));
 
   if (tokens === 0 && turns === 0) {
-    return <p className="text-muted-foreground text-sm">{t('empty')}</p>;
+    return <p className="text-muted-foreground text-sm">{emptyText ?? t('empty')}</p>;
   }
 
   const last = days.length - 1;
@@ -88,7 +95,9 @@ export function UsageChart({ history }: { history: UsageHistory }) {
   };
 
   return (
-    <div>
+    // Relative, or the hidden table (absolute) escapes the page's scroller and makes the whole
+    // document scroll.
+    <div className="relative">
       <div className="border-border bg-surface rounded-md border p-4">
         <p className="text-base font-semibold">{t('total', { tokens: formatCount(tokens) })}</p>
         <p className="text-muted-foreground text-xs">

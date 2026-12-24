@@ -149,6 +149,39 @@ describe('LimitsForm', () => {
     expect(save()).toBeDisabled();
   });
 
+  it('lets go of a number once the server has it, however that came to be known', async () => {
+    onWrite = () => {
+      throw new ApiError(0, null);
+    };
+    const { user, qc } = setup();
+    await user.type(await box('Nemotron'), '7');
+    // Applied, but the answer is lost.
+    await user.click(save());
+    await waitFor(() => expect(save()).toBeEnabled());
+    limits = [rows[0], { ...rows[1], dailyTokens: 7 }];
+    await act(() => qc.invalidateQueries());
+    await waitFor(() => expect(save()).toBeDisabled());
+    limits = [rows[0], { ...rows[1], dailyTokens: 9 }];
+    await act(() => qc.invalidateQueries());
+    await waitFor(async () => expect(await box('Nemotron')).toHaveValue('9'));
+    expect(save()).toBeDisabled();
+  });
+
+  it('lets go of a number that a refetch brings before the failed save ends', async () => {
+    let fail = () => {};
+    onWrite = () => new Promise<void>((_, reject) => (fail = () => reject(new ApiError(0, null))));
+    const { user, qc } = setup();
+    await user.type(await box('Nemotron'), '7');
+    await user.click(save());
+    limits = [rows[0], { ...rows[1], dailyTokens: 7 }];
+    await act(() => qc.invalidateQueries());
+    await act(async () => fail());
+    limits = [rows[0], { ...rows[1], dailyTokens: 9 }];
+    await act(() => qc.invalidateQueries());
+    await waitFor(async () => expect(await box('Nemotron')).toHaveValue('9'));
+    expect(save()).toBeDisabled();
+  });
+
   it('sends once however often it is submitted', async () => {
     let done = () => {};
     onWrite = () => new Promise<void>((resolve) => (done = resolve));

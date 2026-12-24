@@ -26,7 +26,9 @@ beforeEach(() => {
   apiFetch.mockImplementation(async (path: string) =>
     path === '/admin/providers'
       ? { providers: [] }
-      : {
+      : path.startsWith('/admin/users')
+        ? { items: [], total: 0 }
+        : {
           limits: [
             {
               modelId: 'g',
@@ -44,10 +46,9 @@ const selected = (name: string) =>
   expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
 
 describe('AdminView', () => {
-  it('starts on the providers without asking for the limits; no users tab yet', async () => {
+  it('starts on the providers without asking for the limits; nor the accounts', async () => {
     renderAdmin(() => <AdminView />);
     selected(t.tabProviders);
-    expect(screen.queryByRole('tab', { name: t.tabUsers })).toBeNull();
     expect(await screen.findByText(t.noProviders)).toBeInTheDocument();
     expect(apiFetch.mock.calls).toEqual([['/admin/providers']]);
   });
@@ -77,5 +78,19 @@ describe('AdminView', () => {
     params.value = 'tab=limits';
     update();
     expect(screen.getByRole('textbox', { name: 'Flash' })).toHaveValue('12');
+  });
+
+  it('opens ?tab=users, and asks for no accounts while another tab is shown', async () => {
+    params.value = 'tab=users';
+    const { user, update } = renderAdmin(() => <AdminView />);
+    selected(t.tabUsers);
+    expect(await screen.findByRole('searchbox', { name: t.searchUsers })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: t.tabLimits }));
+    params.value = 'tab=limits';
+    update();
+    expect(await screen.findByRole('textbox', { name: 'Flash' })).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    const asked = apiFetch.mock.calls.filter(([path]) => path.startsWith('/admin/users'));
+    expect(asked).toHaveLength(1);
   });
 });
