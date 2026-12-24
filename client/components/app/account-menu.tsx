@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronsUpDown, LogOut, Settings } from 'lucide-react';
+import { ChevronsUpDown, LogOut, Settings, Shield } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -89,6 +89,14 @@ export function AccountMenu({ user, onNavigate }: { user: PublicUser; onNavigate
               {t('settings')}
             </Link>
           </DropdownMenuItem>
+          {user.role === 'admin' && (
+            <DropdownMenuItem asChild onSelect={onNavigate}>
+              <Link href="/admin">
+                <Shield aria-hidden="true" />
+                {t('admin')}
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void logout()}>
             <LogOut aria-hidden="true" />

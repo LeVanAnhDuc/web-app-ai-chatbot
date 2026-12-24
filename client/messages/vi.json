@@ -8,7 +8,8 @@
     "projects": "Project",
     "settings": "Cài đặt",
     "chat": "Cuộc chat",
-    "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản."
+    "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản.",
+    "admin": "Quản trị"
   },
   "brand": {
     "name": "AI Chatbot"
@@ -112,7 +113,8 @@
     "settings": "Cài đặt",
     "errorTitle": "Không tải được trang này",
     "errorBody": "Đã có lỗi khi hiển thị trang này. Thử lại, hoặc tải lại trang nếu lỗi vẫn còn.",
-    "greeting": "Hôm nay bạn cần gì?"
+    "greeting": "Hôm nay bạn cần gì?",
+    "admin": "Quản trị"
   },
   "search": {
     "open": "Tìm kiếm",
@@ -368,5 +370,54 @@
     "nemotron-lightning": {
       "description": "Mô hình miễn phí qua OpenRouter, trả lời nhanh."
     }
+  },
+  "admin": {
+    "title": "Quản trị",
+    "tabProviders": "Nhà cung cấp",
+    "tabLimits": "Trần",
+    "tabUsers": "Người dùng",
+    "accessLost": "Tài khoản này không còn quyền quản trị.",
+    "providersLoadFailed": "Không tải được số liệu của nhà cung cấp.",
+    "noProviders": "Chưa có nhà cung cấp nào đang dùng được.",
+    "unavailable": "Chưa lấy được số liệu của nhà cung cấp này. Bấm “Cập nhật” để thử lại.",
+    "noMetrics": "Chưa có số liệu.",
+    "metric": {
+      "requests": {
+        "day": "Request mỗi ngày",
+        "minute": "Request mỗi phút"
+      },
+      "tokens": {
+        "day": "Token mỗi ngày",
+        "minute": "Token mỗi phút"
+      }
+    },
+    "remaining": "Còn {count}",
+    "noKeyLimit": "Chưa đặt trần",
+    "sourceProvider": "Nhà cung cấp báo",
+    "sourceCounted": "Server tự đếm",
+    "handLimit": "trần nhập tay",
+    "resetsAt": "Làm mới lúc {time}",
+    "countedNote": "Số server tự đếm không tính phần app khác dùng chung key.",
+    "refresh": "Cập nhật",
+    "refreshFailed": "Không cập nhật được, đang hiện số cũ.",
+    "editLimit": "Sửa trần",
+    "setLimit": "Đặt trần",
+    "limitButton": "{action}: {metric}",
+    "limitDialogTitle": "Trần của key cho {model}",
+    "limitDialogHint": "Để trống là không đặt trần.",
+    "requestsPerDay": "Request mỗi ngày",
+    "tokensPerDay": "Token mỗi ngày",
+    "saveLimit": "Lưu trần",
+    "cancel": "Huỷ",
+    "limitsHeading": "Trần token mỗi ngày cho một tài khoản",
+    "limitsLoadFailed": "Không tải được trần của các model.",
+    "limitsHint": "Để trống là không giới hạn. Trần mới có hiệu lực từ lượt hỏi kế tiếp; {count} tài khoản đang có trần riêng và không đổi theo.",
+    "unit": "token",
+    "saveLimits": "Lưu thay đổi",
+    "limitsSaved": "Đã lưu trần",
+    "leaveTitle": "Rời đi mà chưa lưu?",
+    "leaveBody": "Thay đổi về trần chưa được lưu và sẽ mất.",
+    "stay": "Ở lại",
+    "leave": "Rời đi"
   }
 }
