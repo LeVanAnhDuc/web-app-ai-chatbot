@@ -73,6 +73,8 @@ describe('usage of runAnswer', () => {
   it.each([
     ['no count', undefined, undefined, 4, 2],
     ['a NaN count', 7, Number.NaN, 7, 2],
+    ['a negative count', -1, 9, 4, 9],
+    ['a fraction', 7, 1.5, 7, 2],
     ['a missing input', undefined, 9, 4, 9],
     ['zeros', 0, 0, 0, 0],
   ])(

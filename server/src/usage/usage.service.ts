@@ -21,6 +21,19 @@ export interface UsageEntry {
   usage: CallUsage;
 }
 
+/**
+ * The codes of a failed query, never its message or values (NFR-SEC-02). Raw SQL
+ * always fails with P2010; the database's own code behind it says why.
+ */
+function errorCodes(err: unknown): string {
+  const { code, meta } = (err ?? {}) as {
+    code?: unknown;
+    meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } };
+  };
+  const codes = [code, meta?.driverAdapterError?.cause?.originalCode];
+  return codes.filter((c) => typeof c === 'string').join(' ') || 'unknown';
+}
+
 /** Counts per day, never per call (ADR-0012). */
 @Injectable()
 export class UsageService {
@@ -45,10 +58,7 @@ export class UsageService {
     try {
       await write;
     } catch (err) {
-      const code = (err as { code?: unknown } | null)?.code;
-      this.logger.error(
-        `could not count usage (${typeof code === 'string' ? code : 'unknown'})`,
-      );
+      this.logger.error(`could not count usage (${errorCodes(err)})`);
     }
   }
 

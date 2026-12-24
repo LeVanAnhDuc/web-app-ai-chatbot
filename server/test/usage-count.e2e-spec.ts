@@ -155,16 +155,17 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
       .post('/api/chat')
       .set('Cookie', cookie)
       .send(chatBody(over));
+  const compareBody = () => ({
+    conversationId: conv,
+    isNew: true,
+    modelIds: [A, B],
+    message: question(),
+  });
   const compare = () =>
     request(app.getHttpServer())
       .post('/api/chat/compare')
       .set('Cookie', cookie)
-      .send({
-        conversationId: conv,
-        isNew: true,
-        modelIds: [A, B],
-        message: question(),
-      });
+      .send(compareBody());
 
   /** Sends a chat over a real socket and hangs up once `until` resolves or accepts the body so far. */
   const hangUp = (
@@ -377,39 +378,6 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
       expect(await userRows()).toEqual([userRow(10, 5)]);
       expect(await providerRows()).toEqual([providerRow(15)]);
     });
-
-    it('is counted before the end is sent and before the conversation is free', async () => {
-      useModels(okModel(10, 5));
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => (release = resolve));
-      const record = vi.spyOn(usage, 'record').mockImplementation(() => gate);
-      let body = '';
-      const ended = new Promise<void>((resolve) => {
-        const req = http.request(
-          {
-            port,
-            method: 'POST',
-            path: '/api/chat',
-            headers: { cookie, 'content-type': 'application/json' },
-          },
-          (res) => {
-            res.on('data', (buf: Buffer) => (body += buf.toString()));
-            res.on('end', resolve);
-          },
-        );
-        req.end(JSON.stringify(chatBody()));
-      });
-      await vi.waitFor(() => {
-        expect(record).toHaveBeenCalled();
-        expect(body).toContain('Xin chào');
-      });
-      const busy = await chat({ isNew: false });
-      expect(busy.body).toEqual({ code: 'CHAT_BUSY' });
-      expect(body).not.toContain('"finish"');
-      release();
-      await ended;
-      expect(body).toContain('"finish"');
-    });
   });
 
   it('counts one turn for each model of a comparison', async () => {
@@ -424,6 +392,55 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
       { modelId: B, day: UTC_DAY, requests: 1, tokens: 27 },
     ]);
   });
+
+  it('counts the side of a comparison that failed as a request only', async () => {
+    useModels(okModel(10, 5), refusingModel(500));
+    await compare().expect(200);
+    expect(await userRows()).toEqual([userRow(10, 5, 1, A)]);
+    expect(await providerRows()).toEqual([
+      providerRow(15),
+      { modelId: B, day: UTC_DAY, requests: 1, tokens: 0 },
+    ]);
+  });
+
+  it.each([
+    ['an answer', '/api/chat', () => chatBody(), 1, '"finish"'],
+    ['a comparison', '/api/chat/compare', () => compareBody(), 2, '"done"'],
+  ])(
+    'counts %s before the end is sent and before the conversation is free',
+    async (_name, path, makeBody, calls, end) => {
+      useModels(okModel(10, 5), okModel(20, 7));
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const record = vi.spyOn(usage, 'record').mockImplementation(() => gate);
+      let body = '';
+      const ended = new Promise<void>((resolve) => {
+        const req = http.request(
+          {
+            port,
+            method: 'POST',
+            path,
+            headers: { cookie, 'content-type': 'application/json' },
+          },
+          (res) => {
+            res.on('data', (buf: Buffer) => (body += buf.toString()));
+            res.on('end', resolve);
+          },
+        );
+        req.end(JSON.stringify(makeBody()));
+      });
+      await vi.waitFor(() => {
+        expect(record).toHaveBeenCalledTimes(calls);
+        expect(body).toContain('Xin chào');
+      });
+      const busy = await chat({ isNew: false });
+      expect(busy.body).toEqual({ code: 'CHAT_BUSY' });
+      expect(body).not.toContain(end);
+      release();
+      await ended;
+      expect(body).toContain(end);
+    },
+  );
 
   describe('UsageService.record', () => {
     const entry = (over: { userId?: string } = {}) => ({
@@ -456,7 +473,8 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
       expect(await userRows()).toEqual([]);
       expect(await providerRows()).toEqual([providerRow(5)]);
       expect(log).toHaveBeenCalledTimes(1);
-      expect(log.mock.calls[0]![0]).toMatch(/^could not count usage \(P\d+\)$/);
+      // 23503: the database's own code for a missing user.
+      expect(log.mock.calls[0]![0]).toBe('could not count usage (P2010 23503)');
     });
   });
 });
