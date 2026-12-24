@@ -9,9 +9,14 @@ const DOT_CLASS: Record<ProviderId, string> = {
 };
 
 /**
- * Decorative: the provider name is always written next to it. The server may know a provider
- * before this client does; that one gets a neutral dot.
+ * Background class of a provider's colour; muted when there is none, or when the server knows a
+ * provider before this client does.
  */
+export function providerColor(provider: ProviderId | null): string {
+  return (provider && DOT_CLASS[provider]) ?? 'bg-muted-foreground';
+}
+
+/** Decorative: the provider name is always written next to it. */
 export function ProviderDot({ provider, className }: { provider: ProviderId; className?: string }) {
   return (
     <span
@@ -19,7 +24,7 @@ export function ProviderDot({ provider, className }: { provider: ProviderId; cla
       data-provider={provider}
       className={cn(
         'inline-block size-2 shrink-0 rounded-full',
-        DOT_CLASS[provider] ?? 'bg-muted-foreground',
+        providerColor(provider),
         className,
       )}
     />
