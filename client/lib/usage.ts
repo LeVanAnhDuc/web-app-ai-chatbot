@@ -64,6 +64,9 @@ export function useUsageHistory() {
     queryFn: () => apiFetch<UsageHistory>('/usage/history'),
     enabled: !isSigningOut(qc),
     refetchOnMount: 'always',
+    // Asked at the time of the event: `enabled` is the last render's.
+    refetchOnWindowFocus: () => !isSigningOut(qc),
+    refetchOnReconnect: () => !isSigningOut(qc),
   });
 }
 
