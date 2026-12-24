@@ -139,6 +139,22 @@ describe('useUsageToday', () => {
     expect(calls('/usage/today')).toBe(1);
   });
 
+  it.each([
+    ['tab return', ['visibilitychange']],
+    ['reconnect', ['offline', 'online']],
+  ])('asks for no history on %s once the session has ended', async (_, events) => {
+    serve('2026-12-25T00:00:00.000Z');
+    const { client } = setup(useBoth);
+    // Older than the app's 30 s staleTime.
+    await pass(31_000);
+    markSigningOut(client);
+    for (const event of events) {
+      await act(async () => void window.dispatchEvent(new Event(event)));
+    }
+    await pass(10);
+    expect(calls('/usage/history')).toBe(1);
+  });
+
   it('does not spin on a reset time too far off for a timer', async () => {
     apiFetch.mockReset();
     apiFetch.mockResolvedValue({
