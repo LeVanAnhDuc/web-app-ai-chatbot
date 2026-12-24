@@ -13,6 +13,7 @@ import {
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import type { AdminUserPage } from '@ai-chatbot/shared';
+import { AdminGuard } from '../src/admin/admin.guard.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createTestApp } from './utils/test-app.js';
 import { resetDb } from './utils/db.js';
@@ -170,6 +171,59 @@ describe.skipIf(!hasDb)('admin accounts (e2e)', () => {
       });
       const after = await call(method, path(), admin, valid).expect(404);
       expect(after.body).toEqual(NOT_FOUND);
+    });
+  });
+
+  describe('every route registered under /api/admin', () => {
+    interface Layer {
+      route?: { path: string; methods: Record<string, boolean> };
+    }
+    /** Read from the running app, so a route added later is in it. */
+    const routes = () => {
+      const { router } = app.getHttpAdapter().getInstance() as {
+        router: { stack: Layer[] };
+      };
+      return router.stack
+        .flatMap(({ route }) =>
+          route
+            ? Object.keys(route.methods).map((m) => [m, route.path] as const)
+            : [],
+        )
+        .filter(([, path]) => /^\/api\/admin(\/|$)/.test(path));
+    };
+    const send = (method: string, path: string, cookie?: string) => {
+      // An id that exists: a 404 must come from the guard, not from the handler.
+      const url = path.replace(/:\w+/g, memberId);
+      const agent = request(app.getHttpServer()) as unknown as Record<
+        string,
+        (url: string) => request.Test
+      >;
+      const req = agent[method]!(url);
+      return cookie ? req.set('Cookie', cookie) : req;
+    };
+
+    it('is found', () => {
+      expect(routes()).toContainEqual(['get', '/api/admin/users/:id']);
+      expect(routes().length).toBeGreaterThanOrEqual(8);
+    });
+
+    it('answers 401 without a session and 404 to a user', async () => {
+      const guard = vi.spyOn(AdminGuard.prototype, 'canActivate');
+      const answers: unknown[] = [];
+      for (const [method, path] of routes()) {
+        const none = await send(method, path);
+        guard.mockClear();
+        const user = await send(method, path, member);
+        answers.push([
+          `${method} ${path}`,
+          none.status,
+          user.status,
+          guard.mock.calls.length,
+        ]);
+      }
+      expect(answers).toEqual(
+        routes().map(([method, path]) => [`${method} ${path}`, 401, 404, 1]),
+      );
     });
   });
 
@@ -390,6 +444,14 @@ describe.skipIf(!hasDb)('admin accounts (e2e)', () => {
       },
     );
 
+    /** How many statements wait for a row lock now. */
+    const waiting = async () => {
+      const [row] = await prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      return row!.n;
+    };
+
     it('leaves one admin when two take the role from each other', async () => {
       await setRole(memberId, 'admin').expect(200);
       let answers!: Promise<request.Response[]>;
@@ -400,17 +462,47 @@ describe.skipIf(!hasDb)('admin accounts (e2e)', () => {
           setRole(memberId, 'user', admin),
           setRole(adminId, 'user', member),
         ]);
-        await vi.waitFor(async () => {
-          const [row] = await prisma.$queryRaw<{ n: number }[]>`
-            SELECT count(*)::int AS n FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-          expect(row!.n).toBe(2);
-        }, 4_000);
+        await vi.waitFor(async () => expect(await waiting()).toBe(2), 4_000);
       });
 
       const statuses = (await answers).map((r) => r.status);
       expect(statuses.toSorted((a, b) => a - b)).toEqual([200, 404]);
       expect(await prisma.user.count({ where: { role: 'admin' } })).toBe(1);
+    });
+
+    it('does not deadlock over an account promoted meanwhile', async () => {
+      // The lowest id, so it is locked before the admin.
+      const id = '00000000-0000-4000-8000-000000000001';
+      await prisma.user.create({
+        data: { id, email: 'new@example.com', passwordHash: 'x' },
+      });
+      const statuses: Promise<number>[] = [];
+      const demote = () =>
+        statuses.push(setRole(id, 'user').then((res) => res.status));
+      let promotion!: Promise<unknown>;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${adminId}::uuid FOR UPDATE`;
+        // Reads the account while it is no admin yet, then waits for the admin.
+        demote();
+        await vi.waitFor(async () => expect(await waiting()).toBe(1), 1_500);
+        // Goes through only when the first request did not lock the account.
+        let promoted = 0;
+        promotion = prisma.user
+          .update({ where: { id }, data: { role: 'admin' } })
+          .then(() => (promoted = 1));
+        await vi.waitFor(
+          async () => expect((await waiting()) + promoted).toBe(2),
+          1_500,
+        );
+        demote();
+        await vi.waitFor(
+          async () => expect((await waiting()) + promoted).toBe(3),
+          1_500,
+        );
+      });
+
+      await promotion;
+      expect(await Promise.all(statuses)).toEqual([200, 200]);
     });
   });
 });

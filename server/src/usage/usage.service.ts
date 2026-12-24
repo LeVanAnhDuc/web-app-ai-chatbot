@@ -9,7 +9,7 @@ import type {
 } from '@ai-chatbot/shared';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
 import { MODELS } from '../ai/models.config.js';
-import { ApiException } from '../common/api-exception.js';
+import { ApiException, notFound } from '../common/api-exception.js';
 import { isUuid } from '../common/uuid.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { nextUtcMidnight, pacificDay, utcDay } from './days.js';
@@ -63,12 +63,12 @@ function labelled(modelId: string) {
 
 const MODEL_IDS = MODELS.map((m) => m.id);
 
-/** Limits are only for models of the config; `field` is what the request calls them. */
-function assertKnown(modelIds: string[], field: string): void {
-  if (!modelIds.every((id) => MODEL_IDS.includes(id))) {
+/** Limits are only for models of the config. */
+function assertKnown(changes: LimitChange[]): void {
+  if (!changes.every((c) => MODEL_IDS.includes(c.modelId))) {
     throw new ApiException(400, {
       code: 'VALIDATION_FAILED',
-      fields: { [field]: 'MODEL_UNAVAILABLE' },
+      fields: { limits: 'MODEL_UNAVAILABLE' },
     });
   }
 }
@@ -244,10 +244,7 @@ export class UsageService {
 
   /** Models that are not named keep their limit. All or nothing. */
   async setDefaultLimits(changes: LimitChange[]): Promise<void> {
-    assertKnown(
-      changes.map((c) => c.modelId),
-      'limits',
-    );
+    assertKnown(changes);
     await this.prisma.$transaction(async (tx) => {
       for (const { modelId, dailyTokens } of inOrder(changes)) {
         const where = { modelId };
@@ -264,11 +261,7 @@ export class UsageService {
 
   /** Like `setDefaultLimits`, for one account; 404 when there is no such account. */
   async setOwnLimits(userId: string, changes: LimitChange[]): Promise<void> {
-    assertKnown(
-      changes.map((c) => c.modelId),
-      'limits',
-    );
-    const notFound = () => new ApiException(404, { code: 'NOT_FOUND' });
+    assertKnown(changes);
     if (!isUuid(userId)) throw notFound();
     await this.prisma.$transaction(async (tx) => {
       // Locked, so the account cannot go away before its limits are written.
@@ -284,19 +277,6 @@ export class UsageService {
               update: { dailyTokens },
             }));
       }
-    });
-  }
-
-  /** What an admin says the provider allows the key per day (ADR-0014). */
-  async setProviderLimit(
-    modelId: string,
-    limit: { requestsPerDay: number | null; tokensPerDay: number | null },
-  ): Promise<void> {
-    assertKnown([modelId], 'modelId');
-    await this.prisma.providerLimit.upsert({
-      where: { modelId },
-      create: { modelId, ...limit },
-      update: limit,
     });
   }
 

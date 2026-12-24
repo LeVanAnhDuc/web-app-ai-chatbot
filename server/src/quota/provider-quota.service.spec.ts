@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import type { ProviderId, QuotaMetric } from '@ai-chatbot/shared';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
 import type { Env } from '../config/env.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 import { ProviderQuotaAdapter } from './provider-quota.adapter.js';
 import { ProviderQuotaService } from './provider-quota.service.js';
 
@@ -20,6 +21,7 @@ const METRIC: QuotaMetric = {
 };
 
 class FakeAdapter extends ProviderQuotaAdapter {
+  readonly editable = false;
   constructor(
     readonly provider: ProviderId,
     readonly read: () => Promise<QuotaMetric[]> = async () => [METRIC],
@@ -29,6 +31,9 @@ class FakeAdapter extends ProviderQuotaAdapter {
 }
 
 const catalog = (keys: Partial<Env>) => new ModelCatalog(keys as Env);
+/** Reading the cards never uses the database itself. */
+const service = (keys: Partial<Env>, adapters: ProviderQuotaAdapter[]) =>
+  new ProviderQuotaService(catalog(keys), adapters, {} as PrismaService);
 const BOTH = { GEMINI_API_KEY: 'k', OPENROUTER_API_KEY: 'k' };
 
 describe('ProviderQuotaService', () => {
@@ -44,12 +49,9 @@ describe('ProviderQuotaService', () => {
     const failing = new FakeAdapter('openrouter', async () => {
       throw Object.assign(new Error('secret body'), { code: 'HTTP_401' });
     });
-    const service = new ProviderQuotaService(catalog(BOTH), [
-      failing,
-      new FakeAdapter('gemini'),
-    ]);
+    const quotas = service(BOTH, [failing, new FakeAdapter('gemini')]);
 
-    expect(await service.readAll(NOW)).toEqual([
+    expect(await quotas.readAll(NOW)).toEqual([
       { provider: 'openrouter', status: 'unavailable', metrics: [] },
       { provider: 'gemini', status: 'ok', metrics: [METRIC] },
     ]);
@@ -60,22 +62,20 @@ describe('ProviderQuotaService', () => {
 
   it('has no card for a provider without a key, and does not ask it', async () => {
     const read = vi.fn(async () => [METRIC]);
-    const service = new ProviderQuotaService(catalog({ GEMINI_API_KEY: 'k' }), [
+    const quotas = service({ GEMINI_API_KEY: 'k' }, [
       new FakeAdapter('openrouter', read),
       new FakeAdapter('gemini'),
     ]);
 
-    const cards = await service.readAll(NOW);
+    const cards = await quotas.readAll(NOW);
 
     expect(cards.map((c) => c.provider)).toEqual(['gemini']);
     expect(read).not.toHaveBeenCalled();
   });
 
   it('has no card for a provider with a key but no model', async () => {
-    const service = new ProviderQuotaService(catalog({ GROQ_API_KEY: 'k' }), [
-      new FakeAdapter('groq'),
-    ]);
+    const quotas = service({ GROQ_API_KEY: 'k' }, [new FakeAdapter('groq')]);
 
-    expect(await service.readAll(NOW)).toEqual([]);
+    expect(await quotas.readAll(NOW)).toEqual([]);
   });
 });

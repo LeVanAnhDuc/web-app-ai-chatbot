@@ -1,6 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { ProviderQuota } from '@ai-chatbot/shared';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
+import { MODELS } from '../ai/models.config.js';
+import { ApiException } from '../common/api-exception.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import {
   PROVIDER_QUOTA_ADAPTERS,
   ProviderQuotaAdapter,
@@ -14,6 +17,7 @@ export class ProviderQuotaService {
     private readonly catalog: ModelCatalog,
     @Inject(PROVIDER_QUOTA_ADAPTERS)
     private readonly adapters: ProviderQuotaAdapter[],
+    private readonly prisma: PrismaService,
   ) {}
 
   /** One card per provider in use: its key is set and the catalog has a model of it. */
@@ -24,6 +28,28 @@ export class ProviderQuotaService {
         .filter((adapter) => inUse.has(adapter.provider))
         .map((adapter) => this.readOne(adapter, now)),
     );
+  }
+
+  /**
+   * What an admin says the provider allows the key per day (ADR-0014). Refused
+   * for a model whose provider reports its limit: nothing would read the value.
+   */
+  async setLimit(
+    modelId: string,
+    limit: { requestsPerDay: number | null; tokensPerDay: number | null },
+  ): Promise<void> {
+    const provider = MODELS.find((m) => m.id === modelId)?.provider;
+    if (!this.adapters.find((a) => a.provider === provider)?.editable) {
+      throw new ApiException(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { modelId: 'MODEL_UNAVAILABLE' },
+      });
+    }
+    await this.prisma.providerLimit.upsert({
+      where: { modelId },
+      create: { modelId, ...limit },
+      update: limit,
+    });
   }
 
   /** Never throws: a provider that fails only loses its own card. */

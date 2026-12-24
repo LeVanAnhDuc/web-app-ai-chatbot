@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
-import { ApiException } from '../common/api-exception.js';
+import { notFound } from '../common/api-exception.js';
 import { UsersService } from '../users/users.service.js';
 
 /**
@@ -16,9 +16,7 @@ export class AdminGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const { userId } = context.switchToHttp().getRequest<Request>();
     const user = await this.users.findById(userId as string);
-    if (user?.role !== 'admin') {
-      throw new ApiException(404, { code: 'NOT_FOUND' });
-    }
+    if (user?.role !== 'admin') throw notFound();
     return true;
   }
 }
