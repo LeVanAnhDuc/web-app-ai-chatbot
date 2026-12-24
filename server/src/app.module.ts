@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { AdminModule } from './admin/admin.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ChatModule } from './chat/chat.module.js';
@@ -29,6 +30,7 @@ export class AppModule {
         PrismaModule,
         UsersModule,
         AuthModule,
+        AdminModule,
         AiModule,
         ConversationsModule,
         ChatModule,

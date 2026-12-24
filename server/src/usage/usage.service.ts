@@ -1,9 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { USAGE_DAYS } from '@ai-chatbot/shared';
-import type { UsageDay, UsageHistory, UsageToday } from '@ai-chatbot/shared';
+import type {
+  AdminUserDetail,
+  ModelLimitRow,
+  UsageDay,
+  UsageHistory,
+  UsageToday,
+} from '@ai-chatbot/shared';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
 import { MODELS } from '../ai/models.config.js';
 import { ApiException } from '../common/api-exception.js';
+import { isUuid } from '../common/uuid.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { nextUtcMidnight, pacificDay, utcDay } from './days.js';
 
@@ -24,6 +31,9 @@ export interface UsageEntry {
   startedAt: Date;
   usage: CallUsage;
 }
+
+/** A new daily limit; null removes it. */
+export type LimitChange = Pick<ModelLimitRow, 'modelId' | 'dailyTokens'>;
 
 /**
  * The codes of a failed query, never its message or values (NFR-SEC-02). Raw SQL
@@ -49,6 +59,23 @@ function labelled(modelId: string) {
     label: config?.label ?? modelId,
     provider: config?.provider ?? null,
   };
+}
+
+const MODEL_IDS = MODELS.map((m) => m.id);
+
+/** Limits are only for models of the config; `field` is what the request calls them. */
+function assertKnown(modelIds: string[], field: string): void {
+  if (!modelIds.every((id) => MODEL_IDS.includes(id))) {
+    throw new ApiException(400, {
+      code: 'VALIDATION_FAILED',
+      fields: { [field]: 'MODEL_UNAVAILABLE' },
+    });
+  }
+}
+
+/** Always the same order: two saves at once could otherwise deadlock. */
+function inOrder(changes: LimitChange[]): LimitChange[] {
+  return changes.toSorted((a, b) => (a.modelId < b.modelId ? -1 : 1));
 }
 
 /** Counts per day, never per call (ADR-0012). */
@@ -119,7 +146,7 @@ export class UsageService {
     }
     const used = new Set(rows.map((r) => r.modelId));
     const modelIds = new Set([
-      ...MODELS.map((m) => m.id).filter((id) => used.has(id)),
+      ...MODEL_IDS.filter((id) => used.has(id)),
       ...used,
     ]);
     return {
@@ -174,6 +201,103 @@ export class UsageService {
     return new Map(
       [...defaults, ...own].map((l) => [l.modelId, l.dailyTokens]),
     );
+  }
+
+  /** The default of every model, and how many accounts have a limit of their own. */
+  async defaultLimits(): Promise<{
+    limits: ModelLimitRow[];
+    customAccounts: number;
+  }> {
+    const [limits, customAccounts] = await Promise.all([
+      this.defaultRows(),
+      this.prisma.user.count({
+        where: { modelLimits: { some: { modelId: { in: MODEL_IDS } } } },
+      }),
+    ]);
+    return { limits, customAccounts };
+  }
+
+  private async defaultRows(): Promise<ModelLimitRow[]> {
+    const rows = await this.prisma.modelLimit.findMany();
+    const limits = new Map(rows.map((r) => [r.modelId, r.dailyTokens]));
+    return MODELS.map(({ id, label, provider }) => ({
+      modelId: id,
+      label,
+      provider,
+      dailyTokens: limits.get(id) ?? null,
+    }));
+  }
+
+  /** The user's own limit of every model, beside the default. */
+  async ownLimits(userId: string): Promise<AdminUserDetail['limits']> {
+    const [defaults, rows] = await Promise.all([
+      this.defaultRows(),
+      this.prisma.userModelLimit.findMany({ where: { userId } }),
+    ]);
+    const own = new Map(rows.map((r) => [r.modelId, r.dailyTokens]));
+    return defaults.map(({ dailyTokens, ...model }) => ({
+      ...model,
+      dailyTokens: own.get(model.modelId) ?? null,
+      defaultTokens: dailyTokens,
+    }));
+  }
+
+  /** Models that are not named keep their limit. All or nothing. */
+  async setDefaultLimits(changes: LimitChange[]): Promise<void> {
+    assertKnown(
+      changes.map((c) => c.modelId),
+      'limits',
+    );
+    await this.prisma.$transaction(async (tx) => {
+      for (const { modelId, dailyTokens } of inOrder(changes)) {
+        const where = { modelId };
+        await (dailyTokens === null
+          ? tx.modelLimit.deleteMany({ where })
+          : tx.modelLimit.upsert({
+              where,
+              create: { modelId, dailyTokens },
+              update: { dailyTokens },
+            }));
+      }
+    });
+  }
+
+  /** Like `setDefaultLimits`, for one account; 404 when there is no such account. */
+  async setOwnLimits(userId: string, changes: LimitChange[]): Promise<void> {
+    assertKnown(
+      changes.map((c) => c.modelId),
+      'limits',
+    );
+    const notFound = () => new ApiException(404, { code: 'NOT_FOUND' });
+    if (!isUuid(userId)) throw notFound();
+    await this.prisma.$transaction(async (tx) => {
+      // Locked, so the account cannot go away before its limits are written.
+      const found = await tx.$queryRaw<unknown[]>`
+        SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR KEY SHARE`;
+      if (found.length === 0) throw notFound();
+      for (const { modelId, dailyTokens } of inOrder(changes)) {
+        await (dailyTokens === null
+          ? tx.userModelLimit.deleteMany({ where: { userId, modelId } })
+          : tx.userModelLimit.upsert({
+              where: { userId_modelId: { userId, modelId } },
+              create: { userId, modelId, dailyTokens },
+              update: { dailyTokens },
+            }));
+      }
+    });
+  }
+
+  /** What an admin says the provider allows the key per day (ADR-0014). */
+  async setProviderLimit(
+    modelId: string,
+    limit: { requestsPerDay: number | null; tokensPerDay: number | null },
+  ): Promise<void> {
+    assertKnown([modelId], 'modelId');
+    await this.prisma.providerLimit.upsert({
+      where: { modelId },
+      create: { modelId, ...limit },
+      update: limit,
+    });
   }
 
   /**
