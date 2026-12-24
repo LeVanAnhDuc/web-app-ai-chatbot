@@ -38,6 +38,7 @@ vi.mock('next/navigation', async () => {
 });
 
 import { ChatView } from './chat-view';
+import { withUsage } from './test-utils';
 
 const fetchMock = vi.fn();
 const t = messages.chat;
@@ -64,7 +65,7 @@ beforeEach(() => {
   ID = crypto.randomUUID();
   fetchMock.mockReset();
   toast.mockReset();
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', withUsage(fetchMock));
   vi.spyOn(window.history, 'replaceState').mockImplementation((data, unused, url) => {
     realReplace(data, unused, url);
     window.dispatchEvent(new Event('test:url'));

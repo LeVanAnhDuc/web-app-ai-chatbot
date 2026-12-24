@@ -19,6 +19,7 @@ vi.mock('@/lib/models', () => ({
 }));
 
 import { ChatView } from './chat-view';
+import { withUsage } from './test-utils';
 
 const fetchMock = vi.fn();
 const msg = (id: string): ChatMessage => ({
@@ -47,7 +48,7 @@ beforeEach(() => {
         })
       : new Response(JSON.stringify({ messages: stored.map(msg), olderCursor: null })),
   );
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', withUsage(fetchMock));
 });
 afterEach(() => vi.unstubAllGlobals());
 

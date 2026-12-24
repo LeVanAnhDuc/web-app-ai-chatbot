@@ -47,3 +47,18 @@ export function chatErrorCode(error: unknown): ChatErrorCode {
   }
   return 'INTERNAL';
 }
+
+/**
+ * The models a QUOTA_EXCEEDED refusal names as used up today, or the `asked` ones when it
+ * names none; empty for any other error.
+ */
+export function usedUpModelIds(error: unknown, asked: string[]): string[] {
+  if (chatErrorCode(error) !== 'QUOTA_EXCEEDED') return [];
+  try {
+    const { modelIds } = JSON.parse((error as Error).message) as { modelIds?: unknown };
+    const named = Array.isArray(modelIds) ? modelIds.filter((id) => typeof id === 'string') : [];
+    return named.length > 0 ? named : asked;
+  } catch {
+    return asked; // only the code came, without a body
+  }
+}

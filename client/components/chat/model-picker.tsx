@@ -4,9 +4,12 @@ import { useId } from 'react';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslations } from 'next-intl';
-import type { ModelInfo, ProviderId } from '@ai-chatbot/shared';
+import type { ModelInfo, ModelUsage, ProviderId } from '@ai-chatbot/shared';
+import { formatCount } from '@/lib/format-count';
+import { quotaResetTime } from '@/lib/format-time';
 import { cn } from '@/lib/utils';
 import { isRateLimited } from '@/lib/rate-limited-models';
+import { leftOf } from '@/lib/usage';
 import { ProviderDot } from './provider-dot';
 
 interface ModelPickerProps {
@@ -17,6 +20,8 @@ interface ModelPickerProps {
   onOpenChange?: (open: boolean) => void;
   /** Said before the model name; also makes it one of two pickers, compact in a narrow container. */
   label?: string;
+  /** Today's usage, to say what is left of the models that have a limit. */
+  usage?: ModelUsage[];
 }
 
 function groupByProvider(models: ModelInfo[]): [ProviderId, ModelInfo[]][] {
@@ -38,10 +43,16 @@ export function ModelPicker({
   open,
   onOpenChange,
   label,
+  usage,
 }: ModelPickerProps) {
   const t = useTranslations();
   const baseId = useId();
   const empty = models.length === 0;
+  /** Tokens left today; null without a limit, or when that is not known. */
+  const leftToday = (id: string) => {
+    const today = usage?.find((u) => u.modelId === id);
+    return today ? leftOf(today) : null;
+  };
 
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange}>
@@ -57,6 +68,9 @@ export function ModelPicker({
           <>
             <ProviderDot provider={value.provider} />
             <span className="truncate">{value.label}</span>
+            {!label && leftToday(value.id) === 0 && (
+              <span className="text-destructive shrink-0 text-xs">{t('usage.usedUp')}</span>
+            )}
           </>
         ) : (
           <span>{t(empty ? 'chat.noModels' : 'chat.chooseModel')}</span>
@@ -101,6 +115,7 @@ export function ModelPicker({
                       <span className="text-xs text-muted-foreground">
                         {t(m.descriptionKey)}
                       </span>
+                      <QuotaLine left={leftToday(m.id)} />
                     </span>
                     <DropdownMenu.ItemIndicator>
                       <CheckIcon aria-hidden="true" className="mt-0.5 size-4" />
@@ -113,5 +128,17 @@ export function ModelPicker({
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  );
+}
+
+function QuotaLine({ left }: { left: number | null }) {
+  const t = useTranslations('chat');
+  if (left === null) return null;
+  return left === 0 ? (
+    <span className="text-destructive text-xs font-medium">
+      {t('quotaUsedUp', { time: quotaResetTime() })}
+    </span>
+  ) : (
+    <span className="text-xs text-muted-foreground">{t('quotaLeft', { left: formatCount(left) })}</span>
   );
 }
