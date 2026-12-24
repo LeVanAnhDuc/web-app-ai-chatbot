@@ -10,6 +10,7 @@ import type { Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
+import { QuotaModule } from './quota/quota.module.js';
 import { SearchModule } from './search/search.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { SkillsModule } from './skills/skills.module.js';
@@ -32,6 +33,7 @@ export class AppModule {
         ConversationsModule,
         ChatModule,
         ProjectsModule,
+        QuotaModule,
         SearchModule,
         SettingsModule,
         SkillsModule,
