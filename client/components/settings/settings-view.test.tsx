@@ -94,6 +94,23 @@ describe('SettingsView tabs', () => {
   });
 });
 
+describe('the usage tab', () => {
+  it('is opened by ?tab=usage and put in the URL when chosen', async () => {
+    const { user, unmount } = setup();
+    await user.click(screen.getByRole('tab', { name: messages.usage.title }));
+    expect(window.location.search).toBe('?tab=usage');
+    unmount();
+    params.value = 'tab=usage';
+    apiFetch.mockRejectedValue(new ApiError(0, null));
+    setup();
+    expect(screen.getByRole('tab', { name: messages.usage.title })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(await screen.findByText(messages.usage.loadTodayFailed)).toBeInTheDocument();
+  });
+});
+
 describe('instructions', () => {
   it('shows what is saved with its counter; nothing to save yet', async () => {
     saved = 'x'.repeat(142);
