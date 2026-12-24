@@ -22,6 +22,7 @@ import {
   useAdminLimits,
   useSaveAdminLimits,
   type AdminLimits,
+  type LimitChange,
 } from '@/lib/admin';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 import { AccessLost } from './access-lost';
@@ -50,7 +51,9 @@ function Form({ saved: { limits, customAccounts } }: { saved: AdminLimits }) {
   const id = useId();
   // Only what was typed: a model left alone follows what the server has.
   const [edited, setEdited] = useState<Record<string, number | null>>({});
-  const [busy, setBusy] = useState(false);
+  // What the request in flight carries.
+  const [sending, setSending] = useState<LimitChange[] | null>(null);
+  const busy = sending !== null;
 
   const valueOf = (modelId: string, stored: number | null) =>
     modelId in edited ? edited[modelId] : stored;
@@ -67,31 +70,38 @@ function Form({ saved: { limits, customAccounts } }: { saved: AdminLimits }) {
   function edit({ modelId, dailyTokens }: AdminLimits['limits'][number], value: number | null) {
     setEdited((now) => {
       const next = { ...now, [modelId]: value };
-      // Back to the saved number is no edit, and must not outlive a later change of it.
-      // Not while saving: the saved number is about to become the one that was sent.
-      if (value === dailyTokens && !busy) delete next[modelId];
+      // Back to the saved number is no edit, and must not outlive a later change of it. A row
+      // being saved is kept until the request ends: what is saved for it is not settled.
+      if (value === dailyTokens && !sending?.some((c) => c.modelId === modelId)) {
+        delete next[modelId];
+      }
       return next;
     });
   }
 
   async function submit() {
     if (busy || !dirty || !valid) return;
-    setBusy(true);
+    setSending(changes);
+    let sent = false;
     try {
       await save(changes);
-      // Forget what was sent, unless more was typed while it was being saved.
-      setEdited((now) => {
-        const left = { ...now };
-        for (const { modelId, dailyTokens } of changes) {
-          if (left[modelId] === dailyTokens) delete left[modelId];
-        }
-        return left;
-      });
+      sent = true;
       toast.success(t('limitsSaved'));
     } catch (err) {
       toast.error(tAll(limitErrorKey(err)));
     } finally {
-      setBusy(false);
+      // Of the rows just sent, forget those that now say what is saved.
+      setEdited((now) => {
+        const left = { ...now };
+        for (const { modelId, dailyTokens } of changes) {
+          const stored = sent
+            ? dailyTokens
+            : limits.find((row) => row.modelId === modelId)?.dailyTokens;
+          if (left[modelId] === stored) delete left[modelId];
+        }
+        return left;
+      });
+      setSending(null);
     }
   }
 

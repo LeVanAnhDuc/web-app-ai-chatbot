@@ -17,7 +17,11 @@ export function ProviderDot({ provider, className }: { provider: ProviderId; cla
     <span
       aria-hidden="true"
       data-provider={provider}
-      className={cn('inline-block size-2 shrink-0 rounded-full', DOT_CLASS[provider] ?? 'bg-muted-foreground', className)}
+      className={cn(
+        'inline-block size-2 shrink-0 rounded-full',
+        DOT_CLASS[provider] ?? 'bg-muted-foreground',
+        className,
+      )}
     />
   );
 }

@@ -15,8 +15,8 @@ import { cn } from '@/lib/utils';
 
 /** Longer than any limit, short enough to stay an exact number. */
 const MAX_DIGITS = 12;
-/** What a paste may be: plain digits, or thousands groups split by all dots or all commas. */
-const PASTEABLE = /^(?:\d+|\d{1,3}([.,])\d{3}(?:\1\d{3})*)$/;
+/** What a paste or a drop may be: plain digits, or thousands groups split by all dots or all commas. */
+const PASTEABLE = /^(?:\d+|[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*)$/;
 
 export function isValidLimit(value: number | null): boolean {
   return value === null || value <= LIMIT_TOKENS_MAX;
@@ -51,6 +51,7 @@ export function NumberField({
   className,
   onKeyDown,
   onPaste,
+  onDrop,
   onBlur,
   ...props
 }: NumberFieldProps) {
@@ -125,6 +126,10 @@ export function NumberField({
           onChange={change}
           onKeyDown={keyDown}
           onPaste={paste}
+          onDrop={(e) => {
+            onDrop?.(e);
+            if (!PASTEABLE.test(e.dataTransfer.getData('text').trim())) e.preventDefault();
+          }}
           onBlur={(e) => {
             setDraft(null);
             onBlur?.(e);

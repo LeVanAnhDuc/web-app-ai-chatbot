@@ -175,6 +175,36 @@ describe('LimitsForm', () => {
     expect(save()).toBeEnabled();
   });
 
+  it('drops a row typed back while another row is being saved', async () => {
+    let done = () => {};
+    onWrite = () => new Promise<void>((resolve) => (done = resolve));
+    const { user, qc } = setup();
+    await user.type(await box('Nemotron'), '7');
+    await user.click(save());
+    await user.type(await box('Flash'), '1');
+    await user.type(await box('Flash'), '{Backspace}');
+    limits = [rows[0], { ...rows[1], dailyTokens: 7 }];
+    await act(async () => done());
+    limits = [{ ...rows[0], dailyTokens: 60_000 }, limits[1]];
+    await act(() => qc.invalidateQueries());
+    await waitFor(async () => expect(await box('Flash')).toHaveValue('60.000'));
+    expect(save()).toBeDisabled();
+  });
+
+  it('drops a sent row typed back to the saved number when the save fails', async () => {
+    let fail = () => {};
+    onWrite = () => new Promise<void>((_, reject) => (fail = () => reject(new ApiError(0, null))));
+    const { user, qc } = setup();
+    await user.type(await box('Nemotron'), '7');
+    await user.click(save());
+    await user.clear(await box('Nemotron'));
+    await act(async () => fail());
+    limits = [rows[0], { ...rows[1], dailyTokens: 9 }];
+    await act(() => qc.invalidateQueries());
+    await waitFor(async () => expect(await box('Nemotron')).toHaveValue('9'));
+    expect(save()).toBeDisabled();
+  });
+
   it('asks before leaving with unsaved limits', async () => {
     const anchor = document.createElement('a');
     anchor.href = '/c/a';

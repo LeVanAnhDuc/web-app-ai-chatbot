@@ -130,12 +130,31 @@ describe('NumberField', () => {
 
   it('refuses a paste that would turn into another number', async () => {
     const { box, onChange, user } = setup(7);
-    for (const pasted of ['1.5', '1,5', '1.00', '1.000,000', '1 000', '.500', '  ']) {
+    for (const pasted of [
+      '1.5',
+      '1,5',
+      '1.00',
+      '0.500',
+      '0,500',
+      '05.000',
+      '1.000,000',
+      '1 000',
+      '.500',
+      '  ',
+    ]) {
       await user.tripleClick(box);
       await user.paste(pasted);
       expect(box).toHaveValue('7');
     }
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('gives dropped text the same check as pasted text', () => {
+    const { box } = setup();
+    const drop = (text: string) => fireEvent.drop(box, { dataTransfer: { getData: () => text } });
+    expect(drop('1.5')).toBe(false);
+    expect(drop('0.500')).toBe(false);
+    expect(drop('1.500')).toBe(true);
   });
 
   it('says so when the number is above the maximum, and links the message', async () => {
