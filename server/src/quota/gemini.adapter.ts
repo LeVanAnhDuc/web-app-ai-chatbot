@@ -12,6 +12,7 @@ import { ProviderQuotaAdapter } from './provider-quota.adapter.js';
 @Injectable()
 export class GeminiQuotaAdapter extends ProviderQuotaAdapter {
   readonly provider = 'gemini';
+  readonly editable = true;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -41,7 +42,7 @@ export class GeminiQuotaAdapter extends ProviderQuotaAdapter {
         source: 'counted',
         observedAt: now.toISOString(),
         resetsAt: nextPacificMidnight(now).toISOString(),
-        editable: true,
+        editable: this.editable,
       } as const;
       return [
         {

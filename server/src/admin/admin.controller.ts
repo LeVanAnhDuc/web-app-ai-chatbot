@@ -45,7 +45,7 @@ export class AdminController {
     @Param('modelId') modelId: string,
     @Body() { requestsPerDay, tokensPerDay }: ProviderLimitDto,
   ): Promise<void> {
-    return this.usage.setProviderLimit(modelId, {
+    return this.quotas.setLimit(modelId, {
       requestsPerDay,
       tokensPerDay,
     });

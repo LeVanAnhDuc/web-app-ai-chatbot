@@ -328,10 +328,13 @@ describe.skipIf(!hasDb)('admin limits (e2e)', () => {
       },
     );
 
-    it('refuses an unknown model', async () => {
+    it.each([
+      ['an unknown model', 'a-retired-model'],
+      ['a model whose provider reports its own limit', B],
+    ])('refuses %s', async (_name, modelId) => {
       const res = await save(
         { requestsPerDay: 1, tokensPerDay: 1 },
-        'a-retired-model',
+        modelId,
       ).expect(400);
       expect(res.body).toEqual(failed({ modelId: 'MODEL_UNAVAILABLE' }));
       expect(await stored()).toEqual([]);

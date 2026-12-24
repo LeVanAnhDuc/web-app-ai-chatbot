@@ -26,6 +26,7 @@ class QuotaReadError extends Error {
 /** OpenRouter reports the free requests of the key itself. */
 export class OpenRouterQuotaAdapter extends ProviderQuotaAdapter {
   readonly provider = 'openrouter';
+  readonly editable = false;
   private kept: { until: number; metrics: Promise<QuotaMetric[]> } | null =
     null;
 
@@ -66,7 +67,7 @@ export class OpenRouterQuotaAdapter extends ProviderQuotaAdapter {
         source: 'provider',
         observedAt: now.toISOString(),
         resetsAt: resetsAt.toISOString(),
-        editable: false,
+        editable: this.editable,
       },
     ];
   }

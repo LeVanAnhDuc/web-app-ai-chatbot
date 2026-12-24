@@ -5,17 +5,13 @@ import type {
   PublicUser,
   UserRole,
 } from '@ai-chatbot/shared';
-import { ApiException } from '../common/api-exception.js';
+import { ApiException, notFound } from '../common/api-exception.js';
 import { isUuid } from '../common/uuid.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { containsAll } from '../search/search.service.js';
 import { utcDay } from '../usage/days.js';
 import { UsageService } from '../usage/usage.service.js';
-
-function notFound(): ApiException {
-  return new ApiException(404, { code: 'NOT_FOUND' });
-}
 
 /** Accounts as an admin sees them. Callers must be behind AdminGuard. */
 @Injectable()
@@ -98,17 +94,21 @@ export class AdminUsersService {
       throw new ApiException(409, { code: 'OWN_ROLE' });
     }
     return this.prisma.$transaction(async (tx) => {
+      // One ordered lock for the admins and the account: taken apart, two changes
+      // could deadlock over an account that has just been promoted.
+      const rows = await tx.$queryRaw<{ id: string; role: UserRole }[]>`
+        SELECT id, role::text AS role FROM "User"
+        WHERE role = 'admin' OR id = ${id}::uuid
+        ORDER BY id FOR UPDATE`;
+      const byId = new Map(rows.map((r) => [r.id, r.role]));
       // The guard's answer may be old by now: another change could have been first.
-      const admins = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "User" WHERE role = 'admin' ORDER BY id FOR UPDATE`;
-      if (!admins.some((a) => a.id === callerId)) throw notFound();
-      const [user] = await tx.user.updateManyAndReturn({
+      if (byId.get(callerId) !== 'admin') throw notFound();
+      if (!byId.has(id.toLowerCase())) throw notFound();
+      return tx.user.update({
         where: { id },
         data: { role },
         select: { id: true, email: true, role: true },
       });
-      if (!user) throw notFound();
-      return user;
     });
   }
 }

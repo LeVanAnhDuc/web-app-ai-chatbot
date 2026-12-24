@@ -6,6 +6,8 @@ import type { ProviderId, QuotaMetric } from '@ai-chatbot/shared';
  */
 export abstract class ProviderQuotaAdapter {
   abstract readonly provider: ProviderId;
+  /** An admin types the limits in, because the provider does not report them. */
+  abstract readonly editable: boolean;
   /**
    * Throws when the numbers cannot be had now; the error's `code` is logged. An
    * adapter limits its own time: nobody else stops a read that hangs.
