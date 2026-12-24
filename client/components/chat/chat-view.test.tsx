@@ -45,6 +45,7 @@ vi.mock('@/lib/models', async () => {
 });
 
 import { ChatView } from './chat-view';
+import { withUsage } from './test-utils';
 
 const fetchMock = vi.fn();
 
@@ -68,7 +69,7 @@ beforeEach(() => {
   modelsState.status = 'ready';
   modelsState.retry.mockReset();
   fetchMock.mockReset();
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', withUsage(fetchMock));
 });
 
 afterEach(() => {

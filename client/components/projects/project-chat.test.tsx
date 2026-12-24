@@ -127,6 +127,7 @@ beforeEach(() => {
     if (url === '/models') return { models: MODELS };
     if (url === '/settings/instructions') return { instructions: 'Chung' };
     if (url === '/skills') return { skills: [] };
+    if (url === '/usage/today') return { resetsAt: '2099-01-01T00:00:00.000Z', models: [] };
     return { project };
   });
 });

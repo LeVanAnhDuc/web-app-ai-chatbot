@@ -19,6 +19,7 @@ vi.mock('@/lib/models', () => ({
 }));
 
 import { ChatView } from './chat-view';
+import { withUsage } from './test-utils';
 
 const fetchMock = vi.fn();
 const t = messages.chat;
@@ -62,7 +63,7 @@ const page = (ids: string[], olderCursor: string | null) =>
 beforeEach(() => {
   FakeObserver.live.clear();
   fetchMock.mockReset();
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', withUsage(fetchMock));
   vi.stubGlobal('IntersectionObserver', FakeObserver);
 });
 afterEach(() => {

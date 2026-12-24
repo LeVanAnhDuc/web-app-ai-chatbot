@@ -21,6 +21,7 @@ const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
 import { ChatView } from './chat-view';
+import { withUsage } from './test-utils';
 
 const fetchMock = vi.fn();
 const t = messages.chat;
@@ -74,7 +75,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   toast.mockReset();
   toast.error.mockReset();
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', withUsage(fetchMock));
   vi.stubGlobal('IntersectionObserver', FakeObserver);
 });
 afterEach(() => {

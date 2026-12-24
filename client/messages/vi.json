@@ -164,7 +164,7 @@
     "CHAT_BUSY": "Cuộc chat này đang trả lời ở một tab khác.",
     "CONVERSATION_CHANGED": "Cuộc chat này đã thay đổi ở nơi khác. Thử lại để xem bản mới nhất.",
     "COMPARE_PENDING": "Cuộc chat này đang chờ bạn chọn một câu trả lời.",
-    "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức hôm nay của model này",
+    "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức hôm nay của {model}",
     "OWN_ROLE": "Bạn không thể đổi quyền của chính mình",
     "MODEL_UNAVAILABLE": "Model này hiện không dùng được. Hãy chọn model khác.",
     "MESSAGE_EMPTY": "Hãy nhập nội dung tin nhắn.",
@@ -183,7 +183,8 @@
     "PROVIDER_RATE_LIMITED": "Thử lại sau khoảng 1 phút, hoặc gửi lại bằng model khác.",
     "PROVIDER_TIMEOUT": "Thử lại, hoặc gửi lại bằng model khác.",
     "PROVIDER_UNAVAILABLE": "Kiểm tra kết nối rồi thử lại, hoặc gửi lại bằng model khác.",
-    "CHAT_BUSY": "Đợi tab kia trả lời xong rồi thử lại."
+    "CHAT_BUSY": "Đợi tab kia trả lời xong rồi thử lại.",
+    "QUOTA_EXCEEDED": "Hạn mức làm mới lúc {time}. Bạn có thể gửi câu này bằng model khác."
   },
   "chat": {
     "noModels": "Chưa có model nào khả dụng",
@@ -261,7 +262,10 @@
     ],
     "goneTitle": "Cuộc chat này không còn",
     "goneBody": "Cuộc chat có thể đã bị xoá hoặc không thuộc tài khoản của bạn.",
-    "goneAction": "Cuộc chat mới"
+    "goneAction": "Cuộc chat mới",
+    "quotaResets": "Hạn mức làm mới lúc {time}.",
+    "quotaLeft": "Còn {left} token hôm nay",
+    "quotaUsedUp": "Đã hết hôm nay · làm mới lúc {time}"
   },
   "skills": {
     "use": "Dùng skill",

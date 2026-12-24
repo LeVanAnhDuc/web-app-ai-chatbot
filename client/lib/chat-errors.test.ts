@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatErrorCode } from './chat-errors';
+import { chatErrorCode, usedUpModelIds } from './chat-errors';
 
 function http(status: number, body: string) {
   return Object.assign(new Error(body), { statusCode: status });
@@ -27,5 +27,20 @@ describe('chatErrorCode', () => {
   it('treats an unreadable HTTP failure as INTERNAL and a rejected fetch as NETWORK', () => {
     expect(chatErrorCode(http(502, '<html>bad gateway</html>'))).toBe('INTERNAL');
     expect(chatErrorCode(new TypeError('Failed to fetch'))).toBe('NETWORK');
+  });
+});
+
+describe('usedUpModelIds', () => {
+  it('reads the models a QUOTA_EXCEEDED names', () => {
+    expect(usedUpModelIds(http(429, '{"code":"QUOTA_EXCEEDED","modelIds":["a","b"]}'))).toEqual([
+      'a',
+      'b',
+    ]);
+  });
+
+  it('is empty for anything else', () => {
+    expect(usedUpModelIds(http(429, '{"code":"QUOTA_EXCEEDED"}'))).toEqual([]);
+    expect(usedUpModelIds(http(502, '<html>'))).toEqual([]);
+    expect(usedUpModelIds(undefined)).toEqual([]);
   });
 });

@@ -30,10 +30,11 @@ export interface MessageListProps {
   status: 'submitted' | 'streaming' | 'ready' | 'error';
   /** The reader pressed stop since the last send. */
   stopped: boolean;
-  failure: { code: ChatErrorCode; provider: string } | null;
+  failure: { code: ChatErrorCode; provider: string; model: string } | null;
   onRegenerate(): void;
   onRetry(): void;
-  onSwitchModel(): void;
+  /** Absent when there is no other model to send with. */
+  onSwitchModel?(): void;
   /** The sent message being edited, with the text and skill its box opens on. */
   editing: { id: string; text: string; metadata?: ChatMessage['metadata'] } | null;
   canEdit(message: ChatMessage): boolean;
@@ -288,6 +289,7 @@ export function MessageList({
               <ErrorPanel
                 code={failure.code}
                 provider={failure.provider}
+                model={failure.model}
                 onRetry={onRetry}
                 onSwitchModel={onSwitchModel}
               />

@@ -2,17 +2,19 @@
 
 import { XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { ModelInfo } from '@ai-chatbot/shared';
+import type { ModelInfo, ModelUsage } from '@ai-chatbot/shared';
 import { ModelPicker } from './model-picker';
 
 /** The two models of the next question. Taking the other one's model swaps the two. */
 export function ComparePickers({
   models,
+  usage,
   value: [first, second],
   onChange,
   onClose,
 }: {
   models: ModelInfo[];
+  usage?: ModelUsage[];
   value: [ModelInfo, ModelInfo];
   onChange(ids: [string, string]): void;
   onClose(): void;
@@ -26,6 +28,7 @@ export function ComparePickers({
         <ModelPicker
           label={t('compareFirst')}
           models={models}
+          usage={usage}
           value={first}
           onChange={(id) => onChange([id, id === second.id ? first.id : second.id])}
         />
@@ -35,6 +38,7 @@ export function ComparePickers({
         <ModelPicker
           label={t('compareSecond')}
           models={models}
+          usage={usage}
           value={second}
           onChange={(id) => onChange([id === first.id ? second.id : first.id, id])}
         />

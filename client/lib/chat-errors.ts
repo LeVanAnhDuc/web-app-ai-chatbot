@@ -47,3 +47,14 @@ export function chatErrorCode(error: unknown): ChatErrorCode {
   }
   return 'INTERNAL';
 }
+
+/** The models a QUOTA_EXCEEDED refusal names as used up today; empty for any other error. */
+export function usedUpModelIds(error: unknown): string[] {
+  if (chatErrorCode(error) !== 'QUOTA_EXCEEDED') return [];
+  try {
+    const { modelIds } = JSON.parse((error as Error).message) as { modelIds?: unknown };
+    return Array.isArray(modelIds) ? modelIds.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return []; // only the code came, without a body
+  }
+}

@@ -39,6 +39,7 @@ const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
 import { ChatView } from './chat-view';
+import { withUsage } from './test-utils';
 
 const t = messages.chat;
 const fetchMock = vi.fn();
@@ -144,7 +145,7 @@ beforeEach(() => {
     if (url.endsWith('/skills')) return json({ skills: [] });
     return server.read(init);
   });
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', withUsage(fetchMock));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
