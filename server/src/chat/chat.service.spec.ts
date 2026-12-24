@@ -28,7 +28,7 @@ function serviceWhereSaveFails(code: string): ChatService {
     {} as UsersService,
     {} as SkillsService,
     {} as ProjectsService,
-    {} as UsageService,
+    { assertWithinQuota: vi.fn() } as unknown as UsageService,
   );
 }
 
