@@ -192,9 +192,9 @@ Tag: 22px, `--radius-sm`, `--text-xs`. Neutral: 1px border, muted text. The one 
 A white card: total tokens 16/600, turns and average in `--text-xs` muted, the numbers of the chosen day, then 30 columns (one UTC day each) stacked by model in the provider colours, 120px high, 150px from 700px. The chosen day has a `--color-primary-tint` background; pointer, drag or arrow keys choose it. Three dates under the plot, a legend with the total of each model below. No gridlines, no chart library. Models of one provider share a colour, so the numbers of a day always name the model. A hidden table holds every number for screen readers.
 
 ### Table and pager
-- The page fills the pane and does not scroll itself: the table's card takes the height left between the search box and the pager. Only its rows scroll (`scrollbar-edge`), the header row sticks, the pager never moves.
+- The page fills the pane and does not scroll itself: the table's card takes the height left between the search box and the pager. Only its rows scroll (`scrollbar-edge`), the header row sticks, the pager never moves. At most 500px high (a phone held sideways) the title goes, as the top bar has it, and the spacing shrinks, so the pager stays in view.
 - Header `--text-xs` 500 muted. Rows 52px, split by borders, hover `--color-background`; numbers right-aligned with tabular figures. The first cell is the row's one link; a click anywhere on the row follows it. From 700px a muted chevron ends the row.
-- While the next page loads the rows on screen stay, at 60% opacity and `aria-busy`.
+- While the next page loads the rows on screen stay, at 60% opacity and `aria-busy`. A page that fails to load says so in the card, with a retry; the pager stays usable.
 - Pager, always one line: rows per page (25, 50, 100) at the left, "1–25 trên 134" in `--text-xs` muted, the pages at the right. If the line is too narrow only that text is cut. Page buttons 44px, the current one `--color-primary-tint` with `--color-primary` 600. More than 7 pages collapse to `1 … 4 5 6 … 12`. Below 700px: `‹ 1 / 6 ›`, and no "Số dòng" label. An arrow at the end is at 40% opacity and keeps the focus.
 - Search, page and page size live in the URL. Search waits 300ms and replaces the history entry; page and page size add one.
 

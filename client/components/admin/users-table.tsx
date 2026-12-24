@@ -78,7 +78,11 @@ export function UsersTable() {
   const query = useAdminUsers(asked);
   const search = useSearchText(q, (next) => replaceUrl(usersUrl({ q: next, page: 1, size })));
   const { data, isPlaceholderData } = query;
-  const pages = data ? Math.max(1, Math.ceil(data.total / size)) : 1;
+  // Outlives a page that fails to load, so the pager can still lead away from it.
+  const [total, setTotal] = useState(0);
+  if (data && data.total !== total) setTotal(data.total);
+  const inTotal = Math.max(1, Math.ceil((data?.total ?? total) / size));
+  const pages = data ? inTotal : Math.max(inTotal, page);
 
   const pastEnd = data !== undefined && !isPlaceholderData && page > pages;
   useEffect(() => {
@@ -94,8 +98,8 @@ export function UsersTable() {
 
   /** Of the rows on screen, which while a page loads are still those before it. */
   function range(): string {
-    if (!data || data.total === 0) return t('usersRangeNone');
-    if (data.items.length === 0) return '';
+    if (data?.total === 0) return t('usersRangeNone');
+    if (!data || data.items.length === 0) return '';
     const from = (data.page - 1) * data.size + 1;
     return t('usersRange', {
       from: formatCount(from),
@@ -124,42 +128,46 @@ export function UsersTable() {
           className="pl-9"
         />
       </div>
-      {data === undefined ? (
-        <LoadState
-          failed={query.isError && !query.isFetching}
-          message={t('usersLoadFailed')}
-          onRetry={() => void query.refetch()}
-        />
-      ) : (
-        <>
-          <div
-            ref={body}
-            // The header covers the top: a row scrolled to by the focus stops below it.
-            className="scrollbar-edge border-border bg-surface mt-3 min-h-24 flex-1 scroll-pt-12 overflow-y-auto rounded-md border"
-          >
-            {data.total === 0 ? (
-              <p className="text-muted-foreground p-4 text-sm break-words">
-                {t('noUsersFound', { q: q.trim() })}
-              </p>
-            ) : (
-              <Table
-                rows={data.items}
-                busy={isPlaceholderData}
-                // A search still waiting must not write its URL over the page being opened.
-                onNavigate={search.forget}
-              />
-            )}
+      <div
+        ref={body}
+        // The header covers the top: a row scrolled to by the focus stops below it.
+        className="scrollbar-edge border-border bg-surface mt-3 min-h-24 flex-1 scroll-pt-12 overflow-y-auto rounded-md border"
+      >
+        {data === undefined ? (
+          <div className="px-4">
+            <LoadState
+              failed={query.isError && !query.isFetching}
+              message={t('usersLoadFailed')}
+              onRetry={() => void query.refetch()}
+            />
           </div>
-          <Pager
-            page={Math.min(page, pages)}
-            pages={pages}
-            size={size}
-            range={range()}
-            onPage={(next) => pushUrl(usersUrl({ q, page: next, size }))}
-            onSize={(next) => pushUrl(usersUrl({ q, page: 1, size: next }))}
+        ) : data.total === 0 ? (
+          <p
+            aria-busy={isPlaceholderData}
+            className={cn(
+              'text-muted-foreground p-4 text-sm break-words transition-opacity duration-150',
+              isPlaceholderData && 'opacity-60',
+            )}
+          >
+            {t('noUsersFound', { q: data.q })}
+          </p>
+        ) : (
+          <Table
+            rows={data.items}
+            busy={isPlaceholderData}
+            // A search still waiting must not write its URL over the page being opened.
+            onNavigate={search.forget}
           />
-        </>
-      )}
+        )}
+      </div>
+      <Pager
+        page={Math.min(page, pages)}
+        pages={pages}
+        size={size}
+        range={range()}
+        onPage={(next) => pushUrl(usersUrl({ q, page: next, size }))}
+        onSize={(next) => pushUrl(usersUrl({ q, page: 1, size: next }))}
+      />
     </div>
   );
 }

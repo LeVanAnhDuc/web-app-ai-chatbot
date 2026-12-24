@@ -70,7 +70,7 @@ export function UserView({ id, currentUserId }: { id: string; currentUserId: str
             <Account
               account={account}
               onChangeRole={
-                id === currentUserId ? undefined : (button) => dialog.open('open', button)
+                account.user.id === currentUserId ? undefined : (button) => dialog.open('open', button)
               }
             />
           ) : (

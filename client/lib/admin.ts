@@ -18,7 +18,8 @@ const adminKey = ['admin'] as const;
 const providersKey = [...adminKey, 'providers'] as const;
 const limitsKey = [...adminKey, 'limits'] as const;
 const usersKey = [...adminKey, 'users'] as const;
-const accountKey = (id: string) => [...adminKey, 'account', id] as const;
+/** An id may come from the URL in capitals. */
+const accountKey = (id: string) => [...adminKey, 'account', id.toLowerCase()] as const;
 
 export interface AdminLimits {
   limits: ModelLimitRow[];
@@ -128,8 +129,8 @@ export function useAdminUsers({ q, page, size }: UsersQuery) {
       const params = new URLSearchParams({ page: String(page), size: String(size) });
       if (text) params.set('q', text);
       const found = await apiFetch<AdminUserPage>(`/admin/users?${params.toString()}`);
-      // With its place, so that rows kept on screen can still say which ones they are.
-      return { ...found, page, size };
+      // With what was asked, so that data kept on screen can still say what it is.
+      return { ...found, q: text, page, size };
     },
     placeholderData: keepPreviousData,
     enabled: !isSigningOut(qc),
@@ -165,7 +166,14 @@ export function useSaveUserLimits(id: string): (changes: LimitChange[]) => Promi
   return useCallback(
     async (changes) => {
       await adminPut(qc, `/admin/users/${encodeURIComponent(id)}/limits`, { limits: changes });
-      await accountSaved(qc, id, (old) => ({ ...old, limits: withLimits(old.limits, changes) }));
+      await accountSaved(qc, id, (old) => {
+        const limits = withLimits(old.limits, changes);
+        const models = old.today.models.map((model) => {
+          const row = limits.find((l) => l.modelId === model.modelId);
+          return row ? { ...model, limit: row.dailyTokens ?? row.defaultTokens } : model;
+        });
+        return { ...old, limits, today: { ...old.today, models } };
+      });
       // It counts the accounts with limits of their own.
       void qc.invalidateQueries({ queryKey: limitsKey });
     },

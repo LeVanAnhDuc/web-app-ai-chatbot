@@ -189,6 +189,45 @@ describe('UsersTable', () => {
     expect(screen.getByRole('status')).toHaveTextContent(t.usersRangeNone);
   });
 
+  it('names the search that found nothing while the next one loads', async () => {
+    vi.useFakeTimers();
+    const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    open('&q=nobody');
+    await tick(10);
+    const block = () => screen.getByText(/“nobody”/).closest('[aria-busy]');
+    expect(block()).toHaveAttribute('aria-busy', 'false');
+    apiFetch.mockImplementation(() => new Promise(() => {}));
+    fireEvent.change(box(), { target: { value: 'u001' } });
+    await tick(310);
+    expect(url()).toBe('?tab=users&q=u001');
+    expect(block()).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText(/“u001”/)).toBeNull();
+  });
+
+  it('keeps the pager usable when a page fails to load', async () => {
+    const { user } = open();
+    await row(1);
+    apiFetch.mockRejectedValueOnce(new ApiError(500, null));
+    await user.click(button('Trang 2'));
+    expect(await screen.findByText(t.usersLoadFailed)).toBeInTheDocument();
+    await user.click(button('Trang 3'));
+    await row(51);
+    apiFetch.mockRejectedValueOnce(new ApiError(500, null));
+    await user.click(button('Trang 4'));
+    expect(await screen.findByText(t.usersLoadFailed)).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox'), '50');
+    await row(50);
+    expect(url()).toBe('?tab=users&size=50');
+  });
+
+  it('can go back from a first page that fails to load', async () => {
+    apiFetch.mockRejectedValueOnce(new ApiError(500, null));
+    const { user } = open('&page=3');
+    expect(await screen.findByText(t.usersLoadFailed)).toBeInTheDocument();
+    await user.click(button(t.pagePrevious));
+    await row(26);
+  });
+
   it('has one link per row, and a click anywhere on the row follows it', async () => {
     const { user } = open();
     const link = await row(2);

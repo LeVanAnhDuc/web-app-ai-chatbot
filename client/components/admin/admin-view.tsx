@@ -22,6 +22,16 @@ const TABS = [
   { id: 'users', label: 'tabUsers', Panel: UsersTable },
 ] as const;
 
+/**
+ * On a phone held sideways the accounts give up the title (the top bar has it) and most of the
+ * spacing, so that the pager stays in view.
+ */
+const SHORT = {
+  page: '[@media(max-height:500px)]:pt-1! [@media(max-height:500px)]:pb-1!',
+  title: '[@media(max-height:500px)]:sr-only',
+  tabs: '[@media(max-height:500px)]:mt-0! [@media(max-height:500px)]:mb-2!',
+};
+
 /** `/admin`: the providers' quotas; `?tab=limits` the default limits, `?tab=users` the accounts. */
 export function AdminView() {
   const t = useTranslations('admin');
@@ -46,10 +56,10 @@ export function AdminView() {
       <div
         className={cn(
           'mx-auto max-w-[760px] px-4 pt-5 min-[700px]:px-6 min-[700px]:pt-8',
-          fill ? 'flex h-full flex-col pb-3' : 'pb-12',
+          fill ? `flex h-full flex-col pb-3 ${SHORT.page}` : 'pb-12',
         )}
       >
-        <h1 className="text-lg font-semibold">{t('title')}</h1>
+        <h1 className={cn('text-lg font-semibold', fill && SHORT.title)}>{t('title')}</h1>
         <Tabs.Root
           className={cn(fill && 'flex min-h-0 flex-1 flex-col')}
           value={tab}
@@ -60,7 +70,10 @@ export function AdminView() {
         >
           <Tabs.List
             aria-label={t('title')}
-            className="border-border mt-4 mb-5 flex shrink-0 gap-1 border-b"
+            className={cn(
+              'border-border mt-4 mb-5 flex shrink-0 gap-1 border-b',
+              fill && SHORT.tabs,
+            )}
           >
             {TABS.map(({ id, label }) => (
               <Tabs.Trigger key={id} value={id} className={tabClass}>

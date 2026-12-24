@@ -17,9 +17,18 @@ import { limitErrorKey, type LimitChange } from '@/lib/admin';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 import { isValidLimit } from './number-field';
 
+type Edited = Record<string, number | null>;
+
+function without(edited: Edited, rows: readonly LimitChange[]): Edited {
+  const left = { ...edited };
+  for (const { modelId } of rows) delete left[modelId];
+  return left;
+}
+
 /**
  * Unsaved numbers over the stored limits, saved in one request that names only the changed
- * models. `rows` may change at any time: a model left alone follows it.
+ * models. `rows` may change at any time: a model left alone follows it. It must be the same
+ * array for as long as nothing in it changes.
  */
 export function useLimitEdits(
   rows: readonly LimitChange[],
@@ -28,10 +37,24 @@ export function useLimitEdits(
   const t = useTranslations('admin');
   const tAll = useTranslations();
   // Only what was typed: a model left alone follows what the server has.
-  const [edited, setEdited] = useState<Record<string, number | null>>({});
+  const [edited, setEdited] = useState<Edited>({});
   // What the request in flight carries.
   const [sending, setSending] = useState<LimitChange[] | null>(null);
   const busy = sending !== null;
+
+  // A number the server has too is no edit any more, and must not outlive a later change of it.
+  // Looked for once per `rows`, and again when `checked` is cleared. A row being saved is kept
+  // until the request ends: what is saved for it is not settled.
+  const [checked, setChecked] = useState<readonly LimitChange[] | null>(rows);
+  if (checked !== rows) {
+    setChecked(rows);
+    const settled = rows.filter(
+      ({ modelId, dailyTokens }) =>
+        edited[modelId] === dailyTokens &&
+        !sending?.some((change) => change.modelId === modelId),
+    );
+    setEdited(without(edited, settled));
+  }
 
   const valueOf = ({ modelId, dailyTokens }: LimitChange) =>
     modelId in edited ? edited[modelId] : dailyTokens;
@@ -41,40 +64,29 @@ export function useLimitEdits(
   const dirty = changes.length > 0;
   const valid = changes.every((change) => isValidLimit(change.dailyTokens));
 
-  function edit({ modelId, dailyTokens }: LimitChange, value: number | null) {
-    setEdited((now) => {
-      const next = { ...now, [modelId]: value };
-      // Back to the saved number is no edit, and must not outlive a later change of it. A row
-      // being saved is kept until the request ends: what is saved for it is not settled.
-      if (value === dailyTokens && !sending?.some((c) => c.modelId === modelId)) {
-        delete next[modelId];
-      }
-      return next;
-    });
+  function edit({ modelId }: LimitChange, value: number | null) {
+    setEdited((now) => ({ ...now, [modelId]: value }));
+    setChecked(null);
   }
 
   async function submit() {
     if (busy || !dirty || !valid) return;
     setSending(changes);
-    let sent = false;
     try {
       await save(changes);
-      sent = true;
+      // Not by checking again: `rows` shows what was saved only a moment later.
+      setEdited((now) =>
+        without(
+          now,
+          changes.filter((change) => now[change.modelId] === change.dailyTokens),
+        ),
+      );
       toast.success(t('limitsSaved'));
     } catch (err) {
+      // It may have been saved all the same, and `rows` read again meanwhile.
+      setChecked(null);
       toast.error(tAll(limitErrorKey(err)));
     } finally {
-      // Of the rows just sent, forget those that now say what is saved.
-      setEdited((now) => {
-        const left = { ...now };
-        for (const { modelId, dailyTokens } of changes) {
-          const stored = sent
-            ? dailyTokens
-            : rows.find((row) => row.modelId === modelId)?.dailyTokens;
-          if (left[modelId] === stored) delete left[modelId];
-        }
-        return left;
-      });
       setSending(null);
     }
   }

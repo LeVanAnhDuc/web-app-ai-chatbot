@@ -60,7 +60,8 @@ afterEach(async () => {
   await new Promise((r) => setTimeout(r, 30));
 });
 
-const setup = (me = 'admin') => renderAdmin(() => <UserView id="u1" currentUserId={me} />);
+const setup = (me = 'admin', id = 'u1') =>
+  renderAdmin(() => <UserView id={id} currentUserId={me} />);
 const box = (name: string) => screen.findByRole('textbox', { name });
 const save = () => screen.getByRole('button', { name: t.saveLimits });
 const drop = () => screen.queryByRole('button', { name: 'Bỏ trần riêng của Nemotron' });
@@ -151,6 +152,20 @@ describe('UserView', () => {
     expect(await box('Flash')).toHaveValue('7');
   });
 
+  it('moves the bars with the saved limits, without waiting for the refetch', async () => {
+    const { user } = setup();
+    await user.type(await box('Flash'), '9000');
+    await user.click(drop()!);
+    onWrite = () => {
+      apiFetch.mockImplementation(() => new Promise(() => {}));
+    };
+    await user.click(save());
+    // 8.200 used of the new 9.000; Nemotron is back on its default, no limit.
+    expect(await screen.findByText('Còn 800 token')).toBeInTheDocument();
+    expect(screen.getByText(messages.usage.unlimited)).toBeInTheDocument();
+    expect(screen.getAllByText(t.ownLimit)).toHaveLength(1);
+  });
+
   it('shows the not-found page for an unknown id', async () => {
     apiFetch.mockRejectedValue(new ApiError(404, null));
     setup();
@@ -185,6 +200,21 @@ describe('the role of an account', () => {
     setup('u1');
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByRole('button', { name: t.grantAdmin })).toBeNull();
+  });
+
+  it('takes an id in capitals for the same account', async () => {
+    const { unmount } = setup('u1', 'U1');
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('button', { name: t.grantAdmin })).toBeNull();
+    unmount();
+    const { user } = setup('admin', 'U1');
+    await user.click(await grant());
+    onWrite = () => {
+      apiFetch.mockImplementation(() => new Promise(() => {}));
+    };
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: t.grantAdmin }));
+    expect(await screen.findByText(t.roleAdmin)).toBeInTheDocument();
   });
 
   it('asks first, naming the account and what changes', async () => {
