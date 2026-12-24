@@ -109,6 +109,8 @@ function pairOf(ids: [string, string], models: ModelInfo[]): [ModelInfo, ModelIn
 /** Latest values the (build-once) transport and the useChat callbacks need to see. */
 class LiveState {
   modelId = '';
+  /** The model in the newest request; `modelId` follows the picker, also during a turn. */
+  askedModelId = '';
   hooks: Pick<ChatViewProps, 'onConversationActivity' | 'onStreamEnd'> = {};
   private snapshot: ChatMessage[] | null = null;
   private urlSynced = false;
@@ -126,6 +128,12 @@ class LiveState {
   sync(modelId: string, hooks: LiveState['hooks']): void {
     this.modelId = modelId;
     this.hooks = hooks;
+  }
+
+  /** The model for a request that is being built. */
+  askModel(): string {
+    this.askedModelId = this.modelId;
+    return this.askedModelId;
   }
 
   /**
@@ -243,6 +251,8 @@ export function ChatView({
   const [title, setTitle] = useConversationTitle(id, initialTitle);
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
+  // `live.askedModelId` for the screen; null until the request of this turn is built.
+  const [askedModelId, setAskedModelId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   // Set while the picker is open from the error panel; `model` is what the user chose there,
   // which then resends (FR-07). Any other change of the selected model never does.
@@ -295,7 +305,11 @@ export function ChatView({
   const [transport] = useState(() =>
     createChatTransport({
       conversationId: id,
-      getModelId: () => live.modelId,
+      getModelId: () => {
+        const modelId = live.askModel();
+        setAskedModelId(modelId);
+        return modelId;
+      },
       isNew: () => live.isNew,
       projectId: project?.id,
       ready,
@@ -318,11 +332,12 @@ export function ChatView({
           if (live.edit && !live.edit.uncertain) live.failEdit('NOT_SENT');
           return;
         }
-        const usedUp = usedUpModelIds(e, [live.modelId]);
         // Another model may have been picked since the request left.
-        setFailedModelId(usedUp[0] ?? live.modelId);
+        const asked = live.askedModelId;
+        const usedUp = usedUpModelIds(e, [asked]);
+        setFailedModelId(usedUp[0] ?? asked);
         // The model is flagged so the picker can warn about it for a minute (FR-05).
-        if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(live.modelId);
+        if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(asked);
         if (live.edit) {
           const http = chatErrorStatus(e);
           const code = chatErrorCode(e);
@@ -637,6 +652,7 @@ export function ChatView({
     switching.current = null;
     setPickerOpen(false);
     setTurnedDown(false);
+    setAskedModelId(null);
     live.setSending(messageId);
     // Before any answer: a request whose response is lost may still have been stored.
     markChanged(id);
@@ -1119,6 +1135,7 @@ export function ChatView({
           older={olderPages}
           models={models}
           selected={selected}
+          asked={models.find((m) => m.id === askedModelId) ?? selected}
           status={status}
           stopped={stopped}
           failure={failure}

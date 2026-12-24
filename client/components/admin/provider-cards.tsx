@@ -9,17 +9,10 @@ import { LoadState } from '@/components/settings/load-state';
 import { Button } from '@/components/ui/button';
 import { isAccessLost, useProviderQuotas } from '@/lib/admin';
 import { formatCount } from '@/lib/format-count';
+import { formatTime } from '@/lib/format-time';
 import { cn } from '@/lib/utils';
 import { AccessLost } from './access-lost';
 import { ProviderLimitDialog, type LimitTarget } from './provider-limit-dialog';
-
-/** HH:mm in the browser's time zone. */
-const clock = (iso: string) =>
-  new Intl.DateTimeFormat('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(iso));
 
 /**
  * The dialog saves both day limits of a model, so it is only offered when both are known:
@@ -166,12 +159,13 @@ function Metric({
   onEdit(modelId: string, button: HTMLElement): void;
 }) {
   const t = useTranslations('admin');
+  const tUsage = useTranslations('usage');
   // A limit of 0 is full; without a limit there is nothing to fill.
   const share = limit === null ? 0 : limit === 0 ? 1 : Math.min(1, used / limit);
   const origin = [
     t(source === 'provider' ? 'sourceProvider' : 'sourceCounted'),
     source === 'counted' && editable && limit !== null && t('handLimit'),
-    clock(observedAt),
+    formatTime(observedAt),
   ].filter(Boolean);
   const action = t(limit === null ? 'setLimit' : 'editLimit');
 
@@ -191,13 +185,15 @@ function Metric({
         </span>
         <span>
           {limit === null
-            ? t('noKeyLimit')
+            ? editable
+              ? t('noKeyLimit')
+              : tUsage('unlimited')
             : t('remaining', { count: formatCount(Math.max(0, limit - used)) })}
         </span>
       </div>
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
         <span>{origin.join(' · ')}</span>
-        {resetsAt && <span>{t('resetsAt', { time: clock(resetsAt) })}</span>}
+        {resetsAt && <span>{t('resetsAt', { time: formatTime(resetsAt) })}</span>}
         {canEdit && modelId && (
           <button
             type="button"

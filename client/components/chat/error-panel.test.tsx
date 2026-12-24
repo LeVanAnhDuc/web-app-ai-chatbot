@@ -70,7 +70,7 @@ describe('ErrorPanel', () => {
       const onSwitchModel = vi.fn();
       show(onSwitchModel);
       const alert = screen.getByRole('alert');
-      expect(alert).toHaveTextContent('Bạn đã dùng hết hạn mức hôm nay của Gemini Flash');
+      expect(alert).toHaveTextContent('Bạn đã dùng hết hạn mức hôm nay của Gemini Flash.');
       expect(alert).toHaveTextContent(
         'Hạn mức làm mới lúc 07:00. Bạn có thể gửi câu này bằng model khác.',
       );
