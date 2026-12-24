@@ -8,5 +8,8 @@ export async function resetDb(prisma: PrismaService): Promise<void> {
     process.env.DATABASE_URL,
   );
   // Conversation and Message cascade from User (FK onDelete: Cascade chain).
-  await prisma.$executeRawUnsafe('TRUNCATE "User" CASCADE');
+  // The other three have no relation to User, so nothing cascades to them.
+  await prisma.$executeRawUnsafe(
+    'TRUNCATE "User", "ModelLimit", "ProviderLimit", "ProviderUsageDaily" CASCADE',
+  );
 }

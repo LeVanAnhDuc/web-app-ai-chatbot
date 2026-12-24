@@ -15,6 +15,8 @@ export const ERROR_CODES = [
   'LIMIT_REACHED',
   'CONVERSATION_CHANGED',
   'COMPARE_PENDING',
+  'QUOTA_EXCEEDED',
+  'OWN_ROLE',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -37,6 +39,7 @@ export const FIELD_ERROR_CODES = [
   'NAME_TAKEN',
   'SKILL_NOT_FOUND',
   'DOCUMENTS_TOO_LONG',
+  'LIMIT_INVALID',
 ] as const;
 export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
 
@@ -44,4 +47,6 @@ export interface ApiErrorBody {
   code: ErrorCode;
   fields?: Partial<Record<string, FieldErrorCode>>;
   retryAfterSeconds?: number;
+  /** QUOTA_EXCEEDED: the models that are used up. */
+  modelIds?: string[];
 }

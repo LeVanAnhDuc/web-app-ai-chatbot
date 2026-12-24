@@ -20,7 +20,7 @@ vi.mock('next/navigation', () => ({
 
 import { AppShell } from './app-shell';
 
-const user = { id: '1', email: 'minh.tran@outlook.com' };
+const user = { id: '1', email: 'minh.tran@outlook.com', role: 'user' as const };
 
 function setup() {
   render(

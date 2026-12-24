@@ -141,7 +141,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <>
-      <Sidebar user={{ id: 'u', email: 'a@b.co' }} />
+      <Sidebar user={{ id: 'u', email: 'a@b.co', role: 'user' }} />
       <header ref={setSlot} />
       <main>
         <TopBarSlotContext value={slot}>{children}</TopBarSlotContext>

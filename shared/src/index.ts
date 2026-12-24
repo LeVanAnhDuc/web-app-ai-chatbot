@@ -5,4 +5,5 @@ export * from './email';
 export * from './password';
 export * from './projects';
 export * from './settings';
+export * from './usage';
 export * from './user';
