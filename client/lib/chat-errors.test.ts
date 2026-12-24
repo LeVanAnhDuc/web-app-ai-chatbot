@@ -32,15 +32,20 @@ describe('chatErrorCode', () => {
 
 describe('usedUpModelIds', () => {
   it('reads the models a QUOTA_EXCEEDED names', () => {
-    expect(usedUpModelIds(http(429, '{"code":"QUOTA_EXCEEDED","modelIds":["a","b"]}'))).toEqual([
-      'a',
-      'b',
-    ]);
+    const body = '{"code":"QUOTA_EXCEEDED","modelIds":["a","b"]}';
+    expect(usedUpModelIds(http(429, body), ['c'])).toEqual(['a', 'b']);
   });
 
-  it('is empty for anything else', () => {
-    expect(usedUpModelIds(http(429, '{"code":"QUOTA_EXCEEDED"}'))).toEqual([]);
-    expect(usedUpModelIds(http(502, '<html>'))).toEqual([]);
-    expect(usedUpModelIds(undefined)).toEqual([]);
+  it.each([
+    http(429, '{"code":"QUOTA_EXCEEDED"}'),
+    http(429, '{"code":"QUOTA_EXCEEDED","modelIds":[]}'),
+    new Error('QUOTA_EXCEEDED'),
+  ])('falls back to the models that were asked when it names none', (error) => {
+    expect(usedUpModelIds(error, ['c'])).toEqual(['c']);
+  });
+
+  it('is empty for any other error', () => {
+    expect(usedUpModelIds(http(502, '<html>'), ['c'])).toEqual([]);
+    expect(usedUpModelIds(undefined, ['c'])).toEqual([]);
   });
 });

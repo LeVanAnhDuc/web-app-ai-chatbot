@@ -11,12 +11,15 @@ export function ComparePickers({
   usage,
   value: [first, second],
   onChange,
+  onOpen,
   onClose,
 }: {
   models: ModelInfo[];
   usage?: ModelUsage[];
   value: [ModelInfo, ModelInfo];
   onChange(ids: [string, string]): void;
+  /** The menu of either one was opened. */
+  onOpen(): void;
   onClose(): void;
 }) {
   const t = useTranslations('chat');
@@ -30,6 +33,7 @@ export function ComparePickers({
           models={models}
           usage={usage}
           value={first}
+          onOpenChange={(open) => open && onOpen()}
           onChange={(id) => onChange([id, id === second.id ? first.id : second.id])}
         />
         <span className="text-muted-foreground hidden text-sm @min-[480px]:inline">
@@ -40,6 +44,7 @@ export function ComparePickers({
           models={models}
           usage={usage}
           value={second}
+          onOpenChange={(open) => open && onOpen()}
           onChange={(id) => onChange([id === first.id ? second.id : first.id, id])}
         />
         <button

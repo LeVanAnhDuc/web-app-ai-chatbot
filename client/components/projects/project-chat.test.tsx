@@ -494,6 +494,7 @@ describe('comparing on a project page', () => {
     await waitFor(async () => expect(await box()).toHaveValue('Hỏi ngay'));
     expect(screen.getByRole('button', { name: 'Bỏ skill /dich' })).toBeInTheDocument();
     expect(error).toHaveBeenCalledExactlyOnceWith(messages.errors.NETWORK);
+    expect(screen.queryByText(c.answered)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(main().getByRole('heading', { level: 1 })).toHaveTextContent('Luận văn thạc sĩ');
 

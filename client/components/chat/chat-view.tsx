@@ -30,6 +30,7 @@ import {
   NotSentError,
   type ChatMessage,
 } from '@/lib/chat-transport';
+import { isSigningOut } from '@/lib/conversations';
 import { quotaResetTime } from '@/lib/format-time';
 import { initialModel, lastAnswerModel } from '@/lib/initial-model';
 import { messageText } from '@/lib/message-text';
@@ -317,7 +318,7 @@ export function ChatView({
           if (live.edit && !live.edit.uncertain) live.failEdit('NOT_SENT');
           return;
         }
-        const usedUp = usedUpModelIds(e);
+        const usedUp = usedUpModelIds(e, [live.modelId]);
         // Another model may have been picked since the request left.
         setFailedModelId(usedUp[0] ?? live.modelId);
         // The model is flagged so the picker can warn about it for a minute (FR-05).
@@ -601,6 +602,8 @@ export function ChatView({
   const busy = status === 'submitted' || status === 'streaming' || compareRunning;
   const [wasBusy, setWasBusy] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  // A comparison that was turned down and dealt with: it ended without an answer or an error.
+  const [turnedDown, setTurnedDown] = useState(false);
   if (busy !== wasBusy) {
     setWasBusy(busy);
     setAnnouncement(
@@ -608,7 +611,7 @@ export function ChatView({
         ? t('answering')
         : waitingForPick
           ? t('compareReady')
-          : error || stopped || compare.failure
+          : error || stopped || compare.failure || turnedDown
             ? ''
             : t('answered'),
     );
@@ -616,8 +619,16 @@ export function ChatView({
 
   // However a turn ended, it may have used tokens.
   useEffect(() => {
-    if (busy) return () => void qc.invalidateQueries({ queryKey: usageTodayKey });
+    if (!busy) return;
+    return () => {
+      if (!isSigningOut(qc)) void qc.invalidateQueries({ queryKey: usageTodayKey });
+    };
   }, [busy, qc]);
+  /** A picker opens: the server may have recorded a stopped turn only after the fetch above. */
+  function refreshUsage() {
+    if (isSigningOut(qc)) return;
+    void qc.invalidateQueries({ queryKey: usageTodayKey }, { cancelRefetch: false });
+  }
 
   const canSend = !busy && selected !== null;
 
@@ -625,6 +636,7 @@ export function ChatView({
   function startRequest(messageId: string | null) {
     switching.current = null;
     setPickerOpen(false);
+    setTurnedDown(false);
     live.setSending(messageId);
     // Before any answer: a request whose response is lost may still have been stored.
     markChanged(id);
@@ -692,7 +704,10 @@ export function ChatView({
         live.markAccepted(id);
       },
       onReady: (answers) => setMessages((now) => [...now, ...answers]),
-      onRefused: (refusal) => comparisonRefused(question, refusal, again),
+      onRefused: (refusal) => {
+        setTurnedDown(true);
+        return comparisonRefused(question, refusal, again);
+      },
     });
     settleSent();
     // Stopped before the server answered: it may have stored the question all the same.
@@ -701,7 +716,7 @@ export function ChatView({
 
   /** See `CompareCallbacks.onRefused`. Nothing typed is lost whatever the reason is. */
   async function comparisonRefused(
-    { message }: CompareQuestion,
+    { message, modelIds }: CompareQuestion,
     refusal: unknown,
     again: boolean,
   ): Promise<true | CompareFailure> {
@@ -714,7 +729,7 @@ export function ChatView({
       return true;
     }
     if (code === 'QUOTA_EXCEEDED') {
-      toastUsedUp(usedUpModelIds(refusal));
+      toastUsedUp(usedUpModelIds(refusal, modelIds));
       if (!again) takeOff(text); // else it may be stored, so it stays
       return true;
     }
@@ -919,6 +934,7 @@ export function ChatView({
     setCompareIds(null); // the picker of one model takes the place of the two
     switching.current = { model: null };
     setPickerOpen(true);
+    refreshUsage();
   }
 
   function pickModel(modelId: string) {
@@ -934,6 +950,7 @@ export function ChatView({
   // Radix reports the choice first, then that the menu closed.
   function onPickerOpenChange(open: boolean) {
     setPickerOpen(open);
+    if (open) refreshUsage();
     if (!open && switching.current?.model === null) switching.current = null;
   }
 
@@ -988,6 +1005,7 @@ export function ChatView({
       usage={usage}
       value={comparing}
       onChange={setCompareIds}
+      onOpen={refreshUsage}
       onClose={() => {
         setCompareIds(null);
         focusComposer();

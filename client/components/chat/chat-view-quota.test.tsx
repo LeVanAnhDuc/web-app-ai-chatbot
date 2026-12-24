@@ -6,6 +6,7 @@ import type { CompareEvent, ModelInfo, ModelUsage } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import type { ChatMessage } from '@/lib/chat-transport';
+import { markSigningOut } from '@/lib/conversations';
 import { isRateLimited } from '@/lib/rate-limited-models';
 
 const model = (id: string, provider: ModelInfo['provider'], label: string): ModelInfo => ({
@@ -56,8 +57,23 @@ const answer = (text: string) =>
     { type: 'finish' },
   ]);
 
+const pair: CompareEvent[] = [
+  {
+    type: 'start',
+    compareId: 'c1',
+    sides: [
+      { messageId: 'l', modelId: A.id },
+      { messageId: 'r', modelId: B.id },
+    ],
+  },
+  { type: 'delta', side: 0, text: 'câu l' },
+  { type: 'end', side: 0, status: 'complete' },
+  { type: 'end', side: 1, status: 'error', errorCode: 'PROVIDER_TIMEOUT' },
+  { type: 'done' },
+];
+
 const fetchMock = vi.fn();
-const usage = vi.fn<() => Response>();
+const usage = vi.fn<() => Response | Promise<Response>>();
 /** What `/chat` and `/chat/compare` answer, in turn. */
 let answers: ((init: RequestInit) => Response | Promise<Response>)[];
 
@@ -104,12 +120,12 @@ const reply = (id: string): ChatMessage => ({
 });
 const STORED = [user('u1'), reply('a1'), user('u2'), reply('a2')];
 
+let qc: QueryClient;
 function setup(initial: ChatMessage[] = []) {
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={qc}>
         <ChatView
           id={crypto.randomUUID()}
           initialMessages={initial}
@@ -126,6 +142,11 @@ type U = ReturnType<typeof setup>;
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const box = () => screen.getByRole('textbox', { name: t.composerLabel });
+const announced = () =>
+  screen
+    .getAllByRole('status')
+    .map((el) => el.textContent)
+    .join('');
 const bodies = () =>
   fetchMock.mock.calls
     .filter((c) => /\/chat(\/compare)?$/.test(String(c[0])))
@@ -177,6 +198,19 @@ describe('ChatView: daily quota used up (FR-22)', () => {
     await u.click(button(t.switchModel));
     await choose(u, /Model B/);
     expect(await screen.findByText('đáp mới')).toBeInTheDocument();
+    expect(bodies()[1].modelId).toBe(B.id);
+  });
+
+  it('sends with the model chosen by hand before the button, for a provider error too', async () => {
+    answers = [() => json({ code: 'PROVIDER_TIMEOUT' }, 504), () => answer('đáp mới')];
+    const u = setup();
+    await u.type(box(), 'hỏi gì{Enter}');
+    await screen.findByRole('alert');
+    await u.click(button(/^Model A/));
+    await choose(u, /Model B/);
+    await u.click(button(t.switchModel));
+    await choose(u, /Model B/);
+    await screen.findByText('đáp mới');
     expect(bodies()[1].modelId).toBe(B.id);
   });
 
@@ -239,6 +273,19 @@ describe('ChatView: daily quota used up (FR-22)', () => {
     expect(third.replaceFrom).toBe('u2');
   });
 
+  it('names the model that was asked when the refusal names none', async () => {
+    answers = [() => refused()];
+    const u = setup(STORED);
+    await u.click(screen.getAllByRole('button', { name: t.edit })[0]!);
+    await u.type(screen.getByRole('textbox', { name: t.edit }), '!{Enter}');
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Bạn đã dùng hết hạn mức hôm nay của Model A',
+        expect.anything(),
+      ),
+    );
+  });
+
   it('a refused regenerate gives the old answer back', async () => {
     answers = [() => refused(A.id), () => answer('đáp mới')];
     const u = setup(STORED);
@@ -273,8 +320,11 @@ describe('ChatView: daily quota used up (FR-22)', () => {
       expect(modelsState.retry).not.toHaveBeenCalled();
     });
 
-    it('names both models when both are used up', async () => {
-      answers = [() => refused(A.id, B.id)];
+    it.each([
+      ['both are used up', [A.id, B.id]],
+      ['the refusal names none', []],
+    ])('names both models when %s', async (_, modelIds) => {
+      answers = [() => refused(...modelIds)];
       const u = setup();
       await turnOnCompare(u);
       await u.type(box(), 'câu này{Enter}');
@@ -284,6 +334,36 @@ describe('ChatView: daily quota used up (FR-22)', () => {
           expect.anything(),
         ),
       );
+    });
+
+    it.each([
+      ['QUOTA_EXCEEDED', () => refused(A.id)],
+      [
+        'MODEL_UNAVAILABLE',
+        () => json({ code: 'VALIDATION_FAILED', fields: { modelIds: 'MODEL_UNAVAILABLE' } }, 400),
+      ],
+      [
+        'SKILL_NOT_FOUND',
+        () => json({ code: 'VALIDATION_FAILED', fields: { skillId: 'SKILL_NOT_FOUND' } }, 400),
+      ],
+    ])('a refusal is not announced as an answer: %s', async (_, respond) => {
+      answers = [respond];
+      const u = setup(STORED);
+      await turnOnCompare(u);
+      await u.type(box(), 'câu này{Enter}');
+      await waitFor(() => expect(box()).toHaveValue('câu này'));
+      expect(announced()).toBe('');
+    });
+
+    it('answers that come after a refusal are announced', async () => {
+      answers = [() => refused(A.id), () => sse(pair)];
+      const u = setup();
+      await turnOnCompare(u);
+      await u.type(box(), 'câu này{Enter}');
+      await waitFor(() => expect(box()).toHaveValue('câu này'));
+      await u.type(box(), '{Enter}');
+      await screen.findByText('câu l');
+      await waitFor(() => expect(announced()).toBe(t.compareReady));
     });
 
     it('asked again, the question may be stored: it stays on screen', async () => {
@@ -328,20 +408,6 @@ describe('ChatView: what is left today', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  const pair: CompareEvent[] = [
-    {
-      type: 'start',
-      compareId: 'c1',
-      sides: [
-        { messageId: 'l', modelId: A.id },
-        { messageId: 'r', modelId: B.id },
-      ],
-    },
-    { type: 'delta', side: 0, text: 'câu l' },
-    { type: 'end', side: 0, status: 'complete' },
-    { type: 'end', side: 1, status: 'error', errorCode: 'PROVIDER_TIMEOUT' },
-    { type: 'done' },
-  ];
   it.each([
     ['complete', () => answer('đáp mới')],
     ['failed', () => sse([{ type: 'start' }, { type: 'error', errorText: 'PROVIDER_TIMEOUT' }])],
@@ -357,6 +423,55 @@ describe('ChatView: what is left today', () => {
     expect(usage).toHaveBeenCalledTimes(1);
     await act(async () => go());
     await waitFor(() => expect(usage).toHaveBeenCalledTimes(2));
+  });
+
+  it('is fetched again when a picker opens, once at a time', async () => {
+    const u = setup();
+    await waitFor(() => expect(usage).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+    await u.click(button(/^Model A/));
+    await waitFor(() => expect(usage).toHaveBeenCalledTimes(2));
+    await u.keyboard('{Escape}');
+    expect(usage).toHaveBeenCalledTimes(2);
+
+    await turnOnCompare(u);
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+    let finish!: (r: Response) => void;
+    usage.mockImplementation(() => new Promise<Response>((resolve) => (finish = resolve)));
+    await u.click(button(new RegExp(`^${t.compareFirst}`)));
+    await waitFor(() => expect(usage).toHaveBeenCalledTimes(3));
+    await u.keyboard('{Escape}');
+    await u.click(button(new RegExp(`^${t.compareSecond}`)));
+    await screen.findByRole('menu');
+    expect(usage).toHaveBeenCalledTimes(3);
+    await act(async () => finish(json({ resetsAt: '2099-01-01T00:00:00.000Z', models: [] })));
+  });
+
+  it('is fetched again when the error panel opens the picker', async () => {
+    answers = [() => refused(A.id)];
+    const u = setup();
+    await u.type(box(), 'hỏi gì{Enter}');
+    await screen.findByRole('alert');
+    await waitFor(() => expect(usage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+    await u.click(button(t.switchModel));
+    await waitFor(() => expect(usage).toHaveBeenCalledTimes(3));
+  });
+
+  it('is not fetched any more once signed out', async () => {
+    let go!: () => void;
+    answers = [() => new Promise<Response>((resolve) => (go = () => resolve(answer('đáp mới'))))];
+    const u = setup();
+    await u.type(box(), 'hỏi gì{Enter}');
+    await waitFor(() => expect(bodies()).toHaveLength(1));
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    markSigningOut(qc);
+    await act(async () => go());
+    await screen.findByText('đáp mới');
+    await u.click(button(/^Model A/));
+    await screen.findByRole('menu');
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(usage).toHaveBeenCalledTimes(1);
   });
 
   it('is fetched again after a stop', async () => {

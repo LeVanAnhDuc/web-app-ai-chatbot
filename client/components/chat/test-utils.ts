@@ -8,7 +8,7 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
  */
 export function withUsage(
   fetchMock: Fetch,
-  usage: () => Response = () =>
+  usage: () => Response | Promise<Response> = () =>
     new Response(JSON.stringify({ resetsAt: '2099-01-01T00:00:00.000Z', models: [] } satisfies UsageToday)),
 ): Fetch {
   return async (url, init) =>
