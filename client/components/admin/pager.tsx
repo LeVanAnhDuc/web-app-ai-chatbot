@@ -32,7 +32,8 @@ export function Pager({
   onSize,
 }: {
   page: number;
-  pages: number;
+  /** null while unknown: only the current page is named, and the only way is back. */
+  pages: number | null;
   size: number;
   /** Which rows are on screen; read out when it changes. */
   range: string;
@@ -43,7 +44,7 @@ export function Pager({
 
   // aria-disabled, not disabled: the arrow that reaches the end must keep the focus.
   const arrow = (to: number, label: string, icon: ReactNode) => {
-    const off = to < 1 || to > pages;
+    const off = to < 1 || to > (pages ?? page);
     return (
       <button
         type="button"
@@ -82,10 +83,12 @@ export function Pager({
           <ChevronLeft aria-hidden="true" className="size-4" />,
         )}
         <span className="min-w-11 text-center tabular-nums min-[700px]:hidden">
-          {t('pageOf', { page: formatCount(page), pages: formatCount(pages) })}
+          {pages === null
+            ? formatCount(page)
+            : t('pageOf', { page: formatCount(page), pages: formatCount(pages) })}
         </span>
         <ul className="hidden items-center gap-0.5 min-[700px]:flex">
-          {pageSlots(page, pages).map((slot, i) =>
+          {(pages === null ? [page] : pageSlots(page, pages)).map((slot, i) =>
             slot === null ? (
               <li key={`gap-${i}`} aria-hidden="true" className="w-6 text-center">
                 …

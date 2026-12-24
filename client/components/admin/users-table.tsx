@@ -79,15 +79,18 @@ export function UsersTable() {
   const search = useSearchText(q, (next) => replaceUrl(usersUrl({ q: next, page: 1, size })));
   const { data, isPlaceholderData } = query;
   // Outlives a page that fails to load, so the pager can still lead away from it.
-  const [total, setTotal] = useState(0);
-  if (data && data.total !== total) setTotal(data.total);
-  const inTotal = Math.max(1, Math.ceil((data?.total ?? total) / size));
-  const pages = data ? inTotal : Math.max(inTotal, page);
+  const [counted, setCounted] = useState<{ q: string; total: number } | null>(null);
+  if (data && (data.q !== counted?.q || data.total !== counted.total)) {
+    setCounted({ q: data.q, total: data.total });
+  }
+  // Another search's total says nothing about this one: null until its own has arrived.
+  const pages =
+    counted?.q === q.trim() ? Math.max(1, Math.ceil(counted.total / size)) : null;
 
-  const pastEnd = data !== undefined && !isPlaceholderData && page > pages;
+  const lastPage = data && !isPlaceholderData && pages !== null && page > pages ? pages : null;
   useEffect(() => {
-    if (pastEnd) replaceUrl(usersUrl({ q, page: pages, size }));
-  }, [pastEnd, q, pages, size]);
+    if (lastPage !== null) replaceUrl(usersUrl({ q, page: lastPage, size }));
+  }, [q, lastPage, size]);
 
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -161,7 +164,7 @@ export function UsersTable() {
         )}
       </div>
       <Pager
-        page={Math.min(page, pages)}
+        page={pages === null ? page : Math.min(page, pages)}
         pages={pages}
         size={size}
         range={range()}
