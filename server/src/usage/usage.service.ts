@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MODELS } from '../ai/models.config.js';
+import { ApiException } from '../common/api-exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { pacificDay, utcDay } from './days.js';
 
@@ -21,12 +22,73 @@ export interface UsageEntry {
   usage: CallUsage;
 }
 
+/**
+ * The codes of a failed query, never its message or values (NFR-SEC-02). Raw SQL
+ * always fails with P2010; the database's own code behind it says why.
+ */
+function errorCodes(err: unknown): string {
+  const { code, meta } = (err ?? {}) as {
+    code?: unknown;
+    meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } };
+  };
+  const codes = [code, meta?.driverAdapterError?.cause?.originalCode];
+  return codes.filter((c) => typeof c === 'string').join(' ') || 'unknown';
+}
+
 /** Counts per day, never per call (ADR-0012). */
 @Injectable()
 export class UsageService {
   private readonly logger = new Logger('UsageService');
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Refuses a turn when the user has used up one of its models for the UTC day of
+   * `now`. A soft limit: a turn that starts below it may end above (ADR-0012).
+   */
+  async assertWithinQuota(
+    userId: string,
+    modelIds: string[],
+    now: Date,
+  ): Promise<void> {
+    const [limits, rows] = await Promise.all([
+      this.limitsFor(userId),
+      this.prisma.usageDaily.findMany({
+        where: {
+          userId,
+          day: new Date(utcDay(now)),
+          modelId: { in: modelIds },
+        },
+      }),
+    ]);
+    const used = new Map(
+      rows.map((r) => [r.modelId, r.inputTokens + r.outputTokens]),
+    );
+    const usedUp = modelIds.filter((id) => {
+      const limit = limits.get(id);
+      return limit !== undefined && (used.get(id) ?? 0n) >= limit;
+    });
+    if (usedUp.length > 0) {
+      throw new ApiException(429, {
+        code: 'QUOTA_EXCEEDED',
+        modelIds: usedUp,
+      });
+    }
+  }
+
+  /**
+   * Daily tokens by model: the user's own limit, else the default. A model that
+   * is not in the map has no limit.
+   */
+  async limitsFor(userId: string): Promise<Map<string, number>> {
+    const [defaults, own] = await Promise.all([
+      this.prisma.modelLimit.findMany(),
+      this.prisma.userModelLimit.findMany({ where: { userId } }),
+    ]);
+    return new Map(
+      [...defaults, ...own].map((l) => [l.modelId, l.dailyTokens]),
+    );
+  }
 
   /**
    * Adds one model call to the counters. Never throws: a count that is lost must
@@ -45,10 +107,7 @@ export class UsageService {
     try {
       await write;
     } catch (err) {
-      const code = (err as { code?: unknown } | null)?.code;
-      this.logger.error(
-        `could not count usage (${typeof code === 'string' ? code : 'unknown'})`,
-      );
+      this.logger.error(`could not count usage (${errorCodes(err)})`);
     }
   }
 

@@ -41,6 +41,8 @@ export class CompareService {
     const [a, b] = body.modelIds;
     const first = this.chat.resolveModel(a, 'modelIds');
     const second = this.chat.resolveModel(b, 'modelIds');
+    // Before anything is stored (invariant 24).
+    await this.usage.assertWithinQuota(userId, [a, b], startedAt);
     // Both answer the very same history, so the smaller budget counts.
     const contextChars = Math.min(
       first.config.contextChars,

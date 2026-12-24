@@ -85,9 +85,9 @@ export class ChatService {
   }
 
   /**
-   * Design 5.3, in order: validate -> ownership -> lock -> save/answer. Anything
-   * thrown before the stream starts becomes a JSON error; once it has started
-   * the outcome is persisted and reported inside the stream.
+   * Design 5.3, in order: validate -> quota -> ownership -> lock -> save/answer.
+   * Anything thrown before the stream starts becomes a JSON error; once it has
+   * started the outcome is persisted and reported inside the stream.
    */
   async handle(
     userId: string,
@@ -97,6 +97,8 @@ export class ChatService {
     const startedAt = new Date();
     const { modelId } = body;
     const { config, model } = this.resolveModel(modelId, 'modelId');
+    // Before anything is stored, edited or deleted (invariant 24).
+    await this.usage.assertWithinQuota(userId, [modelId], startedAt);
     await this.runTurn(userId, body, config.contextChars, (turn) =>
       this.answer(res, { ...turn, modelId, model, userId, startedAt }),
     );
