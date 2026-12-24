@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
+import { ProviderDot } from '@/components/chat/provider-dot';
 import { LoadState } from '@/components/settings/load-state';
 import {
   AlertDialog,
@@ -23,10 +24,8 @@ import {
   type AdminLimits,
 } from '@/lib/admin';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
-import { cn } from '@/lib/utils';
 import { AccessLost } from './access-lost';
 import { isValidLimit, NumberField } from './number-field';
-import { providerDot } from './provider-dot';
 
 export function LimitsForm() {
   const t = useTranslations('admin');
@@ -65,6 +64,16 @@ function Form({ saved: { limits, customAccounts } }: { saved: AdminLimits }) {
   const valid = changes.every((change) => isValidLimit(change.dailyTokens));
   const guard = useLeaveGuard(dirty);
 
+  function edit({ modelId, dailyTokens }: AdminLimits['limits'][number], value: number | null) {
+    setEdited((now) => {
+      const next = { ...now, [modelId]: value };
+      // Back to the saved number is no edit, and must not outlive a later change of it.
+      // Not while saving: the saved number is about to become the one that was sent.
+      if (value === dailyTokens && !busy) delete next[modelId];
+      return next;
+    });
+  }
+
   async function submit() {
     if (busy || !dirty || !valid) return;
     setBusy(true);
@@ -102,17 +111,14 @@ function Form({ saved: { limits, customAccounts } }: { saved: AdminLimits }) {
             className="grid gap-2.5 px-4 py-3.5 min-[700px]:grid-cols-[1fr_260px] min-[700px]:items-center"
           >
             <Label htmlFor={`${id}-${row.modelId}`} className="gap-2">
-              <span
-                aria-hidden="true"
-                className={cn('size-2.5 flex-none rounded-full', providerDot[row.provider])}
-              />
+              <ProviderDot provider={row.provider} className="size-2.5" />
               {row.label}
             </Label>
             <NumberField
               id={`${id}-${row.modelId}`}
               unit={t('unit')}
               value={valueOf(row.modelId, row.dailyTokens)}
-              onChange={(value) => setEdited((now) => ({ ...now, [row.modelId]: value }))}
+              onChange={(value) => edit(row, value)}
             />
           </div>
         ))}

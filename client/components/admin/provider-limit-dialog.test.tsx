@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ProviderQuota, QuotaMetric } from '@ai-chatbot/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
@@ -98,6 +98,19 @@ describe('the limit of a key', () => {
     await user.clear(requests);
     await user.type(requests, '1000000001');
     expect(save).toBeDisabled();
+  });
+
+  it('sends once however often it is submitted', async () => {
+    let done = () => {};
+    onWrite = () => new Promise<void>((resolve) => (done = resolve));
+    const { save } = await open();
+    const form = save.closest('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(writes()).toHaveLength(1);
+    expect(save).toBeDisabled();
+    await act(async () => done());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('stays open and says why when the server refuses', async () => {

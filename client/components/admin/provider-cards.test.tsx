@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import type { ProviderQuota, QuotaMetric } from '@ai-chatbot/shared';
+import type { ProviderId, ProviderQuota, QuotaMetric } from '@ai-chatbot/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 
@@ -105,6 +105,36 @@ describe('ProviderCards', () => {
     setup();
     expect(await screen.findByText('Request mỗi ngày · Flash')).toBeInTheDocument();
     expect(screen.getByText('Request mỗi phút · Pro')).toBeInTheDocument();
+  });
+
+  it('still draws a provider this client has never heard of', async () => {
+    providers = [{ ...openrouter, provider: 'mistral' as ProviderId }];
+    setup();
+    const unknown = await card('mistral');
+    expect(unknown.getByText('23')).toBeInTheDocument();
+    const dot = screen.getByRole('region').querySelector('[data-provider="mistral"]');
+    expect(dot).toHaveClass('bg-muted-foreground');
+  });
+
+  it('offers to edit only the day limits of a model that has both', async () => {
+    providers = [
+      {
+        ...gemini,
+        metrics: [
+          metric({ modelId: 'a', modelLabel: 'Flash', editable: true }),
+          metric({ modelId: 'a', modelLabel: 'Flash', kind: 'tokens', editable: true }),
+          metric({ modelId: 'a', modelLabel: 'Flash', window: 'minute', editable: true }),
+          metric({ modelId: 'b', modelLabel: 'Pro', editable: true }),
+        ],
+      },
+    ];
+    setup();
+    await card('Gemini');
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Đặt trần: Request mỗi ngày · Flash',
+      'Đặt trần: Token mỗi ngày · Flash',
+      null, // "Cập nhật"
+    ]);
   });
 
   it('says which card has no numbers, and keeps the others', async () => {

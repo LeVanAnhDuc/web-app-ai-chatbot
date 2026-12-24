@@ -1,7 +1,13 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import type { ChangeEvent, ComponentProps, KeyboardEvent } from 'react';
+import {
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type ComponentProps,
+  type KeyboardEvent,
+} from 'react';
 import { LIMIT_TOKENS_MAX } from '@ai-chatbot/shared';
 import { Input } from '@/components/ui/input';
 import { formatCount } from '@/lib/format-count';
@@ -9,6 +15,8 @@ import { cn } from '@/lib/utils';
 
 /** Longer than any limit, short enough to stay an exact number. */
 const MAX_DIGITS = 12;
+/** What a paste may be: plain digits, or thousands groups split by all dots or all commas. */
+const PASTEABLE = /^(?:\d+|\d{1,3}([.,])\d{3}(?:\1\d{3})*)$/;
 
 export function isValidLimit(value: number | null): boolean {
   return value === null || value <= LIMIT_TOKENS_MAX;
@@ -42,17 +50,21 @@ export function NumberField({
   unit,
   className,
   onKeyDown,
+  onPaste,
+  onBlur,
   ...props
 }: NumberFieldProps) {
   const t = useTranslations('errors');
-  const text = value === null ? '' : formatCount(value);
+  // The text while editing: it keeps leading zeros, so that the first digit can be replaced.
+  const [draft, setDraft] = useState<{ text: string; value: number | null } | null>(null);
+  // A number set from outside replaces what was being edited.
+  if (draft && draft.value !== value) setDraft(null);
+  const text = draft?.value === value ? draft.text : value === null ? '' : formatCount(value);
   const invalid = !isValidLimit(value);
   const describedBy = [unit && `${id}-unit`, invalid && `${id}-error`].filter(Boolean).join(' ');
 
-  function change(e: ChangeEvent<HTMLInputElement>) {
-    const input = e.target;
-    const raw = input.value;
-    const caret = input.selectionStart ?? raw.length;
+  /** Takes `raw` as the new content of the box, with the caret at `caret` in it. */
+  function apply(input: HTMLInputElement, raw: string, caret: number) {
     const digits = raw.replace(/\./g, '');
     if (!/^\d*$/.test(digits) || digits.length > MAX_DIGITS) {
       // Put the text back, with the caret where it was before the refused characters.
@@ -62,13 +74,30 @@ export function NumberField({
       return;
     }
     const next = digits === '' ? null : Number(digits);
-    const grouped = next === null ? '' : formatCount(next);
-    // Leading zeros are dropped, so they no longer count towards the caret.
-    const dropped = digits.length - digitsIn(grouped);
-    const at = caretAfter(grouped, Math.max(0, digitsIn(raw.slice(0, caret)) - dropped));
+    const grouped = formatCount(digits);
+    const at = caretAfter(grouped, digitsIn(raw.slice(0, caret)));
     input.value = grouped;
     input.setSelectionRange(at, at);
+    setDraft({ text: grouped, value: next });
     onChange(next);
+  }
+
+  function change(e: ChangeEvent<HTMLInputElement>) {
+    const { value: raw, selectionStart } = e.target;
+    apply(e.target, raw, selectionStart ?? raw.length);
+  }
+
+  /** A pasted "1.5" must be refused, not read as 15. */
+  function paste(e: ClipboardEvent<HTMLInputElement>) {
+    onPaste?.(e);
+    e.preventDefault();
+    const pasted = e.clipboardData.getData('text').trim();
+    if (!PASTEABLE.test(pasted)) return;
+    const input = e.currentTarget;
+    const digits = pasted.replace(/[.,]/g, '');
+    const start = input.selectionStart ?? text.length;
+    const end = input.selectionEnd ?? start;
+    apply(input, text.slice(0, start) + digits + text.slice(end), start + digits.length);
   }
 
   /** Deleting a separator would change nothing, so step over it and delete the digit. */
@@ -95,6 +124,11 @@ export function NumberField({
           value={text}
           onChange={change}
           onKeyDown={keyDown}
+          onPaste={paste}
+          onBlur={(e) => {
+            setDraft(null);
+            onBlur?.(e);
+          }}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy || undefined}
         />

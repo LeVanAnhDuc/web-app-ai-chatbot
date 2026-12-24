@@ -8,13 +8,16 @@ const DOT_CLASS: Record<ProviderId, string> = {
   openrouter: 'bg-provider-openrouter',
 };
 
-/** Decorative: the provider name is always written next to it. */
+/**
+ * Decorative: the provider name is always written next to it. The server may know a provider
+ * before this client does; that one gets a neutral dot.
+ */
 export function ProviderDot({ provider, className }: { provider: ProviderId; className?: string }) {
   return (
     <span
       aria-hidden="true"
       data-provider={provider}
-      className={cn('inline-block size-2 shrink-0 rounded-full', DOT_CLASS[provider], className)}
+      className={cn('inline-block size-2 shrink-0 rounded-full', DOT_CLASS[provider] ?? 'bg-muted-foreground', className)}
     />
   );
 }

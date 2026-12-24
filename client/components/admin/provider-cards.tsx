@@ -4,13 +4,13 @@ import { RefreshCw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useRef, useState } from 'react';
 import type { ProviderQuota, QuotaMetric } from '@ai-chatbot/shared';
+import { ProviderDot } from '@/components/chat/provider-dot';
 import { LoadState } from '@/components/settings/load-state';
 import { Button } from '@/components/ui/button';
 import { isAccessLost, useProviderQuotas } from '@/lib/admin';
 import { formatCount } from '@/lib/format-count';
 import { cn } from '@/lib/utils';
 import { AccessLost } from './access-lost';
-import { providerDot } from './provider-dot';
 import { ProviderLimitDialog, type LimitTarget } from './provider-limit-dialog';
 
 /** HH:mm in the browser's time zone. */
@@ -20,6 +20,16 @@ const clock = (iso: string) =>
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(iso));
+
+/**
+ * The dialog saves both day limits of a model, so it is only offered when both are known:
+ * saving with one missing would clear it.
+ */
+function canEdit(metrics: QuotaMetric[], { editable, window, modelId }: QuotaMetric): boolean {
+  if (!editable || window !== 'day' || !modelId) return false;
+  const day = metrics.filter((m) => m.modelId === modelId && m.window === 'day');
+  return (['requests', 'tokens'] as const).every((kind) => day.some((m) => m.kind === kind));
+}
 
 /** The key's limits of one model as they are now: the dialog edits both at once. */
 function limitTarget(metrics: QuotaMetric[], modelId: string): LimitTarget {
@@ -116,11 +126,8 @@ function Card({
   return (
     <section aria-labelledby={headingId} className="border-border bg-surface rounded-md border p-4">
       <h2 id={headingId} className="mb-3 flex items-center gap-2 text-base font-semibold">
-        <span
-          aria-hidden="true"
-          className={cn('size-2.5 flex-none rounded-full', providerDot[quota.provider])}
-        />
-        {tProviders(quota.provider)}
+        <ProviderDot provider={quota.provider} className="size-2.5" />
+        {tProviders.has(quota.provider) ? tProviders(quota.provider) : quota.provider}
       </h2>
       {quota.status === 'unavailable' ? (
         <p className="text-muted-foreground text-sm">{t('unavailable')}</p>
@@ -135,6 +142,7 @@ function Card({
               <Metric
                 key={`${m.modelId}-${m.kind}-${m.window}`}
                 metric={m}
+                canEdit={canEdit(quota.metrics, m)}
                 name={model ? `${name} · ${model}` : name}
                 onEdit={onEdit}
               />
@@ -148,10 +156,12 @@ function Card({
 
 function Metric({
   metric: { used, limit, source, observedAt, resetsAt, editable, modelId },
+  canEdit,
   name,
   onEdit,
 }: {
   metric: QuotaMetric;
+  canEdit: boolean;
   name: string;
   onEdit(modelId: string, button: HTMLElement): void;
 }) {
@@ -188,7 +198,7 @@ function Metric({
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 text-xs">
         <span>{origin.join(' · ')}</span>
         {resetsAt && <span>{t('resetsAt', { time: clock(resetsAt) })}</span>}
-        {editable && modelId && (
+        {canEdit && modelId && (
           <button
             type="button"
             aria-label={t('limitButton', { action, metric: name })}

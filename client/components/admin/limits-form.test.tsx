@@ -1,4 +1,5 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { QueryClient } from '@tanstack/react-query';
 import type { ModelLimitRow } from '@ai-chatbot/shared';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -118,6 +119,60 @@ describe('LimitsForm', () => {
     apiFetch.mockRejectedValue(new ApiError(404, null));
     await user.click(save());
     expect(await screen.findByText(t.accessLost)).toBeInTheDocument();
+  });
+
+  /** What a refetch does after someone else changed the limits. */
+  const changedElsewhere = async (qc: QueryClient, flash: number) => {
+    limits = [{ ...rows[0], dailyTokens: flash }, rows[1]];
+    await act(() => qc.invalidateQueries());
+  };
+
+  it('a refetch moves the untouched boxes and leaves the unsaved ones', async () => {
+    const { user, qc } = setup();
+    await user.type(await box('Nemotron'), '7');
+    await changedElsewhere(qc, 60_000);
+    await waitFor(async () => expect(await box('Flash')).toHaveValue('60.000'));
+    expect(await box('Nemotron')).toHaveValue('7');
+    await user.click(save());
+    expect(writes()[0][1]?.body).toBe(
+      JSON.stringify({ limits: [{ modelId: 'o', dailyTokens: 7 }] }),
+    );
+  });
+
+  it('does not hold on to a number typed back to the saved one', async () => {
+    const { user, qc } = setup();
+    await user.type(await box('Flash'), '1');
+    await user.type(await box('Flash'), '{Backspace}');
+    expect(save()).toBeDisabled();
+    await changedElsewhere(qc, 60_000);
+    await waitFor(async () => expect(await box('Flash')).toHaveValue('60.000'));
+    expect(save()).toBeDisabled();
+  });
+
+  it('sends once however often it is submitted', async () => {
+    let done = () => {};
+    onWrite = () => new Promise<void>((resolve) => (done = resolve));
+    const { user } = setup();
+    await user.type(await box('Nemotron'), '7');
+    const form = save().closest('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(writes()).toHaveLength(1);
+    expect(save()).toBeDisabled();
+    await act(async () => done());
+  });
+
+  it('keeps a number typed back while the save is on its way', async () => {
+    let done = () => {};
+    onWrite = () => new Promise<void>((resolve) => (done = resolve));
+    const { user } = setup();
+    await user.type(await box('Nemotron'), '7');
+    await user.click(save());
+    await user.clear(await box('Nemotron'));
+    limits = [rows[0], { ...rows[1], dailyTokens: 7 }];
+    await act(async () => done());
+    expect(await box('Nemotron')).toHaveValue('');
+    expect(save()).toBeEnabled();
   });
 
   it('asks before leaving with unsaved limits', async () => {

@@ -15,6 +15,7 @@ export function renderAdmin(node: () => ReactNode) {
   const view = render(page());
   return {
     ...view,
+    qc,
     update: () => view.rerender(page()),
     user: userEvent.setup({ delay: null }),
   };

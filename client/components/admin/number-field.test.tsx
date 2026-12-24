@@ -25,11 +25,12 @@ function setup(initial: number | null = null) {
       </>
     );
   }
-  render(
+  const page = (
     <NextIntlClientProvider locale="vi" messages={messages}>
       <Host />
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
+  render(page);
   const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Trần' });
   return { box, onChange, user: userEvent.setup({ delay: null }) };
 }
@@ -92,6 +93,51 @@ describe('NumberField', () => {
     expect(box.selectionStart).toBe(1);
   });
 
+  it('keeps leading zeros while editing, so the first digit can be replaced', async () => {
+    const { box, onChange, user } = setup(50_000);
+    await typeAt(user, box, 1, '{Backspace}'); // 5|0.000
+    expect(box).toHaveValue('0.000');
+    expect(onChange).toHaveBeenLastCalledWith(0);
+    await user.keyboard('6');
+    expect(box).toHaveValue('60.000');
+    expect(onChange).toHaveBeenLastCalledWith(60_000);
+    await typeAt(user, box, 0, '{Delete}'); // |60.000
+    expect(box).toHaveValue('0.000');
+    await user.keyboard('7');
+    expect(box).toHaveValue('70.000');
+  });
+
+  it('strips the leading zeros on blur', async () => {
+    const { box, onChange, user } = setup(50_000);
+    await typeAt(user, box, 1, '{Backspace}');
+    await user.tab();
+    expect(box).toHaveValue('0');
+    expect(onChange).toHaveBeenLastCalledWith(0);
+  });
+
+  it('takes pasted grouped numbers, with spaces around them', async () => {
+    const { box, user } = setup();
+    for (const [pasted, shown] of [
+      [' 2500\n', '2.500'],
+      ['1.000.000', '1.000.000'],
+      ['50,000', '50.000'],
+    ]) {
+      await user.clear(box);
+      await user.paste(pasted);
+      expect(box).toHaveValue(shown);
+    }
+  });
+
+  it('refuses a paste that would turn into another number', async () => {
+    const { box, onChange, user } = setup(7);
+    for (const pasted of ['1.5', '1,5', '1.00', '1.000,000', '1 000', '.500', '  ']) {
+      await user.tripleClick(box);
+      await user.paste(pasted);
+      expect(box).toHaveValue('7');
+    }
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('says so when the number is above the maximum, and links the message', async () => {
     const { box } = setup();
     fireEvent.change(box, { target: { value: '1000000000' } });
@@ -99,5 +145,24 @@ describe('NumberField', () => {
     fireEvent.change(box, { target: { value: '1000000001' } });
     expect(box).toBeInvalid();
     expect(box).toHaveAccessibleDescription(`token ${messages.errors.LIMIT_INVALID}`);
+  });
+});
+
+describe('NumberField, changed from outside', () => {
+  it('drops what was being edited for the new number', async () => {
+    const page = (value: number) => (
+      <NextIntlClientProvider locale="vi" messages={messages}>
+        <NumberField id="n" aria-label="Trần" value={value} onChange={() => {}} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(page(0));
+    const box = screen.getByRole('textbox', { name: 'Trần' });
+    fireEvent.change(box, { target: { value: '0000' } });
+    expect(box).toHaveValue('0.000');
+    rerender(page(1500));
+    expect(box).toHaveValue('1.500');
+    // Back to the number the old text stood for: the old text does not return.
+    rerender(page(0));
+    expect(box).toHaveValue('0');
   });
 });
