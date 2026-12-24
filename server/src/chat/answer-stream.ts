@@ -69,7 +69,7 @@ function usageOf(
   finish: FinishPart | undefined,
 ): CallUsage {
   const reported = (n: number | undefined) =>
-    Number.isSafeInteger(n) ? n : undefined;
+    n !== undefined && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
   const input = reported(finish?.totalUsage.inputTokens);
   const output = reported(finish?.totalUsage.outputTokens);
   if (
