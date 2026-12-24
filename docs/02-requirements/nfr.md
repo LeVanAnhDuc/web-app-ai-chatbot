@@ -25,7 +25,7 @@ Tài liệu thiết kế của feature tham chiếu ID ở dòng `Liên quan:` �
 
 | ID | Ngưỡng | Cách kiểm |
 | --- | --- | --- |
-| NFR-PERF-01 | Mọi endpoint trả danh sách đều phân trang. Mặc định 20, tối đa 100 | review code |
+| NFR-PERF-01 | Mọi endpoint trả danh sách đều phân trang. Mặc định 20, tối đa 100. Riêng `GET /admin/users`: 25, 50 hoặc 100, mặc định 25 | review code |
 | NFR-PERF-02 | p95 < 300ms cho endpoint đọc, < 800ms cho endpoint ghi (không tính tác vụ nền) | đo trên môi trường gần production |
 | NFR-PERF-03 | Không có truy vấn N+1 trên đường đi chính | bật log query rồi đi qua luồng chính |
 | NFR-PERF-04 | Mọi cột dùng để filter hoặc sort đều có index | review migration |
