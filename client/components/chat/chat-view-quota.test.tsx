@@ -169,7 +169,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
     await u.type(box(), 'hỏi gì{Enter}');
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Bạn đã dùng hết hạn mức hôm nay của Model A.');
+    expect(alert).toHaveTextContent('Bạn đã dùng hết hạn mức hôm nay của Model A');
     expect(alert).toHaveTextContent(RESETS);
     expect(within(alert).queryByRole('button', { name: t.retry })).toBeNull();
     // That badge is about the provider.
@@ -245,7 +245,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Bạn đã dùng hết hạn mức hôm nay của Model A.',
+        'Bạn đã dùng hết hạn mức hôm nay của Model A',
         { description: RESETS },
       ),
     );
@@ -281,7 +281,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
     await u.type(screen.getByRole('textbox', { name: t.edit }), '!{Enter}');
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Bạn đã dùng hết hạn mức hôm nay của Model A.',
+        'Bạn đã dùng hết hạn mức hôm nay của Model A',
         expect.anything(),
       ),
     );
@@ -310,7 +310,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
 
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(
-          'Bạn đã dùng hết hạn mức hôm nay của Model B.',
+          'Bạn đã dùng hết hạn mức hôm nay của Model B',
           { description: RESETS },
         ),
       );
@@ -331,7 +331,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
       await u.type(box(), 'câu này{Enter}');
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(
-          'Bạn đã dùng hết hạn mức hôm nay của Model A và Model B.',
+          'Bạn đã dùng hết hạn mức hôm nay của Model A và Model B',
           expect.anything(),
         ),
       );
@@ -436,7 +436,7 @@ describe('ChatView: another model is picked while one is answering', () => {
   it('names the one that was asked when a used-up refusal names none', async () => {
     const { respond } = await askThenPick();
     await respond(refused());
-    expect(await screen.findByRole('alert')).toHaveTextContent('của Model A.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('của Model A');
   });
 
   it('keeps the name on an answer stopped before any text', async () => {
