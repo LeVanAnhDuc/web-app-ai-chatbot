@@ -5,6 +5,8 @@ import { isPickable } from '@ai-chatbot/shared';
 import type { CompareEvent } from '@ai-chatbot/shared';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import type { StoredAssistant } from '../conversations/conversations.service.js';
+import { UsageService } from '../usage/usage.service.js';
+import type { CallUsage, UsageEntry } from '../usage/usage.service.js';
 import {
   CLIENT_STOP,
   hungUp,
@@ -26,6 +28,7 @@ export class CompareService {
   constructor(
     private readonly chat: ChatService,
     private readonly conversations: ConversationsService,
+    private readonly usage: UsageService,
   ) {}
 
   /** Same rules as `POST /chat`: JSON errors before the stream, events after. */
@@ -34,6 +37,7 @@ export class CompareService {
     body: CompareRequestDto,
     res: Response,
   ): Promise<void> {
+    const startedAt = new Date();
     const [a, b] = body.modelIds;
     const first = this.chat.resolveModel(a, 'modelIds');
     const second = this.chat.resolveModel(b, 'modelIds');
@@ -44,7 +48,7 @@ export class CompareService {
     );
     await this.chat.runTurn(userId, body, contextChars, (turn) => {
       const { messages, instructions } = turn;
-      return this.answer(res, turn, [
+      return this.answer(res, { ...turn, userId, startedAt }, [
         { modelId: a, model: first.model, messages, instructions },
         { modelId: b, model: second.model, messages, instructions },
       ]);
@@ -52,12 +56,12 @@ export class CompareService {
   }
 
   /**
-   * Streams both answers and stores them before `done`, so a client that saw
-   * `done` can pick at once. Without `done` it does not know what is stored.
+   * Streams both answers, stores and counts them before `done`, so a client that
+   * saw `done` can pick at once. Without `done` it does not know what is stored.
    */
   private async answer(
     res: Response,
-    turn: OpenTurn,
+    turn: OpenTurn & Pick<UsageEntry, 'userId' | 'startedAt'>,
     calls: Pair<ModelCall>,
   ): Promise<void> {
     const aborts: Pair<AbortController> = [
@@ -93,8 +97,9 @@ export class CompareService {
       ],
     });
 
+    const usages: CallUsage[] = [];
     const run = async (side: 0 | 1): Promise<StoredAssistant> => {
-      const { text, status, errorCode } = await runAnswer(calls[side], {
+      const { text, status, errorCode, usage } = await runAnswer(calls[side], {
         abort: aborts[side],
         timeouts: this.chat.timeouts,
         logger: this.logger,
@@ -104,6 +109,7 @@ export class CompareService {
           }
         },
       });
+      usages[side] = usage;
       const failed = errorCode ? { errorCode } : {};
       send({ type: 'end', side, status, ...failed });
       const { modelId } = calls[side];
@@ -112,6 +118,17 @@ export class CompareService {
     const pair = await Promise.all([run(0), run(1)]);
 
     const settled = await this.persist(turn.conversationId, compareId, pair);
+    const { userId, startedAt } = turn;
+    await Promise.all(
+      calls.map(({ modelId }, side) =>
+        this.usage.record({
+          userId,
+          modelId,
+          startedAt,
+          usage: usages[side]!,
+        }),
+      ),
+    );
     finished = true;
     res.off('close', stop);
     turn.release();

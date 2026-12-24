@@ -19,6 +19,8 @@ import type {
 } from '../conversations/conversations.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { SkillsService } from '../skills/skills.service.js';
+import { UsageService } from '../usage/usage.service.js';
+import type { UsageEntry } from '../usage/usage.service.js';
 import { UsersService } from '../users/users.service.js';
 import {
   CLIENT_STOP,
@@ -49,7 +51,7 @@ export interface OpenTurn extends Pick<ModelCall, 'messages' | 'instructions'> {
   release: () => void;
 }
 
-type Turn = OpenTurn & ModelCall;
+type Turn = OpenTurn & ModelCall & Pick<UsageEntry, 'userId' | 'startedAt'>;
 
 function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === 'P2002';
@@ -74,6 +76,7 @@ export class ChatService {
     private readonly users: UsersService,
     private readonly skills: SkillsService,
     private readonly projects: ProjectsService,
+    private readonly usage: UsageService,
   ) {}
 
   /** Test-only: shorten the provider timeouts; no argument restores the defaults. */
@@ -91,9 +94,11 @@ export class ChatService {
     body: ChatRequestDto,
     res: Response,
   ): Promise<void> {
-    const { config, model } = this.resolveModel(body.modelId, 'modelId');
+    const startedAt = new Date();
+    const { modelId } = body;
+    const { config, model } = this.resolveModel(modelId, 'modelId');
     await this.runTurn(userId, body, config.contextChars, (turn) =>
-      this.answer(res, { ...turn, modelId: body.modelId, model }),
+      this.answer(res, { ...turn, modelId, model, userId, startedAt }),
     );
   }
 
@@ -386,9 +391,9 @@ export class ChatService {
   }
 
   /**
-   * Streams the answer to `res` and persists the outcome before the stream is
-   * closed, so a client that reacts to the end of the stream (reload, next
-   * message) always sees the stored state and a free lock.
+   * Streams the answer to `res`, persists the outcome and counts it before the
+   * stream is closed, so a client that reacts to the end of the stream (reload,
+   * next message) always sees the stored state and a free lock.
    */
   private async answer(res: Response, turn: Turn): Promise<void> {
     const abort = new AbortController();
@@ -437,7 +442,7 @@ export class ChatService {
       }),
     }).catch(() => undefined);
 
-    const { finish, ...ended } = await runAnswer(turn, {
+    const { finish, usage, ...ended } = await runAnswer(turn, {
       abort,
       timeouts: this.timeouts,
       emit,
@@ -448,6 +453,7 @@ export class ChatService {
       modelId: turn.modelId,
       ...ended,
     });
+    await this.usage.record({ ...turn, usage });
 
     finished = true;
     res.off('close', onClose);

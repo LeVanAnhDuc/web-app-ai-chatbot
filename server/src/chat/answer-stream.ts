@@ -8,6 +8,8 @@ import {
   PROVIDER_TIMEOUT_REASON,
 } from '../ai/provider-errors.js';
 import type { StoredAssistant } from '../conversations/conversations.service.js';
+import { estimateTokens } from '../usage/estimate.js';
+import type { CallUsage } from '../usage/usage.service.js';
 
 export interface ChatTimeouts {
   /** No text this long after the call started -> PROVIDER_TIMEOUT (NFR-REL-01). */
@@ -44,6 +46,53 @@ export function hungUp(res: Response): boolean {
   return res.destroyed || res.writableEnded;
 }
 
+type FinishPart = Extract<Part, { type: 'finish' }>;
+
+/** The text a call sends to the model: the system prompt and every message. */
+function inputText({ instructions = '', messages }: ModelCall): string {
+  const texts = messages.map(({ content }) =>
+    typeof content === 'string'
+      ? content
+      : content.map((p) => (p.type === 'text' ? p.text : '')).join(''),
+  );
+  return instructions + texts.join('');
+}
+
+/**
+ * What a call counts for (design usage §3): the provider's own numbers when it
+ * gave any, else an estimate - except that a failure without text costs the user
+ * nothing, and a 429 without text did not even use up a request.
+ */
+function usageOf(
+  call: ModelCall,
+  end: AnswerEnd,
+  finish: FinishPart | undefined,
+): CallUsage {
+  const reported = (n: number | undefined) =>
+    Number.isSafeInteger(n) ? n : undefined;
+  const input = reported(finish?.totalUsage.inputTokens);
+  const output = reported(finish?.totalUsage.outputTokens);
+  if (
+    end.status === 'error' &&
+    end.text === '' &&
+    input === undefined &&
+    output === undefined
+  ) {
+    return {
+      inputTokens: 0,
+      outputTokens: 0,
+      charged: false,
+      requested: end.errorCode !== 'PROVIDER_RATE_LIMITED',
+    };
+  }
+  return {
+    inputTokens: input ?? estimateTokens(inputText(call)),
+    outputTokens: output ?? estimateTokens(end.text),
+    charged: true,
+    requested: true,
+  };
+}
+
 /**
  * Runs one model call to its end and never throws: a failure, a timeout and a
  * stop (`abort` with CLIENT_STOP) are all ways to end. Every part goes to `emit`
@@ -58,9 +107,24 @@ export async function runAnswer(
     emit: (part: Part) => void;
     logger: Logger;
   },
-): Promise<AnswerEnd & { finish?: Part }> {
+): Promise<AnswerEnd & { usage: CallUsage; finish?: Part }> {
   const { abort, emit } = opts;
   const { signal } = abort;
+
+  // The client left before the call: streamText would still make it, and the
+  // user would pay for an answer nobody asked for any more.
+  if (signal.aborted) {
+    return {
+      text: '',
+      status: 'stopped',
+      usage: {
+        inputTokens: 0,
+        outputTokens: 0,
+        charged: false,
+        requested: false,
+      },
+    };
+  }
 
   const result = streamText({
     model: call.model,
@@ -79,16 +143,12 @@ export async function runAnswer(
   const totalTimer = setTimeout(timeoutAbort, opts.timeouts.totalMs);
 
   const aborted = new Promise<typeof ABORTED>((resolve) => {
-    if (signal.aborted) resolve(ABORTED);
-    else
-      signal.addEventListener('abort', () => resolve(ABORTED), {
-        once: true,
-      });
+    signal.addEventListener('abort', () => resolve(ABORTED), { once: true });
   });
 
   let text = '';
   let failure: { error: unknown } | undefined;
-  let finish: Part | undefined;
+  let finish: FinishPart | undefined;
   const reader = result.stream.getReader();
   try {
     for (;;) {
@@ -142,11 +202,15 @@ export async function runAnswer(
     );
   }
 
-  return {
+  const end: AnswerEnd = {
     // jsonb rejects U+0000 and lone surrogates: without this the answer is lost.
     text: text.replaceAll('\u0000', '').toWellFormed(),
     status,
     ...(errorCode ? { errorCode } : {}),
+  };
+  return {
+    ...end,
+    usage: usageOf(call, end, finish),
     ...(finish ? { finish } : {}),
   };
 }

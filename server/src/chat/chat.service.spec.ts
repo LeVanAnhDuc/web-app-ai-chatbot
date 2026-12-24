@@ -5,6 +5,7 @@ import { ApiException } from '../common/api-exception.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
 import type { ProjectsService } from '../projects/projects.service.js';
 import type { SkillsService } from '../skills/skills.service.js';
+import type { UsageService } from '../usage/usage.service.js';
 import type { UsersService } from '../users/users.service.js';
 import type { ChatRequestDto } from './chat-request.dto.js';
 import { ChatService } from './chat.service.js';
@@ -25,6 +26,7 @@ function serviceWhereSaveFails(code: string): ChatService {
     {} as UsersService,
     {} as SkillsService,
     {} as ProjectsService,
+    {} as UsageService,
   );
 }
 

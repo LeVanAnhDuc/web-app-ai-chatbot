@@ -13,6 +13,7 @@ import { ProjectsModule } from './projects/projects.module.js';
 import { SearchModule } from './search/search.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { SkillsModule } from './skills/skills.module.js';
+import { UsageModule } from './usage/usage.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({})
@@ -34,6 +35,7 @@ export class AppModule {
         SearchModule,
         SettingsModule,
         SkillsModule,
+        UsageModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],
