@@ -59,8 +59,8 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | `settings` | `GET` / `PUT /settings/instructions` | `users` | `chat` |
 | `skills` | Tạo, liệt kê, sửa, xoá skill của người sở hữu; `findOwned` cho `chat` | `prisma` | `chat`, `conversations` |
 | `projects` | Tạo, liệt kê, sửa, xoá project và tài liệu của người sở hữu; `findOwned`, `loadForPrompt`, `touch` cho `chat` | `prisma`, `ai` (chỉ danh mục model, để kiểm model mặc định) | `chat`, `conversations` |
-| `usage` | Bộ đếm token theo ngày, trần mặc định / trần riêng / trần của key, kiểm trần (ADR-0012); `GET /usage/today`, `/usage/history` | `prisma`, `ai` (danh mục model), `auth` (guard) | `chat`, `admin`, `quota` |
-| `quota` | Đọc hạn mức key ở từng nhà cung cấp qua adapter (ADR-0014) | `prisma`, `ai` (danh mục model), hàm ngày của `usage` | `chat`, `admin` |
+| `usage` | Bộ đếm token theo ngày, trần mặc định / trần riêng, kiểm trần (ADR-0012); `GET /usage/today`, `/usage/history` | `prisma`, `ai` (danh mục model), `auth` (guard) | `chat`, `admin`, `quota` |
+| `quota` | Đọc hạn mức key ở từng nhà cung cấp qua adapter; đặt trần của key do admin nhập (ADR-0014) | `prisma`, `ai` (danh mục model), hàm ngày của `usage` | `chat`, `admin` |
 | `admin` | Route `/admin/*` sau `AccessGuard` + `AdminGuard` (ADR-0013): nhà cung cấp, trần, tài khoản, quyền | `auth`, `users` (đọc role), `usage`, `quota`, `prisma` (danh sách tài khoản, đổi role), `containsAll` của `search` | `chat`, `conversations` |
 
 **client/** — `app/(auth)/` trang đăng nhập/đăng ký · `app/(app)/` khung app cần đăng nhập · `app/(app)/admin` trang quản trị (mức dùng của mình nằm trong Cài đặt) · `lib/api` gọi server · `components/ui` (shadcn) · `messages/vi.json` chuỗi hiển thị.

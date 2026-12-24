@@ -166,8 +166,8 @@
     "CHAT_BUSY": "Cuộc chat này đang trả lời ở một tab khác.",
     "CONVERSATION_CHANGED": "Cuộc chat này đã thay đổi ở nơi khác. Thử lại để xem bản mới nhất.",
     "COMPARE_PENDING": "Cuộc chat này đang chờ bạn chọn một câu trả lời.",
-    "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức hôm nay của {model}",
-    "OWN_ROLE": "Bạn không thể đổi quyền của chính mình",
+    "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức hôm nay của {model}.",
+    "OWN_ROLE": "Bạn không thể đổi quyền của chính mình.",
     "MODEL_UNAVAILABLE": "Model này hiện không dùng được. Hãy chọn model khác.",
     "MESSAGE_EMPTY": "Hãy nhập nội dung tin nhắn.",
     "MESSAGE_TOO_LONG": "Tin nhắn quá dài.",
@@ -179,7 +179,7 @@
     "NAME_TAKEN": "Bạn đã có một skill tên này.",
     "SKILL_NOT_FOUND": "Skill này không còn. Chọn skill khác rồi gửi lại.",
     "DOCUMENTS_TOO_LONG": "Tài liệu của một project không quá 20.000 ký tự. Rút gọn hoặc xoá bớt.",
-    "LIMIT_INVALID": "Nhập một số nguyên từ 0 đến 1.000.000.000"
+    "LIMIT_INVALID": "Nhập một số nguyên từ 0 đến 1.000.000.000."
   },
   "errorBodies": {
     "PROVIDER_RATE_LIMITED": "Thử lại sau khoảng 1 phút, hoặc gửi lại bằng model khác.",

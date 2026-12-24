@@ -92,6 +92,14 @@ describe('ProviderCards', () => {
     expect(g.getByRole('button', { name: 'Đặt trần: Token mỗi ngày' })).toBeInTheDocument();
   });
 
+  it('says there is no limit where none can be set', async () => {
+    providers = [{ ...openrouter, metrics: [metric({ used: 23, source: 'provider' })] }];
+    setup();
+    const or = await card('OpenRouter');
+    expect(or.getByText('Không giới hạn')).toBeInTheDocument();
+    expect(or.queryByText(t.noKeyLimit)).toBeNull();
+  });
+
   it('names the model only when a provider has more than one', async () => {
     providers = [
       {

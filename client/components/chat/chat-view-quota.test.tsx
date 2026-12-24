@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import type { ChatMessage } from '@/lib/chat-transport';
 import { markSigningOut } from '@/lib/conversations';
-import { isRateLimited } from '@/lib/rate-limited-models';
+import { clearRateLimited, isRateLimited } from '@/lib/rate-limited-models';
 
 const model = (id: string, provider: ModelInfo['provider'], label: string): ModelInfo => ({
   id,
@@ -93,6 +93,7 @@ beforeEach(() => {
   modelsState.retry.mockReset();
   toast.mockReset();
   toast.error.mockReset();
+  clearRateLimited();
   answers = [];
   usage.mockReset();
   serveUsage();
@@ -168,7 +169,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
     await u.type(box(), 'hỏi gì{Enter}');
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Bạn đã dùng hết hạn mức hôm nay của Model A');
+    expect(alert).toHaveTextContent('Bạn đã dùng hết hạn mức hôm nay của Model A.');
     expect(alert).toHaveTextContent(RESETS);
     expect(within(alert).queryByRole('button', { name: t.retry })).toBeNull();
     // That badge is about the provider.
@@ -244,7 +245,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Bạn đã dùng hết hạn mức hôm nay của Model A',
+        'Bạn đã dùng hết hạn mức hôm nay của Model A.',
         { description: RESETS },
       ),
     );
@@ -280,7 +281,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
     await u.type(screen.getByRole('textbox', { name: t.edit }), '!{Enter}');
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Bạn đã dùng hết hạn mức hôm nay của Model A',
+        'Bạn đã dùng hết hạn mức hôm nay của Model A.',
         expect.anything(),
       ),
     );
@@ -309,7 +310,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
 
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(
-          'Bạn đã dùng hết hạn mức hôm nay của Model B',
+          'Bạn đã dùng hết hạn mức hôm nay của Model B.',
           { description: RESETS },
         ),
       );
@@ -330,7 +331,7 @@ describe('ChatView: daily quota used up (FR-22)', () => {
       await u.type(box(), 'câu này{Enter}');
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(
-          'Bạn đã dùng hết hạn mức hôm nay của Model A và Model B',
+          'Bạn đã dùng hết hạn mức hôm nay của Model A và Model B.',
           expect.anything(),
         ),
       );
@@ -377,6 +378,84 @@ describe('ChatView: daily quota used up (FR-22)', () => {
       expect(box()).toHaveValue('');
       expect(button(t.compareOff)).toBeInTheDocument();
     });
+  });
+});
+
+describe('ChatView: another model is picked while one is answering', () => {
+  /** Asks Model A, then picks Model B before anything came back. */
+  async function askThenPick(...later: (() => Response)[]) {
+    let respond!: (r: Response) => void;
+    answers = [() => new Promise<Response>((resolve) => (respond = resolve)), ...later];
+    const u = setup();
+    await u.type(box(), 'hỏi gì{Enter}');
+    await waitFor(() => expect(bodies()).toHaveLength(1));
+    await u.click(button(/^Model A/));
+    await choose(u, /Model B/);
+    return { u, respond: (r: Response) => act(async () => respond(r)) };
+  }
+  const failed = (errorText: string) => sse([{ type: 'start' }, { type: 'error', errorText }]);
+
+  it('keeps naming the one that answers', async () => {
+    const { respond } = await askThenPick();
+    expect(screen.getByText('Model A đang trả lời…')).toBeInTheDocument();
+    expect(document.querySelector('[data-rail]')).toHaveAttribute('data-provider', 'gemini');
+    await respond(answer('đáp mới'));
+  });
+
+  it('names the next one once that is asked', async () => {
+    const { u, respond } = await askThenPick(() => failed('PROVIDER_TIMEOUT'));
+    await respond(answer('đáp mới'));
+    await screen.findByText('đáp mới');
+    await u.type(box(), 'hỏi nữa{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('OpenRouter phản hồi quá lâu');
+  });
+
+  it('blames the provider that failed, and sends with the picked one', async () => {
+    const { u, respond } = await askThenPick(() => answer('đáp mới'));
+    await respond(failed('PROVIDER_TIMEOUT'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Gemini phản hồi quá lâu');
+    await u.click(button(t.switchModel));
+    await choose(u, /Model B/);
+    await screen.findByText('đáp mới');
+    expect(bodies().map((b) => b.modelId)).toEqual([A.id, B.id]);
+  });
+
+  it('marks the one that was rate limited, not the picked one', async () => {
+    const { u, respond } = await askThenPick();
+    await respond(failed('PROVIDER_RATE_LIMITED'));
+    await screen.findByRole('alert');
+    await u.click(button(/^Model B/));
+    expect(await screen.findByRole('menuitemradio', { name: /Model A/ })).toHaveTextContent(
+      t.rateLimitedBadge,
+    );
+    expect(screen.getByRole('menuitemradio', { name: /Model B/ })).not.toHaveTextContent(
+      t.rateLimitedBadge,
+    );
+  });
+
+  it('names the one that was asked when a used-up refusal names none', async () => {
+    const { respond } = await askThenPick();
+    await respond(refused());
+    expect(await screen.findByRole('alert')).toHaveTextContent('của Model A.');
+  });
+
+  it('keeps the name on an answer stopped before any text', async () => {
+    answers = [
+      (init) =>
+        new Promise<Response>((_, reject) =>
+          init.signal!.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError')),
+          ),
+        ),
+    ];
+    const u = setup();
+    await u.type(box(), 'hỏi gì{Enter}');
+    await waitFor(() => expect(bodies()).toHaveLength(1));
+    await u.click(button(t.stop));
+    await screen.findByText(t.stopped);
+    await u.click(button(/^Model A/));
+    await choose(u, /Model B/);
+    expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('Model A');
   });
 });
 
