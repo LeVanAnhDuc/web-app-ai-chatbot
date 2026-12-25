@@ -508,6 +508,48 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
     });
   });
 
+  describe('an app that refuses its login only when a tool is called', () => {
+    const refuseCalls = () =>
+      mcp.protect({
+        authServer: auth.url,
+        accepts: (token, method) =>
+          method !== 'tools/call' && auth.accepts(token),
+      });
+
+    it('asks for a login, once, and in the next turn at once', async () => {
+      const id = await connected();
+      refuseCalls();
+      mcp.methods.length = 0;
+      await expect(runTool()).rejects.toMatchObject({ outcome: 'needs_auth' });
+      expect(mcp.methods.filter((m) => m === 'tools/call')).toHaveLength(1);
+      expect(await row(id)).toMatchObject({
+        status: 'needs_auth',
+        credential: null,
+      });
+      mcp.methods.length = 0;
+      await expect(runTool('notes__connect')).rejects.toMatchObject({
+        outcome: 'needs_auth',
+      });
+      expect(mcp.methods).toEqual([]);
+    });
+
+    it('leaves a login that replaced it meanwhile', async () => {
+      const id = await connected();
+      const secret = sealed(id, 'newer');
+      const target = app.get(PluginAuthService).target(id, pkg());
+      const old = await target.token!();
+      await prisma.pluginCredential.update({
+        where: { pluginId: id },
+        data: { secret },
+      });
+      await app.get(PluginAuthService).refused(id, pkg(), old);
+      expect(await row(id)).toMatchObject({
+        status: 'ready',
+        credential: { secret },
+      });
+    });
+  });
+
   describe('disconnecting', () => {
     const disconnect = (id: string, cookie = cookieA) =>
       send('delete', `/${id}/connection`, { cookie });

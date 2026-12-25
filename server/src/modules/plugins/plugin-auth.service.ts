@@ -174,6 +174,23 @@ export class PluginAuthService {
     return started;
   }
 
+  /**
+   * The app refused this token on a call that is not sent again: its login ends,
+   * unless another one, or a refreshed token, has taken its place.
+   */
+  async refused(
+    pluginId: string,
+    pkg: PluginPackage,
+    token: string,
+  ): Promise<void> {
+    await this.refreshing.get(pluginId)?.catch(() => undefined);
+    const { secret, login } = await this.read(pluginId);
+    if (login?.tokens.access_token !== token) return;
+    if (await this.forget(pluginId, secret)) {
+      this.revokeSealed(pluginId, pkg, secret);
+    }
+  }
+
   /** Forgets the token and every login in progress, then revokes in the background. */
   async disconnect(pluginId: string, pkg: PluginPackage): Promise<void> {
     const secret = await this.prisma.$transaction(async (tx) => {

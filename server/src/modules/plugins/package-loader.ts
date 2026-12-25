@@ -23,8 +23,6 @@ export const MARKETPLACE_DIR = fileURLToPath(
 
 const text = z.string().min(1);
 
-// Non-read tools are part of the format but have nothing to run them yet, so a
-// package that has them is refused instead of half working.
 const schema = z.strictObject({
   // Tool names start with it, and some providers want a letter there.
   id: z.string().regex(/^[a-z][a-z0-9-]{0,19}$/),
@@ -40,9 +38,7 @@ const schema = z.strictObject({
       z.strictObject({
         name: text,
         label: text,
-        access: z
-          .enum(['read', 'write', 'delete'])
-          .refine((access) => access === 'read', 'only read is supported yet'),
+        access: z.enum(['read', 'write', 'delete']),
       }),
     )
     .min(1)

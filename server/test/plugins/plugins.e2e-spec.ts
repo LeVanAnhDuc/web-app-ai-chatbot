@@ -299,7 +299,7 @@ describe.skipIf(!hasDb)('/api/plugins (e2e)', () => {
     expect(detail.plugin).toEqual({
       ...plugin,
       about: 'alpha at length',
-      tools: [{ name: 'open', label: 'Mở', access: 'read', rule: null }],
+      tools: [{ name: 'open', label: 'Mở', access: 'read', rule: 'auto' }],
     });
   });
 

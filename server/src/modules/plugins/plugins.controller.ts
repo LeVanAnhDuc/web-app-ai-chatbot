@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -19,6 +20,8 @@ import type {
   InstalledPlugin,
   InstalledPluginDetail,
   InstallResult,
+  PluginToolInfo,
+  ToolRule,
 } from '@ai-chatbot/shared';
 import { notFound } from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
@@ -26,6 +29,7 @@ import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
 import { AuthCallbackDto } from './dto/auth-callback.dto.js';
 import { InstallPluginDto, UpdatePluginDto } from './dto/plugin.dto.js';
+import { SetToolRuleDto } from './dto/set-tool-rule.dto.js';
 import { PluginAuthService } from './plugin-auth.service.js';
 import { PluginsService } from './plugins.service.js';
 
@@ -130,6 +134,20 @@ export class PluginsController {
       : null;
     if (!plugin) throw notFound();
     return { plugin };
+  }
+
+  @Put(':id/tools/:name')
+  async setToolRule(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+    @Param('name') name: string,
+    @Body() body: SetToolRuleDto,
+  ): Promise<{ tool: PluginToolInfo & { rule: ToolRule } }> {
+    const tool = isUuid(id)
+      ? await this.plugins.setToolRule(userId, id, name, body.rule)
+      : null;
+    if (!tool) throw notFound();
+    return { tool };
   }
 
   @Delete(':id')

@@ -4,6 +4,8 @@ import type {
   InstalledPlugin,
   InstalledPluginDetail,
   InstallResult,
+  PluginToolInfo,
+  ToolRule,
 } from '@ai-chatbot/shared';
 import {
   ApiException,
@@ -18,6 +20,7 @@ import type { ToolDefinition } from './mcp-client.service.js';
 import type { PluginPackage } from './package-loader.js';
 import { PackagesService } from './packages.service.js';
 import { PluginAuthService } from './plugin-auth.service.js';
+import { fingerprintOf, ruleFor } from './tool-rules.js';
 
 function unreachable(): ApiException {
   return new ApiException(502, { code: 'PLUGIN_UNREACHABLE' });
@@ -98,7 +101,7 @@ export class PluginsService {
   ): Promise<InstalledPluginDetail | null> {
     const row = await this.prisma.userPlugin.findFirst({
       where: { id, userId },
-      include: LOGIN,
+      include: { ...LOGIN, toolRules: true },
     });
     if (!row) return null;
     const pkg = this.packageOf(row);
@@ -106,19 +109,55 @@ export class PluginsService {
     if (pkg && row.status === 'ready' && isOld) {
       this.refreshTools(row.id, pkg);
     }
-    const stored = new Set(
-      (row.tools as unknown as ToolDefinition[]).map((tool) => tool.name),
-    );
+    const stored = row.tools as unknown as ToolDefinition[];
     return {
       ...this.view(row),
       about: pkg?.about ?? '',
-      // No rights are worked out yet, so none is claimed. Before the first login
-      // nothing was read, and the page shows what the package promises.
+      // Before the first login nothing was read: the page shows what the package
+      // promises, and there is nothing yet to give a right to.
       tools:
-        pkg?.tools
-          .filter((tool) => stored.size === 0 || stored.has(tool.name))
-          .map((tool) => ({ ...tool, rule: null })) ?? [],
+        pkg?.tools.flatMap((tool) => {
+          if (stored.length === 0) return { ...tool, rule: null };
+          const definition = stored.find(({ name }) => name === tool.name);
+          if (!definition) return [];
+          const rule = row.toolRules.find((r) => r.toolName === tool.name);
+          return { ...tool, rule: ruleFor(tool.access, definition, rule) };
+        }) ?? [],
     };
+  }
+
+  /**
+   * Stored with the fingerprint of the tool as it is now. Null when the app is not
+   * the user's or has no such tool.
+   */
+  async setToolRule(
+    userId: string,
+    id: string,
+    toolName: string,
+    rule: ToolRule,
+  ): Promise<(PluginToolInfo & { rule: ToolRule }) | null> {
+    const row = await this.prisma.userPlugin.findFirst({
+      where: { id, userId },
+      select: { catalogId: true, tools: true },
+    });
+    const tool = this.packageOf(row)?.tools.find((t) => t.name === toolName);
+    const definition = (row?.tools as unknown as ToolDefinition[])?.find(
+      ({ name }) => name === toolName,
+    );
+    if (!tool || !definition) return null;
+    const data = { rule, fingerprint: fingerprintOf(definition) };
+    try {
+      await this.prisma.pluginToolRule.upsert({
+        where: { pluginId_toolName: { pluginId: id, toolName } },
+        create: { pluginId: id, toolName, ...data },
+        update: data,
+      });
+    } catch (error) {
+      // The app was removed since it was read.
+      if ((error as { code?: unknown } | null)?.code === 'P2003') return null;
+      throw error;
+    }
+    return { ...tool, rule };
   }
 
   /**
@@ -294,8 +333,10 @@ export class PluginsService {
     this.logger.warn(`${what} of ${pkg.id} failed: ${code}`);
   }
 
-  private packageOf(row: StoredApp): PluginPackage | null {
-    return row.catalogId ? this.packages.find(row.catalogId) : null;
+  private packageOf(
+    row: Pick<StoredApp, 'catalogId'> | null,
+  ): PluginPackage | null {
+    return row?.catalogId ? this.packages.find(row.catalogId) : null;
   }
 
   /** The package wins over the row: an installed app follows the repo. */

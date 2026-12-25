@@ -253,3 +253,41 @@ describe('PluginAuthService.disconnect', () => {
     expect(t.store).toMatchObject({ status: 'needs_auth', secret: null });
   });
 });
+
+describe('PluginAuthService.refused', () => {
+  it('ends the login the app refused, and revokes it', async () => {
+    const t = setup();
+    await t.login();
+    const token = await t.service.accessToken(ID, pkg);
+    await t.service.refused(ID, pkg, token);
+    expect(t.store).toMatchObject({ status: 'needs_auth', secret: null });
+    await vi.waitFor(() =>
+      expect(auth.revocations.map((form) => form.token)).toContain(token),
+    );
+  });
+
+  it('leaves a login that took its place', async () => {
+    const t = setup();
+    await t.login();
+    const old = await t.service.accessToken(ID, pkg);
+    await t.login();
+    const { secret } = t.store;
+    await t.service.refused(ID, pkg, old);
+    expect(t.store).toMatchObject({ status: 'ready', secret });
+  });
+
+  it('waits for a refresh that is replacing the token', async () => {
+    const t = setup();
+    await t.login();
+    const old = await t.service.accessToken(ID, pkg);
+    let release!: () => void;
+    auth.held = new Promise((resolve) => (release = resolve));
+    const refresh = t.service.accessToken(ID, pkg, old);
+    await vi.waitFor(() => expect(auth.calls.refresh).toBe(1));
+    const refused = t.service.refused(ID, pkg, old);
+    release();
+    await refused;
+    expect(t.store.status).toBe('ready');
+    expect(await t.service.accessToken(ID, pkg)).toBe(await refresh);
+  });
+});

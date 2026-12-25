@@ -149,6 +149,7 @@ describe('PluginsService.read', () => {
       status: 'ready',
       createdAt: new Date(0),
       tools: [sized('a', 100)] as unknown,
+      toolRules: [],
       toolsAt: new Date(Date.now() - 10 * MINUTE),
       ...over,
     };
@@ -211,7 +212,10 @@ describe('PluginsService.read', () => {
     expect(await t.service.read('user', 'row')).toBeNull();
     expect(t.findFirst).toHaveBeenCalledWith({
       where: { id: 'row', userId: 'user' },
-      include: { credential: { select: { connectedAt: true } } },
+      include: {
+        credential: { select: { connectedAt: true } },
+        toolRules: true,
+      },
     });
     expect(t.listTools).not.toHaveBeenCalled();
   });

@@ -62,11 +62,6 @@ describe('parsePackage', () => {
       { tools: [{ ...tool, access: 'admin' }] },
       'tools.0.access',
     ],
-    [
-      'a write tool, not supported yet',
-      { tools: [{ ...tool, access: 'write' }] },
-      'tools.0.access',
-    ],
     ['an unknown key', { icon: 'x.png' }, 'icon'],
     ['an unknown tool key', { tools: [{ ...tool, extra: true }] }, 'extra'],
   ])('refuses %s, naming folder and field', (_, change, field) => {
@@ -76,6 +71,12 @@ describe('parsePackage', () => {
       new RegExp(`${folder}.*${field.replaceAll('.', '\\.')}`, 's'),
     );
   });
+});
+
+it.each(['read', 'write', 'delete'] as const)('accepts a %s tool', (access) => {
+  const [tool] = valid.tools;
+  const pkg = parsePackage('demo', { ...valid, tools: [{ ...tool, access }] });
+  expect(pkg.tools[0]!.access).toBe(access);
 });
 
 describe('loadPackages', () => {

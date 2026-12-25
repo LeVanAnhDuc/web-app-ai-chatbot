@@ -36,8 +36,14 @@ export class PluginCallError extends Error {
   override readonly name = 'PluginCallError';
 
   constructor(
+    /** APP_ERROR is what the app itself reported; UNREADABLE tells nothing. */
     readonly code:
-      'UNREACHABLE' | 'TIMEOUT' | 'NOT_MCP' | 'APP_ERROR' | 'NEEDS_AUTH',
+      | 'UNREACHABLE'
+      | 'TIMEOUT'
+      | 'NOT_MCP'
+      | 'APP_ERROR'
+      | 'UNREADABLE'
+      | 'NEEDS_AUTH',
     message: string,
     /** The `tools/call` had left, so the app may have done what it asks. */
     readonly sent = false,
@@ -216,7 +222,7 @@ function callingOnce(send: typeof fetch) {
       if (message.method === 'tools/call') {
         if (once.sent) {
           once.refused = new PluginCallError(
-            'APP_ERROR',
+            'UNREADABLE',
             'the app asked for the call to be sent again',
           );
           throw once.refused;
@@ -273,7 +279,7 @@ function classify(error: unknown, connected: boolean): PluginCallError {
     return unreachable;
   }
   return connected
-    ? new PluginCallError('APP_ERROR', 'the answer of the app was unreadable')
+    ? new PluginCallError('UNREADABLE', 'the answer of the app was unreadable')
     : new PluginCallError('NOT_MCP', 'the address is not an MCP server');
 }
 

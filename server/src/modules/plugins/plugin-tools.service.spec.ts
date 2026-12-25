@@ -1,19 +1,29 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
-import type { ToolSet } from 'ai';
+import type { JSONSchema7, ToolSet } from 'ai';
 import { TURN_TOOLS_MAX } from '@ai-chatbot/shared';
+import type { ToolRule } from '@ai-chatbot/shared';
 import type { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { PluginCallError } from './mcp-client.service.js';
 import type { McpClientService } from './mcp-client.service.js';
-import type { PluginPackage } from './package-loader.js';
+import type { PluginPackage, ToolAccess } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
-import { modelToolName, PluginToolsService } from './plugin-tools.service.js';
+import {
+  modelToolName,
+  PluginToolsService,
+  ToolFailure,
+} from './plugin-tools.service.js';
 import type { PluginAuthService } from './plugin-auth.service.js';
 import type { PluginsService } from './plugins.service.js';
+import { fingerprintOf } from './tool-rules.js';
 
 const HOUR = 60 * 60 * 1000;
 
-const pkg = (id: string, tools: string[]): PluginPackage => ({
+const pkg = (
+  id: string,
+  tools: string[],
+  access: ToolAccess = 'read',
+): PluginPackage => ({
   id,
   name: id.toUpperCase(),
   description: '',
@@ -21,18 +31,36 @@ const pkg = (id: string, tools: string[]): PluginPackage => ({
   url: `https://${id}.example/mcp`,
   auth: 'none',
   authOrigins: [],
-  tools: tools.map((name) => ({ name, label: `Nhãn ${name}`, access: 'read' })),
+  tools: tools.map((name) => ({ name, label: `Nhãn ${name}`, access })),
 });
 const definition = (name: string) => ({
   name,
   description: `does ${name}`,
-  inputSchema: { type: 'object', properties: { q: { type: 'string' } } },
+  inputSchema: {
+    type: 'object',
+    properties: { q: { type: 'string' } },
+  } satisfies JSONSchema7,
 });
-const row = (catalogId: string, tools: string[], ageMs = 0) => ({
+interface Stored {
+  status?: 'ready' | 'needs_auth';
+  toolRules?: { toolName: string; rule: ToolRule; fingerprint: string }[];
+}
+const row = (
+  catalogId: string,
+  tools: string[],
+  ageMs = 0,
+  { status = 'ready', toolRules = [] }: Stored = {},
+) => ({
   id: `row-${catalogId}`,
   catalogId,
+  status,
+  toolRules,
   tools: tools.map(definition),
   toolsAt: new Date(Date.now() - ageMs),
+});
+
+const ruled = (toolName: string, rule: ToolRule, as = toolName): Stored => ({
+  toolRules: [{ toolName, rule, fingerprint: fingerprintOf(definition(as)) }],
 });
 
 function setup(
@@ -44,6 +72,8 @@ function setup(
   const findFirst = vi.fn().mockResolvedValue(conversation);
   const callTool = vi.fn<McpClientService['callTool']>();
   const refreshTools = vi.fn();
+  const refused = vi.fn().mockResolvedValue(undefined);
+  const token = vi.fn<(rejected?: string) => Promise<string>>();
   const service = new PluginToolsService(
     {
       userPlugin: { findMany },
@@ -56,10 +86,20 @@ function setup(
     { refreshTools } as unknown as PluginsService,
     { callTool } as unknown as McpClientService,
     {
-      target: (_id: string, { url }: PluginPackage) => ({ url }),
+      target: (_id: string, { url, auth }: PluginPackage) =>
+        auth === 'none' ? { url } : { url, token },
+      refused,
     } as unknown as PluginAuthService,
   );
-  return { service, findMany, findFirst, callTool, refreshTools };
+  return {
+    service,
+    findMany,
+    findFirst,
+    callTool,
+    refreshTools,
+    refused,
+    token,
+  };
 }
 
 const execute = (
@@ -76,6 +116,14 @@ const execute = (
       context: {},
     }),
   );
+
+const failureOf = async (work: Promise<unknown>): Promise<ToolFailure> => {
+  const error: unknown = await work.catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ToolFailure);
+  // The model is told exactly the message.
+  expect(String(error)).toBe((error as ToolFailure).message);
+  return error as ToolFailure;
+};
 
 describe('modelToolName', () => {
   it('joins the package and the tool', () => {
@@ -253,6 +301,240 @@ describe('PluginToolsService.forTurn', () => {
         execute(t.tools, 'wiki__look', {}, abort.signal),
       ).rejects.toBe('stopped');
       expect(t.warn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('rights', () => {
+    beforeEach(() => {
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    const turnOf = async (
+      access: ToolAccess,
+      stored?: Stored,
+      askForWrites?: boolean,
+    ) => {
+      const t = setup(
+        [pkg('wiki', ['look'], access)],
+        [row('wiki', ['look'], 0, stored)],
+      );
+      t.callTool.mockResolvedValue('done');
+      const turn = await t.service.forTurn('u', 'c', undefined, {
+        askForWrites,
+      });
+      return { ...t, turn: turn!, tool: turn!.tools.wiki__look! };
+    };
+
+    it.each<[ToolAccess, ToolRule | undefined, boolean, boolean]>([
+      ['read', undefined, false, true],
+      ['write', undefined, false, false],
+      ['delete', undefined, false, false],
+      ['read', 'ask', false, false],
+      ['write', 'auto', false, true],
+      // Regenerating: only reads still run on their own.
+      ['read', undefined, true, true],
+      ['read', 'auto', true, true],
+      ['write', 'auto', true, false],
+      ['delete', 'auto', true, false],
+    ])(
+      '%s with rule %s, askForWrites %s: runs on its own %s',
+      async (access, rule, askForWrites, runs) => {
+        const { tool, turn } = await turnOf(
+          access,
+          rule && ruled('look', rule),
+          askForWrites,
+        );
+        expect(typeof tool.execute).toBe(runs ? 'function' : 'undefined');
+        expect(tool.metadata).toMatchObject({ access });
+        expect(turn.names).toEqual(['WIKI']);
+      },
+    );
+
+    it('asks again once the tool is not what the user allowed', async () => {
+      const { tool } = await turnOf('write', ruled('look', 'auto', 'other'));
+      expect(tool.execute).toBeUndefined();
+    });
+
+    it.each([false, true])(
+      'lists a blocked tool that never runs, askForWrites %s',
+      async (askForWrites) => {
+        const t = await turnOf('write', ruled('look', 'block'), askForWrites);
+        const failure = await failureOf(
+          execute(t.turn.tools, 'wiki__look', {}),
+        );
+        expect(failure.outcome).toBe('blocked');
+        expect(failure.message).toContain('blocked');
+        expect(t.callTool).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('an app that needs a login', () => {
+    const lost: Stored = { status: 'needs_auth' };
+
+    it('offers one tool of ours in place of its own', async () => {
+      const t = setup(
+        [pkg('docs', ['find']), pkg('wiki', ['look', 'save'])],
+        [row('docs', ['find']), row('wiki', ['look', 'save'], 25 * HOUR, lost)],
+      );
+      const turn = (await t.service.forTurn('u', 'c'))!;
+      expect(turn).toMatchObject({ names: ['DOCS'], lost: ['WIKI'] });
+      expect(Object.keys(turn.tools)).toEqual(['docs__find', 'wiki__connect']);
+      const tool = turn.tools.wiki__connect!;
+      expect(tool.description).toContain('WIKI');
+      expect(tool.metadata).toMatchObject({
+        pluginId: 'row-wiki',
+        plugin: 'WIKI',
+        access: 'read',
+      });
+      const failure = await failureOf(execute(turn.tools, 'wiki__connect', {}));
+      expect(failure.outcome).toBe('needs_auth');
+      expect(t.callTool).not.toHaveBeenCalled();
+      // Nobody asks an app without a login for its tools.
+      expect(t.refreshTools).not.toHaveBeenCalled();
+    });
+
+    it('is offered when it is the only app and was never connected', async () => {
+      const t = setup([pkg('wiki', ['look'])], [row('wiki', [], 0, lost)]);
+      const turn = await t.service.forTurn('u', 'c');
+      expect(turn).toMatchObject({ names: [], lost: ['WIKI'] });
+    });
+
+    it('counts towards the 64 tools, as blocked ones do', async () => {
+      const names = Array.from({ length: TURN_TOOLS_MAX }, (_, i) => `t${i}`);
+      const blocked = ruled('t0', 'block');
+      const packages = [pkg('docs', names), pkg('wiki', ['look'])];
+      const fits = setup(packages, [row('docs', names, 0, blocked)]);
+      expect(
+        Object.keys((await fits.service.forTurn('u', 'c'))!.tools),
+      ).toHaveLength(64);
+      const over = setup(packages, [
+        row('docs', names, 0, blocked),
+        row('wiki', [], 0, lost),
+      ]);
+      await expect(over.service.forTurn('u', 'c')).rejects.toMatchObject({
+        response: { code: 'PLUGIN_TOO_MANY_TOOLS' },
+      });
+    });
+
+    it.each([true, false])(
+      'ends a login that the app refuses, sent: %s',
+      async (sent) => {
+        vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+        const wiki: PluginPackage = {
+          ...pkg('wiki', ['look'], 'write'),
+          auth: 'oauth',
+        };
+        const t = setup(
+          [wiki],
+          [row('wiki', ['look'], 0, ruled('look', 'auto'))],
+        );
+        t.token.mockResolvedValueOnce('t1').mockResolvedValueOnce('t2');
+        t.callTool.mockImplementation(async (target) => {
+          await target.token!();
+          await target.token!('t1');
+          throw new PluginCallError('NEEDS_AUTH', 'log in', sent);
+        });
+        t.refused.mockRejectedValue(new Error('SECRET of the database'));
+        const { tools } = (await t.service.forTurn('u', 'c'))!;
+        const failure = await failureOf(execute(tools, 'wiki__look', {}));
+        // The app answered 401: it did nothing, so this is not `unknown`.
+        expect(failure.outcome).toBe('needs_auth');
+        expect(t.token.mock.calls).toEqual([[undefined], ['t1']]);
+        expect(t.refused.mock.calls).toEqual([['row-wiki', wiki, 't2']]);
+      },
+    );
+  });
+
+  describe('a call that failed', () => {
+    beforeEach(() => {
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    it.each<
+      [
+        ToolAccess,
+        ConstructorParameters<typeof PluginCallError>[0],
+        boolean,
+        string | undefined,
+      ]
+    >([
+      ['write', 'TIMEOUT', true, 'unknown'],
+      ['delete', 'UNREACHABLE', true, 'unknown'],
+      ['write', 'UNREADABLE', true, 'unknown'],
+      ['write', 'TIMEOUT', false, undefined],
+      ['write', 'APP_ERROR', true, undefined],
+      ['read', 'TIMEOUT', true, undefined],
+      ['read', 'UNREADABLE', true, undefined],
+    ])('%s, %s, sent %s: %s', async (access, code, sent, outcome) => {
+      const t = setup(
+        [pkg('wiki', ['look'], access)],
+        [row('wiki', ['look'], 0, ruled('look', 'auto'))],
+      );
+      t.callTool.mockRejectedValue(new PluginCallError(code, 'why', sent));
+      const turn = (await t.service.forTurn('u', 'c'))!;
+      for (const work of [
+        execute(turn.tools, 'wiki__look', {}),
+        turn.run('wiki__look', {}, new AbortController().signal),
+      ]) {
+        const failure = await failureOf(work);
+        expect(failure.outcome).toBe(outcome);
+        expect(failure.message).toMatch(/^why/);
+        expect(failure.message.includes('not known')).toBe(!!outcome);
+      }
+      expect(t.callTool).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('running an approved call', () => {
+    const { signal } = new AbortController();
+    const asking = async () => {
+      const t = setup(
+        [pkg('wiki', ['look', 'a.b'], 'write')],
+        [row('wiki', ['look', 'a.b'])],
+      );
+      t.callTool.mockResolvedValue('done');
+      return { ...t, turn: (await t.service.forTurn('u', 'c'))! };
+    };
+
+    it('runs a tool that asks, under its own name', async () => {
+      const t = await asking();
+      const name = modelToolName('wiki', 'a.b');
+      expect(t.turn.tools[name]!.execute).toBeUndefined();
+      expect(await t.turn.run(name, { q: 'a' }, signal)).toBe('done');
+      expect(t.callTool).toHaveBeenCalledExactlyOnceWith(
+        { url: 'https://wiki.example/mcp' },
+        'a.b',
+        { q: 'a' },
+        signal,
+      );
+    });
+
+    it.each<[string, ReturnType<typeof row>[], string | undefined]>([
+      [
+        'blocked',
+        [row('wiki', ['look'], 0, ruled('look', 'block'))],
+        'blocked',
+      ],
+      [
+        'lost',
+        [row('wiki', ['look'], 0, { status: 'needs_auth' })],
+        'needs_auth',
+      ],
+      ['off, disabled or removed', [], undefined],
+      ['without the tool', [row('wiki', ['a.b'])], undefined],
+    ])('refuses when the app is by now %s', async (_what, rows, outcome) => {
+      const t = await asking();
+      t.findMany.mockResolvedValue(rows);
+      const failure = await failureOf(t.turn.run('wiki__look', {}, signal));
+      expect(failure.outcome).toBe(outcome);
+      expect(t.callTool).not.toHaveBeenCalled();
+    });
+
+    it('refuses a name nobody has', async () => {
+      const t = await asking();
+      await failureOf(t.turn.run('wiki__nope', {}, signal));
+      expect(t.callTool).not.toHaveBeenCalled();
     });
   });
 });

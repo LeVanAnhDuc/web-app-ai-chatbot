@@ -306,10 +306,10 @@ describe('McpClientService.callTool', () => {
     expect(fake.calls).toHaveLength(1);
   });
 
-  it('gives APP_ERROR for an answer over 2 MB', async () => {
+  it('gives UNREADABLE for an answer over 2 MB', async () => {
     fake.setTools([tool('huge', () => 'a'.repeat(3 * 1024 * 1024))]);
 
-    await expect(call('huge')).rejects.toMatchObject({ code: 'APP_ERROR' });
+    await expect(call('huge')).rejects.toMatchObject({ code: 'UNREADABLE' });
   });
 
   // The client wraps network errors only on the stateless protocol (2026-07-28).
@@ -333,7 +333,7 @@ describe('McpClientService.callTool', () => {
 
     await expect(callRpc(url)).rejects.toMatchObject({
       name: 'PluginCallError',
-      code: 'APP_ERROR',
+      code: 'UNREADABLE',
       message: 'the app asked for the call to be sent again',
     });
     expect(posts).toBe(1);
@@ -347,13 +347,13 @@ describe('McpClientService.callTool', () => {
     await expect(callRpc(url)).resolves.toBe('streamed');
   });
 
-  it('gives APP_ERROR for an event stream over 2 MB', async () => {
+  it('gives UNREADABLE for an event stream over 2 MB', async () => {
     const url = await listenRpc((res, id) => {
       events(res).end(event(id, 'a'.repeat(3 * 1024 * 1024)));
     });
 
     await expect(callRpc(url)).rejects.toMatchObject({
-      code: 'APP_ERROR',
+      code: 'UNREADABLE',
       message: 'the answer of the app was unreadable',
     });
   });
@@ -364,7 +364,7 @@ describe('McpClientService.callTool', () => {
     });
 
     await expect(callRpc(url)).rejects.toMatchObject({
-      code: 'APP_ERROR',
+      code: 'UNREADABLE',
       message: 'the answer of the app was unreadable',
     });
   });

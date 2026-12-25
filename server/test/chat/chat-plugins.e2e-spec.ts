@@ -530,6 +530,43 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
     expect(await prisma.usageDaily.findMany()).toMatchObject([{ turns: 1 }]);
   });
 
+  it('runs no write on its own, and the answer still ends', async () => {
+    const alpha = pkg('alpha', fake.url);
+    packages.overrideForTests([
+      { ...alpha, tools: alpha.tools.map((t) => ({ ...t, access: 'write' })) },
+    ]);
+    await seed('alpha');
+    const model = useModel(stepModel(useTool()));
+    await ask().expect(200);
+    expect(toolNames(model)).toEqual(['alpha__search']);
+    expect(fake.calls).toEqual([]);
+    const [row] = await answers();
+    expect(toolSteps(row!.parts)).toMatchObject([
+      { toolMetadata: { access: 'write' }, state: 'output-error' },
+    ]);
+    useModel();
+    await next().expect(200);
+    expect(await answers()).toHaveLength(2);
+  });
+
+  it('tells the model that an app needs a login, without asking the app', async () => {
+    const id = await seed('alpha');
+    await prisma.userPlugin.update({
+      where: { id },
+      data: { status: 'needs_auth' },
+    });
+    const model = useModel(
+      stepModel(useTool('alpha__connect'), conclude('Hãy kết nối lại.')),
+    );
+    await ask().expect(200);
+    expect(toolNames(model)).toEqual(['alpha__connect']);
+    expect(JSON.stringify(model.doStreamCalls[1]!.prompt.at(-1))).toContain(
+      'the user has to log in to the app again',
+    );
+    expect(fake.calls).toEqual([]);
+    expect((await answers())[0]!.status).toBe('complete');
+  });
+
   it('regenerates an answer that used a tool', async () => {
     await seed('alpha');
     useModel(stepModel(useTool(), conclude('cũ')));
