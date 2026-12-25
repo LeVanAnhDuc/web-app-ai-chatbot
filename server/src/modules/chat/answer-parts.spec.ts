@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  declineOpen,
   hasTools,
   shrinkResults,
   withoutProviderData,
@@ -81,5 +82,29 @@ describe('shrinkResults', () => {
       const [part] = shrinkResults([found('👍'.repeat(200))], max);
       expect(outputOf(part).isWellFormed()).toBe(true);
     }
+  });
+});
+
+describe('declineOpen', () => {
+  it('declines what waits and leaves the rest and the original alone', () => {
+    const waiting: AnswerPart = {
+      type: 'dynamic-tool',
+      toolName: 'send',
+      toolCallId: 'c2',
+      toolMetadata: { plugin: 'Wiki', outcome: 'waiting' },
+      state: 'input-available',
+      input: { q: 'a' },
+      callProviderMetadata: google,
+    };
+    const parts = [text, found('ok'), failed('no'), waiting];
+    const out = declineOpen(parts);
+    expect(out.slice(0, 3)).toEqual(parts.slice(0, 3));
+    expect(out[3]).toEqual({
+      ...waiting,
+      toolMetadata: { plugin: 'Wiki', outcome: 'denied' },
+      state: 'output-error',
+      errorText: 'The user declined this call, so nothing was done.',
+    });
+    expect(waiting.state).toBe('input-available');
   });
 });

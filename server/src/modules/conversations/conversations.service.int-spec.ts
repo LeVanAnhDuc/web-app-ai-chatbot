@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { createTestApp } from '../../../test/utils/test-app.js';
 import { resetDb } from '../../../test/utils/db.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
+import type { AnswerPart } from '../chat/answer-parts.js';
 import { UsersService } from '../users/users.service.js';
 import { ConversationsService } from './conversations.service.js';
 
@@ -217,5 +218,191 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
       status: 'stopped',
     });
     expect(await svc.findMessage(CONV, 'nope')).toBeNull();
+  });
+
+  describe('an answer that waits', () => {
+    const call = (id: string, over: Record<string, unknown> = {}) =>
+      ({
+        type: 'dynamic-tool',
+        toolName: 'send',
+        toolCallId: id,
+        toolMetadata: { access: 'write', outcome: 'waiting' },
+        state: 'input-available',
+        input: { to: 'b' },
+        ...over,
+      }) as AnswerPart;
+    const read = call('c0', {
+      toolMetadata: { access: 'read' },
+      state: 'output-available',
+      output: 'found',
+    });
+    const unknown = call('c1', {
+      toolMetadata: { access: 'write', outcome: 'unknown' },
+      state: 'output-error',
+      errorText: 'cut off',
+    });
+    const words = (text: string): AnswerPart => ({ type: 'text', text });
+    const waiting = {
+      id: 'a1',
+      text: 'Để gửi',
+      parts: [words('Để gửi'), read, call('c1')],
+      modelId: 'm',
+      status: 'waiting' as const,
+    };
+    const rowOf = (id = 'a1') =>
+      prisma.message.findUnique({
+        where: { conversationId_id: { conversationId: CONV, id } },
+      });
+
+    beforeEach(async () => {
+      await make(userA, CONV);
+      await svc.saveUserMessage(CONV, { id: 'u1', text: 'q' });
+    });
+
+    it('putAssistant inserts, then updates in place', async () => {
+      await svc.putAssistant(CONV, {
+        ...waiting,
+        status: 'error',
+        errorCode: 'PROVIDER_TIMEOUT',
+      });
+      const first = (await rowOf())!;
+      expect(first).toMatchObject({
+        status: 'error',
+        errorCode: 'PROVIDER_TIMEOUT',
+        searchText: 'de gui',
+        parts: waiting.parts,
+      });
+      const old = new Date('2020-01-01T00:00:00Z');
+      await prisma.conversation.update({
+        where: { id: CONV },
+        data: { lastMessageAt: old },
+      });
+      const parts = [...waiting.parts.slice(0, 2), unknown, words('Đã xong')];
+      await svc.putAssistant(CONV, {
+        ...waiting,
+        text: 'Đã xong',
+        parts,
+        modelId: 'm2',
+        status: 'complete',
+      });
+      expect(await rowOf()).toMatchObject({
+        seq: first.seq,
+        status: 'complete',
+        errorCode: null,
+        modelId: 'm2',
+        searchText: 'da xong',
+        parts,
+      });
+      expect(await prisma.message.count()).toBe(2);
+      const { lastMessageAt } = (await svc.findOwned(userA, CONV))!;
+      expect(lastMessageAt.getTime()).toBeGreaterThan(old.getTime());
+    });
+
+    it('putAssistant takes the replaced answer and its pair away', async () => {
+      const compareId = '55555555-5555-4555-8555-555555555555';
+      const side = (id: string) => ({
+        id,
+        text: id,
+        modelId: 'm',
+        status: 'complete' as const,
+      });
+      await svc.savePair(CONV, compareId, [side('p1'), side('p2')]);
+      await svc.pickAnswer(userA, CONV, compareId, 'p2');
+      await svc.putAssistant(CONV, waiting, 'p2');
+      // The same swap again: the end of an answer whose write replaced it.
+      await svc.putAssistant(CONV, { ...waiting, status: 'complete' }, 'p2');
+      const { messages } = (await svc.loadPage(userA, CONV, PAGE))!;
+      expect(messages.map((m) => m.id)).toEqual(['u1', 'a1']);
+    });
+
+    it('putAssistant keeps the replaced answer when storing fails', async () => {
+      await svc.saveAssistant(CONV, { ...waiting, id: 'a0' });
+      await expect(
+        svc.putAssistant(
+          CONV,
+          { ...waiting, parts: [words('a\u0000b'), read] },
+          'a0',
+        ),
+      ).rejects.toBeDefined();
+      expect(await rowOf('a0')).not.toBeNull();
+      expect(await rowOf()).toBeNull();
+    });
+
+    it('claimWaiting lets exactly one of five callers win', async () => {
+      await svc.putAssistant(CONV, waiting);
+      const parts = [waiting.parts[0]!, read, unknown];
+      const won = await Promise.all(
+        Array.from({ length: 5 }, () => svc.claimWaiting(CONV, 'a1', parts)),
+      );
+      expect(won.filter(Boolean)).toHaveLength(1);
+      expect(await rowOf()).toMatchObject({
+        status: 'stopped',
+        parts,
+        searchText: 'de gui',
+      });
+      expect(await svc.claimWaiting(CONV, 'a1', waiting.parts)).toBe(false);
+      expect(await rowOf()).toMatchObject({ parts });
+    });
+
+    it('claimWaiting refuses an answer that is gone or in another chat', async () => {
+      const other = '33333333-3333-4333-8333-333333333333';
+      await make(userB, other);
+      await svc.putAssistant(CONV, waiting);
+      expect(await svc.claimWaiting(CONV, 'nope', [])).toBe(false);
+      expect(await svc.claimWaiting(other, 'a1', [])).toBe(false);
+      expect(await rowOf()).toMatchObject({ status: 'waiting' });
+    });
+
+    it('declineWaiting declines the open calls only', async () => {
+      await svc.putAssistant(CONV, waiting);
+      await svc.declineWaiting(CONV);
+      expect(await rowOf()).toMatchObject({
+        status: 'complete',
+        searchText: 'de gui',
+        parts: [
+          waiting.parts[0],
+          read,
+          {
+            toolCallId: 'c1',
+            input: { to: 'b' },
+            state: 'output-error',
+            errorText: 'The user declined this call, so nothing was done.',
+            toolMetadata: { access: 'write', outcome: 'denied' },
+          },
+        ],
+      });
+      expect(await svc.claimWaiting(CONV, 'a1', [])).toBe(false);
+    });
+
+    it('declineWaiting leaves an answer that does not wait', async () => {
+      await svc.declineWaiting(CONV);
+      await svc.putAssistant(CONV, { ...waiting, status: 'stopped' });
+      await svc.declineWaiting(CONV);
+      expect(await rowOf()).toMatchObject({
+        status: 'stopped',
+        parts: waiting.parts,
+      });
+    });
+
+    it.each(['waiting', 'stopped', 'error', 'complete'] as const)(
+      'hasUnseenAfter counts a %s answer with tools',
+      async (status) => {
+        const { seq } = (await svc.findMessage(CONV, 'u1'))!;
+        await svc.putAssistant(CONV, { ...waiting, status });
+        expect(await svc.hasUnseenAfter(CONV, seq, [])).toBe(true);
+        expect(await svc.hasUnseenAfter(CONV, seq, ['a1'])).toBe(false);
+      },
+    );
+
+    it('hasUnseenAfter still forgives a lost answer without tools', async () => {
+      const { seq } = (await svc.findMessage(CONV, 'u1'))!;
+      await svc.putAssistant(CONV, {
+        id: 'a1',
+        text: 'half',
+        modelId: 'm',
+        status: 'stopped',
+      });
+      expect(await svc.hasUnseenAfter(CONV, seq, [])).toBe(false);
+    });
   });
 });

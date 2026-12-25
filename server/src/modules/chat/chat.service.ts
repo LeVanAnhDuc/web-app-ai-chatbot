@@ -8,7 +8,6 @@ import {
 import type { Response } from 'express';
 import { makeTitle } from '@ai-chatbot/shared';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
-import { mapProviderError } from '../ai/provider-errors.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
@@ -25,6 +24,7 @@ import { UsageService } from '../usage/usage.service.js';
 import type { UsageEntry } from '../usage/usage.service.js';
 import { UsersService } from '../users/users.service.js';
 import {
+  answerErrorCode,
   CLIENT_STOP,
   DEFAULT_TIMEOUTS,
   hungUp,
@@ -464,7 +464,7 @@ export class ChatService {
         messageMetadata: ({ part }) =>
           part.type === 'start' ? { modelId: turn.modelId } : undefined,
         // Only the code leaves the server: no provider text, no key.
-        onError: (error) => mapProviderError(error),
+        onError: (error) => answerErrorCode(error),
         // Those of a tool are the text the model was given, as it is stored.
         redactToolErrors: false,
       }),
@@ -496,7 +496,7 @@ export class ChatService {
 
   /**
    * Regenerate only swaps the old answer for one that is worth keeping
-   * (complete, or stopped with text); a failed or empty retry leaves the old
+   * (complete, waiting, or stopped with text); a failed or empty retry leaves the old
    * row alone (spec 5.3, FR-06). Never throws: the client already has its answer.
    */
   private async persist(turn: Turn, msg: StoredAssistant): Promise<void> {
@@ -506,6 +506,7 @@ export class ChatService {
       } else if (turn.replaceId) {
         const keep =
           msg.status === 'complete' ||
+          msg.status === 'waiting' ||
           (msg.status === 'stopped' && msg.text.length > 0);
         if (keep) {
           await this.conversations.replaceLastAssistant(

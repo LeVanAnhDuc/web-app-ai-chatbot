@@ -530,7 +530,7 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
     expect(await prisma.usageDaily.findMany()).toMatchObject([{ turns: 1 }]);
   });
 
-  it('runs no write on its own, and the answer still ends', async () => {
+  it('runs no write on its own: the answer waits', async () => {
     const alpha = pkg('alpha', fake.url);
     packages.overrideForTests([
       { ...alpha, tools: alpha.tools.map((t) => ({ ...t, access: 'write' })) },
@@ -541,8 +541,12 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
     expect(toolNames(model)).toEqual(['alpha__search']);
     expect(fake.calls).toEqual([]);
     const [row] = await answers();
+    expect(row!.status).toBe('waiting');
     expect(toolSteps(row!.parts)).toMatchObject([
-      { toolMetadata: { access: 'write' }, state: 'output-error' },
+      {
+        toolMetadata: { access: 'write', outcome: 'waiting' },
+        state: 'input-available',
+      },
     ]);
     useModel();
     await next().expect(200);
