@@ -20,6 +20,7 @@ export interface UserMessageProps {
     text: string;
     skillName: string | null;
     laterCount: number;
+    laterWrites: boolean;
     disabled: boolean;
   } | null;
   onEdit(): void;
@@ -56,6 +57,7 @@ export function UserMessage({
         initial={editing.text}
         skillName={editing.skillName}
         laterCount={editing.laterCount}
+        laterWrites={editing.laterWrites}
         disabled={editing.disabled}
         onCancel={() => {
           cancelled.current = true;

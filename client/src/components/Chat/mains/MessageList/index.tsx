@@ -3,12 +3,13 @@
 import { ArrowDownIcon, RotateCcwIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect } from 'react';
-import type { ModelInfo, ProviderId } from '@ai-chatbot/shared';
+import { hasWrites, type ModelInfo, type ProviderId } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import type { ChatErrorCode } from '../../libs/chatErrors';
 import type { ChatMessage } from '@/libs/chatTransport';
 import type { useOlderMessages } from '../../hooks/useOlderMessages';
 import type { MessagePage } from '@/requests/conversations';
+import type { Approvals } from '../../hooks/useApprovals';
 import type { CompareFailure } from '../../hooks/useCompare';
 import { useJumpToMessage } from '../../hooks/useJumpToMessage';
 import { useStickToBottom } from '../../hooks/useStickToBottom';
@@ -54,6 +55,7 @@ export interface MessageListProps {
     onPick(answer: ChatMessage): void;
     onRetry(): void;
   };
+  approvals: Approvals;
   /** The conversation ends in a question that nothing is answering. */
   unanswered: boolean;
 }
@@ -95,6 +97,7 @@ export function MessageList({
   showAround,
   onJumpFailed,
   compare,
+  approvals,
   unanswered,
 }: MessageListProps) {
   const t = useTranslations('chat');
@@ -165,7 +168,9 @@ export function MessageList({
         provider={provider}
         modelLabel={model?.label ?? modelId ?? ''}
         isLast={isLast}
-        streaming={isLast && status === 'streaming'}
+        // Submitted with an answer at the end: that answer goes on.
+        streaming={isLast && (status === 'streaming' || status === 'submitted')}
+        approvals={approvals}
         stopped={isLast && stopped}
         failure={isLast ? failure : null}
         onRegenerate={onRegenerate}
@@ -221,6 +226,7 @@ export function MessageList({
                             text: editing.text,
                             skillName: editing.metadata?.skillName ?? null,
                             laterCount: messages.length - lost - 1 - i,
+                            laterWrites: messages.slice(i + 1).some((x) => hasWrites(x.parts)),
                             disabled: selected === null,
                           }
                         : null

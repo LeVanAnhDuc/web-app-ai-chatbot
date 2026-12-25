@@ -146,6 +146,76 @@ describe('createChatTransport', () => {
     expect(sentBody(1)).not.toHaveProperty('removes');
   });
 
+  it('names the versions of the answers an edit removes, when some used tools', async () => {
+    const edit = { target: 'm-0', removes: ['m-1'] };
+    const send = async (versions: Record<string, string>) => {
+      fetchMock.mockResolvedValueOnce(streamResponse());
+      await setup(false, { getEdit: () => ({ ...edit, versions }) }).sendMessages({
+        chatId: 'c-1',
+        messages: history,
+        trigger: 'submit-message',
+        messageId: undefined,
+        abortSignal: undefined,
+      });
+      return sentBody(fetchMock.mock.calls.length - 1);
+    };
+    expect(await send({ 'm-1': '2?' })).toMatchObject({ versions: { 'm-1': '2?' } });
+    expect(await send({})).not.toHaveProperty('versions');
+  });
+
+  it('says which answer is written again or gone on with, and in which state', async () => {
+    const send = async (trigger: 'submit-message' | 'regenerate-message', metadata: unknown) => {
+      fetchMock.mockResolvedValueOnce(streamResponse());
+      await setup(false).sendMessages({
+        chatId: 'c-1',
+        messages: history.slice(0, 2),
+        trigger,
+        messageId: undefined,
+        abortSignal: undefined,
+        metadata,
+      });
+      return sentBody(fetchMock.mock.calls.length - 1);
+    };
+    const seen = { answerId: 'm-1', answerVersion: '1' };
+    const common = { conversationId: 'c-1', isNew: false, modelId: 'gemini-flash-lite', ...seen };
+    expect(await send('regenerate-message', { kind: 'again', ...seen })).toEqual({
+      ...common,
+      trigger: 'regenerate-message',
+    });
+    // useChat calls it a submit without a message; the server knows it as a regenerate.
+    expect(await send('submit-message', { kind: 'again', ...seen, continues: true })).toEqual({
+      ...common,
+      trigger: 'regenerate-message',
+      continues: true,
+    });
+  });
+
+  it('posts decisions to /chat/approvals: ids and yes or no, nothing of the calls', async () => {
+    fetchMock.mockResolvedValueOnce(streamResponse());
+    const getModelId = vi.fn(() => 'x');
+    await setup(false, { getModelId }).sendMessages({
+      chatId: 'c-1',
+      messages: history.slice(0, 2),
+      trigger: 'submit-message',
+      messageId: undefined,
+      abortSignal: undefined,
+      metadata: {
+        kind: 'approve',
+        messageId: 'm-1',
+        version: '1?',
+        decisions: [{ toolCallId: 'w1', approved: true }],
+      },
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe(`${API_URL}/chat/approvals`);
+    expect(sentBody()).toEqual({
+      conversationId: 'c-1',
+      messageId: 'm-1',
+      version: '1?',
+      decisions: [{ toolCallId: 'w1', approved: true }],
+    });
+    expect(getModelId).not.toHaveBeenCalled();
+  });
+
   it('reports acceptance only when the server answered with a stream', async () => {
     const onAccepted = vi.fn();
     const transport = setup(false, { onAccepted });

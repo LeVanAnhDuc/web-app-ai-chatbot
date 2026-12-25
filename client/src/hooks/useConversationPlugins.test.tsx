@@ -53,12 +53,13 @@ function setup(over: Partial<Parameters<typeof useConversationPlugins>[0]> = {})
     menuOpen: false,
     ...over,
   };
-  const { result, rerender } = renderHook((props) => useConversationPlugins(props), {
+  const { result, rerender, unmount } = renderHook((props) => useConversationPlugins(props), {
     wrapper,
     initialProps,
   });
   return {
     result,
+    unmount,
     set: (id: string, off: boolean) => act(async () => result.current.setOff(id, off)),
     change: (props: Partial<typeof initialProps>) => rerender({ ...initialProps, ...props }),
     off: () => [...result.current.off].sort(),
@@ -222,5 +223,64 @@ describe('a new conversation', () => {
     expect(off()).toEqual(['a', 'b']);
     expect(toast.error).not.toHaveBeenCalled();
     expect(result.current.offForNewChat().sort()).toEqual(['a', 'b']);
+  });
+
+  it('saves them when the page is left before the first message was accepted', async () => {
+    vi.useFakeTimers();
+    try {
+      const { set, result, unmount } = setup({ isNew: true });
+      result.current.offForNewChat();
+      await set('a', true);
+      // The server is still creating the conversation.
+      answer = async () => {
+        if (puts.length === 1) throw new ApiError(404, { code: 'NOT_FOUND' });
+      };
+      unmount();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(puts).toEqual(['a off']);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(puts).toEqual(['a off', 'a off']);
+      expect(toast.error).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives up when that conversation never comes to exist', async () => {
+    vi.useFakeTimers();
+    try {
+      const { set, result, unmount } = setup({ isNew: true });
+      result.current.offForNewChat();
+      await set('a', true);
+      answer = async () => {
+        throw new ApiError(404, { code: 'NOT_FOUND' });
+      };
+      unmount();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(puts).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('also when the tab is closed, with a request that outlives it', async () => {
+    const { set, result } = setup({ isNew: true });
+    result.current.offForNewChat();
+    await set('a', true);
+    window.dispatchEvent(new Event('pagehide'));
+    await waitFor(() => expect(puts).toEqual(['a off']));
+    expect(apiFetch.mock.calls.at(-1)![1]).toMatchObject({ keepalive: true });
+  });
+
+  it('saves nothing on leaving when no message was sent, or nothing changed since', async () => {
+    const unsent = setup({ isNew: true });
+    await unsent.set('a', true);
+    unsent.unmount();
+    const same = setup({ isNew: true });
+    await same.set('a', true);
+    same.result.current.offForNewChat();
+    same.unmount();
+    await act(async () => undefined);
+    expect(puts).toEqual([]);
   });
 });

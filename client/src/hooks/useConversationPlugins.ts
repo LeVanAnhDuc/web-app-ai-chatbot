@@ -24,6 +24,9 @@ interface Saving {
   settled: Promise<boolean>;
 }
 
+/** Waits before each try to save a switch of a conversation the server may still be creating. */
+const LATE_TRIES_MS = [0, 1_000, 4_000, 10_000];
+
 const isGone = (err: unknown) => err instanceof ApiError && err.status === 404;
 
 /**
@@ -63,6 +66,15 @@ class ConversationSwitches {
     this.isNew = false;
     this.saveChanged();
     this.asked = [];
+  }
+
+  /**
+   * The page is left. A first message may be on its way, and nobody will hear that it was
+   * accepted: what was switched since is saved now, as soon as the conversation is there.
+   */
+  leave(): void {
+    if (!this.isNew) return;
+    for (const id of this.changedSinceAsked()) void this.saveLate(id, this.off.has(id));
   }
 
   /** Call it before a read of the stored switches, for `sync`. */
@@ -114,10 +126,26 @@ class ConversationSwitches {
   }
 
   private saveChanged(): void {
+    for (const id of this.changedSinceAsked()) this.save(id, this.off.has(id));
+  }
+
+  /** The apps the conversation may have been created with in another state than the present. */
+  private changedSinceAsked(): string[] {
     const ids = new Set([...this.off, ...this.asked.flatMap((off) => [...off])]);
-    for (const id of ids) {
-      const off = this.off.has(id);
-      if (this.asked.some((asked) => asked.has(id) !== off)) this.save(id, off);
+    return [...ids].filter((id) => this.asked.some((asked) => asked.has(id) !== this.off.has(id)));
+  }
+
+  private async saveLate(id: string, off: boolean): Promise<void> {
+    for (const wait of LATE_TRIES_MS) {
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      // The page came back (browser cache) and goes on by itself.
+      if (!this.isNew || this.off.has(id) !== off) return;
+      try {
+        await putConversationPlugin(this.conversationId, id, !off);
+        return;
+      } catch (err) {
+        if (!isGone(err)) return;
+      }
     }
   }
 
@@ -182,6 +210,15 @@ export function useConversationPlugins({
   useEffect(() => {
     if (!isNew) switches.created();
   }, [isNew, switches]);
+
+  useEffect(() => {
+    const leave = () => switches.leave();
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [switches]);
 
   const { plugins, lost } = useMemo(() => {
     const usable = data?.filter((p: InstalledPlugin) => p.enabled && p.supported);

@@ -15,6 +15,8 @@ export interface EditMessageProps {
   skillName: string | null;
   /** How many messages after this one sending would delete. */
   laterCount: number;
+  /** One of them changed something in another app. */
+  laterWrites: boolean;
   /** No usable model: nothing can be sent. */
   disabled: boolean;
   onCancel(): void;
@@ -26,6 +28,7 @@ export function EditMessage({
   initial,
   skillName,
   laterCount,
+  laterWrites,
   disabled,
   onCancel,
   onSubmit,
@@ -109,7 +112,8 @@ export function EditMessage({
           {problem && <p className="text-destructive">{problem}</p>}
           {laterCount > 0 && (
             <p className="text-muted-foreground">{t('editLater', { count: laterCount })}</p>
-          )}
+          )}{' '}
+          {laterWrites && <p className="text-muted-foreground">{t('editWrites')}</p>}
         </div>
         <Button type="button" variant="ghost" onClick={onCancel}>
           {t('editCancel')}

@@ -43,11 +43,12 @@ export const patchConversation = (id: string, title: string) =>
     body: JSON.stringify({ title }),
   });
 
-/** Switches an app on or off in this conversation alone. */
+/** Switches an app on or off in this conversation alone. Goes through also when the tab closes. */
 export const putConversationPlugin = (id: string, pluginId: string, enabled: boolean) =>
   apiFetch(`/conversations/${id}/plugins/${pluginId}`, {
     method: 'PUT',
     body: JSON.stringify({ enabled }),
+    keepalive: true,
   });
 
 export const deleteConversation = (id: string) =>

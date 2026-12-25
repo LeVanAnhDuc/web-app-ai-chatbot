@@ -1,10 +1,11 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import messages from '@/locales/vi';
 import type { ChatMessage } from '@/libs/chatTransport';
-import { toolPart } from '@/test/chat';
+import { toolPart, waitingPart, writePart } from '@/test/chat';
 import { AssistantMessage } from './index';
 
 function msg(
@@ -163,5 +164,68 @@ describe('AssistantMessage', () => {
       const { container } = setup(parts(step, toolPart()), { streaming: true });
       expect(container.querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull();
     });
+  });
+});
+
+describe('AssistantMessage: tools that need the user', () => {
+  const withParts = (
+    parts: ChatMessage['parts'],
+    status: NonNullable<ChatMessage['metadata']>['status'] = 'complete',
+  ): ChatMessage => ({ ...msg('', { status }), parts });
+  const lost = (over: object = {}, info: object = {}) =>
+    writePart(
+      { state: 'output-error', output: undefined, errorText: 'raw', ...over },
+      { outcome: 'needs_auth', ...info },
+    );
+  const approvals = () => ({ choices: new Map<string, boolean>(), choose: vi.fn() });
+
+  it('a lost app is named once in an answer, each app by itself', () => {
+    const message = withParts([
+      lost(),
+      lost({ toolCallId: 'w2' }),
+      lost({ toolCallId: 'w3' }, { pluginId: 'i-linear', plugin: 'Linear' }),
+    ]);
+    render(
+      <NextIntlClientProvider locale="vi" messages={messages}>
+        <QueryClientProvider client={new QueryClient()}>
+          <AssistantMessage
+            message={message}
+            provider="gemini"
+            modelLabel="M"
+            isLast
+            streaming={false}
+            onRegenerate={vi.fn()}
+            onRetry={vi.fn()}
+          />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getAllByText('Notion đã mất kết nối')).toHaveLength(1);
+    expect(screen.getAllByText('Linear đã mất kết nối')).toHaveLength(1);
+    // Every use of an app stays visible.
+    expect(screen.getByRole('button', { name: /không chạy được/ })).toBeInTheDocument();
+  });
+
+  it('has a box only in the last answer, once it has ended', () => {
+    const message = withParts([waitingPart()], 'waiting');
+    const last = setup(message, { approvals: approvals() });
+    expect(screen.getByRole('button', { name: 'Cho phép' })).toBeInTheDocument();
+    last.unmount();
+    const older = setup(message, { approvals: approvals(), isLast: false });
+    expect(screen.queryByRole('button', { name: 'Cho phép' })).toBeNull();
+    expect(screen.getByRole('button', { name: /bạn đã từ chối/ })).toBeInTheDocument();
+    older.unmount();
+    setup(message, { approvals: approvals(), streaming: true });
+    expect(screen.queryByRole('button', { name: 'Cho phép' })).toBeNull();
+  });
+
+  it('copies the text only', async () => {
+    const { user } = setup(
+      withParts([{ type: 'text', text: 'chữ' }, writePart(), waitingPart({ toolCallId: 'w2' })]),
+      { approvals: approvals() },
+    );
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await user.click(screen.getByRole('button', { name: messages.chat.copyReply }));
+    expect(writeText).toHaveBeenCalledWith('chữ');
   });
 });

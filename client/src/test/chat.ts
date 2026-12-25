@@ -35,3 +35,68 @@ export const toolPart = (over: object = {}): DynamicToolUIPart =>
     output: 'Câu trả lời của repo',
     ...over,
   }) as DynamicToolUIPart;
+
+/** A call that changes something in an app. */
+export const writePart = (over: object = {}, info: object = {}): DynamicToolUIPart =>
+  toolPart({
+    toolName: 'i-notion__create',
+    toolCallId: 'w1',
+    toolMetadata: {
+      pluginId: 'i-notion',
+      plugin: 'Notion',
+      label: 'Tạo trang',
+      access: 'write',
+      ...info,
+    },
+    input: { title: 'Kế hoạch', parent: 'Công việc' },
+    output: 'Đã tạo trang',
+    ...over,
+  });
+
+/** The same call while it waits for the user. */
+export const waitingPart = (over: object = {}, info: object = {}): DynamicToolUIPart =>
+  writePart(
+    { state: 'input-available', output: undefined, ...over },
+    { outcome: 'waiting', ...info },
+  );
+
+/** The chunk with which the server brings the browser to the state of a call. */
+export function toolChunk(part: DynamicToolUIPart): object {
+  const { toolCallId, toolName, toolMetadata, input, state } = part;
+  if (state === 'output-available') {
+    return {
+      type: 'tool-output-available',
+      toolCallId,
+      output: part.output,
+      dynamic: true,
+      toolMetadata,
+    };
+  }
+  if (state === 'output-error') {
+    return {
+      type: 'tool-output-error',
+      toolCallId,
+      errorText: part.errorText,
+      dynamic: true,
+      toolMetadata,
+    };
+  }
+  return { type: 'tool-input-available', toolCallId, toolName, input, dynamic: true, toolMetadata };
+}
+
+/** A chat stream a test writes piece by piece; `end` closes it, `lose` breaks the connection. */
+export function openStream() {
+  let out!: ReadableStreamDefaultController<Uint8Array>;
+  const encode = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) });
+  return {
+    response: new Response(body, {
+      headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+    }),
+    write: (...chunks: object[]) => {
+      for (const c of chunks) out.enqueue(encode.encode(`data: ${JSON.stringify(c)}\n\n`));
+    },
+    end: () => out.close(),
+    lose: () => out.error(new TypeError('network error')),
+  };
+}
