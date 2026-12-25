@@ -112,6 +112,8 @@ async function installApp(qc: QueryClient, app: NewPlugin): Promise<InstallResul
       ),
     (p) => (p.id === plugin.catalogId ? { ...p, installedId: plugin.id } : p),
   );
+  // One that was there already may have been loaded as lost.
+  refresh(qc, pluginKey(plugin.id));
   return result;
 }
 

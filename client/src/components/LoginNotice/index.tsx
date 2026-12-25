@@ -2,18 +2,27 @@
 
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useLeaving } from '@/hooks/useAppLogin';
 import { goToAppLogin, loginDomain } from '@/libs/appLogin';
 
 /**
  * The content of a dialog that says where the user will log in to an app nobody has checked.
- * The browser leaves only from here, for the address whose domain is shown.
+ * The browser leaves only from here, for the address whose domain is shown. That address works
+ * once, so a page that comes back from the browser's cache no longer offers it.
  */
 export function LoginNotice({ address, onLater }: { address: string; onLater(): void }) {
   const t = useTranslations('plugins');
-  const [leaving, setLeaving] = useLeaving();
+  const [leaving, setLeaving] = useState(false);
+  const onPageShow = useEffectEvent((e: PageTransitionEvent) => {
+    if (e.persisted) onLater();
+  });
+  useEffect(() => {
+    const listener = (e: PageTransitionEvent) => onPageShow(e);
+    window.addEventListener('pageshow', listener);
+    return () => window.removeEventListener('pageshow', listener);
+  }, []);
   return (
     <>
       <DialogTitle className="wrap-anywhere">

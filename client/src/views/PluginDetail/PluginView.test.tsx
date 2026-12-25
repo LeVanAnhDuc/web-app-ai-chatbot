@@ -174,6 +174,22 @@ describe('an app added by its address', () => {
     await user.click(button);
     await user.click(await screen.findByRole('button', { name: t.continue }));
     expect(goToAppLogin).toHaveBeenCalledWith(CUSTOM_LOGIN_URL);
+    // "Back" from the login, which works only once: the next one is asked for again.
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(button).toBeEnabled();
+  });
+
+  it('a lost one that works again without a login is no longer shown as lost', async () => {
+    server.store.installed = [customLost()];
+    server.store.authorizationUrl = undefined;
+    const { user } = renderPage(<PluginView id="i-custom" />);
+    const button = await screen.findByRole('button', { name: 'Kết nối lại Kho nội bộ' });
+    server.store.installed = [customInstalled()];
+    await user.click(button);
+    await waitFor(() => expect(screen.queryByText(t.lost)).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { level: 1, name: 'Kho nội bộ' })).toBeInTheDocument();
+    expect(goToAppLogin).not.toHaveBeenCalled();
   });
 
   it('does not offer a login it would not follow', async () => {

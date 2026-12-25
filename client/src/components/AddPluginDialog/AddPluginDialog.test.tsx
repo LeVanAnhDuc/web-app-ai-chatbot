@@ -217,9 +217,12 @@ describe('the login', () => {
     await user.click(busy);
     expect(goToAppLogin).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
-    // "Back" from the login: the browser shows the page as it was left.
+    // The first load of a page is no way back to it.
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: false }));
+    expect(onClose).not.toHaveBeenCalled();
+    // "Back" from the login: the page is as it was left, but its login works only once.
     fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
-    expect(screen.getByRole('button', { name: t.continue })).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('"Để sau" and Escape stay here', async () => {
@@ -235,7 +238,9 @@ describe('the login', () => {
     const { user } = setup();
     await fill(user);
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent(messages.errors.PLUGIN_UNREACHABLE);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Đã thêm ứng dụng nhưng chưa mở được trang đăng nhập của nó. Bạn có thể kết nối lại từ mục “Đã cài”.',
+    );
     expect(screen.queryByRole('button', { name: t.continue })).not.toBeInTheDocument();
   });
 });

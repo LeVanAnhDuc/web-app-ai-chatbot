@@ -95,6 +95,21 @@ describe('PluginCallbackView', () => {
     expect(posts()).toHaveLength(1);
   });
 
+  it('does not ask for another login of an app with too many tools', async () => {
+    server.store.callback = { pluginId: 'i-custom', result: 'failed', reason: 'TOOLS_LIMIT' };
+    open('?code=c1&state=s1');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Ứng dụng này có hơn 40 công cụ nên không dùng được, đăng nhập lại cũng vậy.',
+    );
+    expect(screen.getByRole('heading', { name: t.callbackFailedTitle })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: t.callbackRetry })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: t.manage })).toHaveAttribute(
+      'href',
+      '/plugins/i-custom',
+    );
+  });
+
   it('sends the error the app gave', async () => {
     server.store.callback = { pluginId: 'i-notion', result: 'denied' };
     open('?error=access_denied&state=s1');

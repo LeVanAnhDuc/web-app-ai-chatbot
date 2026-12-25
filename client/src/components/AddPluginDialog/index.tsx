@@ -102,11 +102,10 @@ function AddPluginForm({
         router.push(`/plugins/${plugin.id}`);
         return;
       }
-      if (loginDomain(authorizationUrl) === null) {
-        throw new ApiError(502, { code: 'PLUGIN_UNREACHABLE' });
-      }
       setBusy(false);
-      onLogin(authorizationUrl);
+      // Nothing is wrong with what was typed: the app is there by now.
+      if (loginDomain(authorizationUrl) === null) setFailure(t('addedNoLogin'));
+      else onLogin(authorizationUrl);
     } catch (err) {
       setBusy(false);
       const fields = err instanceof ApiError ? err.body?.fields : undefined;

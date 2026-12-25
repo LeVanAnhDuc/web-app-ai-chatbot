@@ -10,6 +10,7 @@
   "uncheckedBody": "Chỉ thêm địa chỉ bạn tin tưởng. Nội dung nó trả về có thể tìm cách lừa AI, nên mọi công cụ của nó đều hỏi bạn trước khi chạy.",
   "addSubmit": "Kiểm tra và thêm",
   "adding": "Đang kết nối…",
+  "addedNoLogin": "Đã thêm ứng dụng nhưng chưa mở được trang đăng nhập của nó. Bạn có thể kết nối lại từ mục “Đã cài”.",
   "loginAt": "Bạn sẽ đăng nhập tại {domain}",
   "loginNotice": "Địa chỉ này do ứng dụng đưa ra, chúng tôi chưa kiểm tra. Chỉ tiếp tục khi bạn nhận ra tên miền này.",
   "continue": "Tiếp tục",
@@ -94,6 +95,7 @@
   "callbackDeniedBody": "Ứng dụng chưa được kết nối. Bạn có thể đăng nhập lại bất cứ lúc nào.",
   "callbackFailedTitle": "Chưa kết nối được",
   "callbackFailedBody": "Ứng dụng không hoàn tất đăng nhập. Hãy thử đăng nhập lại.",
+  "callbackToolsLimit": "Ứng dụng này có hơn {max} công cụ nên không dùng được, đăng nhập lại cũng vậy. Nếu ứng dụng có địa chỉ MCP với ít công cụ hơn, hãy thêm địa chỉ đó.",
   "callbackExpiredTitle": "Lần đăng nhập này đã hết hạn",
   "callbackExpiredBody": "Mỗi lần đăng nhập chỉ dùng được một lần và trong 10 phút. Hãy kết nối lại từ trang của ứng dụng.",
   "callbackRetry": "Thử lại"

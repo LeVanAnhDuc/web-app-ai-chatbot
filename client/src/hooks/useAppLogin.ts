@@ -18,7 +18,7 @@ export function usePluginErrorText(): (err: unknown) => string {
 }
 
 /** State that is true until the browser has left. */
-export function useLeaving() {
+function useLeaving() {
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     // "Back" from the login may show this page exactly as it was left.
