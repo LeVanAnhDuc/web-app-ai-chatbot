@@ -1,7 +1,7 @@
 # Kiến trúc
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
-> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn, sửa tin, `settings`, `skills`, `projects`, so sánh hai model; mức dùng thêm `usage`, `quota`, `admin`
+> **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn, sửa tin, `settings`, `skills`, `projects`, so sánh hai model; mức dùng thêm `usage`, `quota`, `admin`; ứng dụng phần 1 thêm `plugins`
 > **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 
@@ -28,6 +28,7 @@ graph LR
   App --> Gemini[Google Gemini API]
   App --> Groq[Groq API]
   App --> OR[OpenRouter API]
+  App --> Apps["Ứng dụng ngoài — server MCP"]
 ```
 
 ## 2. Container — hệ thống gồm những khối chạy được nào
@@ -39,6 +40,7 @@ graph TD
   Web -->|"server-side: GET /auth/me, chuyển tiếp cookie"| API
   API -->|Prisma| DB[(PostgreSQL aichatbot)]
   API -->|"AI SDK streamText + đọc hạn mức key OpenRouter, HTTPS"| Providers[Gemini · Groq · OpenRouter]
+  API -->|"MCP qua HTTPS, chặn địa chỉ nội bộ"| Apps[Ứng dụng trong server/marketplace]
 ```
 
 API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không bao giờ gọi thẳng nhà cung cấp.
@@ -53,12 +55,13 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | `users` | Tạo / tìm người dùng, băm và kiểm mật khẩu, đọc / ghi chỉ dẫn riêng | `prisma` | `auth`, `chat` |
 | `auth` | Đăng ký, đăng nhập, đăng xuất, refresh, phát/kiểm JWT, guard xác thực, cookie | `users` | `chat`, `conversations` |
 | `ai` (phần 2, đã có) | Danh mục model (`models.config.ts`), tạo model AI SDK từ cấu hình + key trong env, chuẩn hoá lỗi nhà cung cấp | — | `prisma` |
-| `chat` (phần 2, đã có) | Nhận tin nhắn, ghép system prompt (`system-prompt.ts`), gọi `ai`, stream về client, lưu tin khi xong; so sánh hai model (`POST /chat/compare`) | `ai`, `conversations`, `skills` (tra skill được gọi), `projects` (chỉ dẫn + tài liệu của cuộc chat), `users` (chỉ để đọc chỉ dẫn riêng), `usage` (kiểm trần, đếm token) | `prisma` |
-| `conversations` (đã có: đọc một cuộc chat theo trang `GET /conversations/:id[?around=]` + `GET /conversations/:id/messages`, liệt kê `GET /conversations[?projectId=]`, đổi tên `PATCH /conversations/:id`, xoá `DELETE /conversations/:id`, chọn một câu `POST /conversations/:id/compare/:compareId/pick`) | Cuộc chat + tin nhắn của người sở hữu | `prisma`, `projects` (chỉ để kiểm quyền với `projectId`) | `ai` |
+| `chat` (phần 2, đã có) | Nhận tin nhắn, ghép system prompt (`system-prompt.ts`), gọi `ai`, stream về client, lưu tin khi xong; so sánh hai model (`POST /chat/compare`) | `ai`, `conversations`, `skills` (tra skill được gọi), `projects` (chỉ dẫn + tài liệu của cuộc chat), `users` (chỉ để đọc chỉ dẫn riêng), `usage` (kiểm trần, đếm token), `plugins` (chỉ `PluginToolsService`: công cụ của lượt) | `prisma` |
+| `conversations` (đã có: đọc một cuộc chat theo trang `GET /conversations/:id[?around=]` + `GET /conversations/:id/messages`, liệt kê `GET /conversations[?projectId=]`, đổi tên `PATCH /conversations/:id`, xoá `DELETE /conversations/:id`, chọn một câu `POST /conversations/:id/compare/:compareId/pick`) | Cuộc chat + tin nhắn của người sở hữu | `prisma`, `projects` (chỉ để kiểm quyền với `projectId`), hàm thuần `answer-parts` của `chat` (đọc phần công cụ đã lưu) | `ai` |
 | `search` (đợt 2, đã có) | Tìm project theo tên, cuộc chat theo tên và nội dung tin nhắn (`GET /search`); giữ hàm chuẩn hoá chữ mà `conversations` và `projects` gọi khi ghi (ADR-0007) | `prisma`, hàm đọc con trỏ trang của `conversations` | `ai`, `chat` |
 | `settings` | `GET` / `PUT /settings/instructions` | `users` | `chat` |
 | `skills` | Tạo, liệt kê, sửa, xoá skill của người sở hữu; `findOwned` cho `chat` | `prisma` | `chat`, `conversations` |
 | `projects` | Tạo, liệt kê, sửa, xoá project và tài liệu của người sở hữu; `findOwned`, `loadForPrompt`, `touch` cho `chat` | `prisma`, `ai` (chỉ danh mục model, để kiểm model mặc định) | `chat`, `conversations` |
+| `plugins` | Đọc gói trong `server/marketplace/` lúc khởi động (ADR-0017); cài, bật tắt, gỡ ứng dụng của người sở hữu; đưa công cụ của lượt cho `chat`; `McpClientService` là đường ra duy nhất tới ứng dụng | `prisma`, `auth` (guard) | `chat`, `conversations`, `ai` |
 | `usage` | Bộ đếm token theo ngày, trần mặc định / trần riêng, kiểm trần (ADR-0012); `GET /usage/today`, `/usage/history` | `prisma`, `ai` (danh mục model), `auth` (guard) | `chat`, `admin`, `quota` |
 | `quota` | Đọc hạn mức key ở từng nhà cung cấp qua adapter; đặt trần của key do admin nhập (ADR-0014) | `prisma`, `ai` (danh mục model), hàm ngày của `usage` | `chat`, `admin` |
 | `admin` | Route `/admin/*` sau `AccessGuard` + `AdminGuard` (ADR-0013): nhà cung cấp, trần, tài khoản, quyền | `auth`, `users` (đọc role), `usage`, `quota`, `prisma` (danh sách tài khoản, đổi role), `containsAll` của `search` | `chat`, `conversations` |
@@ -90,6 +93,12 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 1. Xác định model xong, `chat` gọi `UsageService.assertWithinQuota` trước mọi lệnh ghi; hết trần → `429 QUOTA_EXCEEDED`.
 2. Mỗi lần gọi model kết thúc (`answer-stream.ts` tính số token), `chat` lưu câu trả lời rồi gọi `UsageService.record`: cộng vào `UsageDaily` (ngày UTC) và `ProviderUsageDaily` (ngày theo múi giờ nhà cung cấp), sau đó mới báo client đã xong.
 
+**Dùng công cụ của ứng dụng trong một câu trả lời (FR-28, FR-31):**
+1. `PluginToolsService.forTurn` lấy ứng dụng đã cài, đang bật, không bị tắt trong cuộc chat; định nghĩa công cụ đọc từ `UserPlugin.tools`, không hỏi lại ứng dụng.
+2. Model gọi công cụ → server gọi ứng dụng qua `McpClientService` → kết quả (cắt ở 16 000 ký tự) vào bước sau. Tối đa 8 bước có công cụ, rồi một lần gọi cuối không có công cụ.
+3. Các bước lưu trong `Message.parts` của cùng câu trả lời và gửi lại cho model ở lượt sau; token của mọi bước cộng vào một lần `record`.
+4. Không có ứng dụng nào thì request gửi model giống hệt khi chưa có tính năng này.
+
 **So sánh hai model (ADR-0010):**
 1. `useCompare` gửi `POST /chat/compare`: như trên nhưng có hai model, không kèm sửa tin. Kiểm tra, khoá, lưu câu hỏi và ghép ngữ cảnh dùng chung `ChatService.runTurn` với `POST /chat`, nên trong project cả hai model nhận cùng chỉ dẫn và tài liệu, và cuộc chat mới thuộc project đó (bất biến 21).
 2. `CompareService` gọi hai model cùng lúc, gửi cả hai trong một SSE stream (`start`, `delta`, `end` theo từng bên, `done` sau khi đã lưu). Một bên lỗi không dừng bên kia; đóng kết nối thì dừng cả hai và lưu phần đã có.
@@ -109,5 +118,6 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | Backend | NestJS + class-validator | ADR-0002 |
 | Datastore | PostgreSQL + Prisma | ADR-0002 |
 | Gọi AI | AI SDK (`ai`, `@ai-sdk/google`, `@ai-sdk/groq`, `@openrouter/ai-sdk-provider`) | ADR-0002 |
+| Ứng dụng ngoài | MCP (`@ai-sdk/mcp`), `guarded-fetch` | ADR-0017 |
 | Frontend | Next.js App Router + Tailwind + shadcn/ui + `@ai-sdk/react` + next-intl | ADR-0002 · ADR-0001 |
 | Xác thực | argon2id + JWT access/refresh (`@nestjs/jwt`) trong cookie httpOnly | ADR-0003 · ADR-0004 |

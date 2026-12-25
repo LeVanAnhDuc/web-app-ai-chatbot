@@ -23,6 +23,34 @@ export function isPickable(answer: { status: AssistantMetadata['status']; text: 
   return answer.status !== 'error' && answer.text.length > 0;
 }
 
+/** The `toolMetadata` of every tool part: what the user is shown about the tool. */
+export interface ToolStepInfo {
+  pluginId: string;
+  /** The name of the app. */
+  plugin: string;
+  label: string;
+  access: 'read' | 'write' | 'delete';
+}
+
+/**
+ * The text of a message: neighbouring text parts as they are, a blank line where a tool or a
+ * step separates them.
+ */
+export function partsText(parts: { type: string; text?: string }[]): string {
+  let out = '';
+  let apart = false;
+  for (const part of parts) {
+    if (part.type !== 'text') {
+      apart = true;
+    } else if (part.text) {
+      if (apart && out) out += '\n\n';
+      out += part.text;
+      apart = false;
+    }
+  }
+  return out;
+}
+
 /** A user message carries it only when a skill was used; its instructions never leave the server. */
 export interface UserMetadata {
   skillName?: string;
@@ -40,6 +68,11 @@ export interface ChatRequestBody {
   };
   /** Only read when the conversation is created: it then stays in that project for good. */
   projectId?: string;
+  /**
+   * Apps switched off from the start, at most PLUGINS_MAX ids. Only read when the conversation is
+   * created; after that `PUT /conversations/:id/plugins/:pluginId` switches them.
+   */
+  pluginsOff?: string[];
   /** The skill called for this message (submit only). */
   skillId?: string;
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
@@ -57,7 +90,7 @@ export interface ChatRequestBody {
 /** `POST /chat/compare`: the question of a submit, for two different models. */
 export type CompareRequestBody = Pick<
   ChatRequestBody,
-  'conversationId' | 'isNew' | 'message' | 'projectId' | 'skillId'
+  'conversationId' | 'isNew' | 'message' | 'projectId' | 'skillId' | 'pluginsOff'
 > & { modelIds: [string, string] };
 
 /**

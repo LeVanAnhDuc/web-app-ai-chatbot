@@ -5,11 +5,12 @@ import { useTranslations } from 'next-intl';
 import type { ProviderId } from '@ai-chatbot/shared';
 import type { ChatErrorCode } from '../../libs/chatErrors';
 import type { ChatMessage } from '@/libs/chatTransport';
-import { messageText } from '../../libs/messageText';
+import { answerBlocks, messageText } from '../../libs/messageText';
 import { cn } from '@/libs/utils';
 import { ErrorPanel } from '../ErrorPanel';
 import { Markdown } from '../Markdown';
 import { ThinkingDots } from '../ThinkingDots';
+import { stepState, ToolStep } from '../ToolStep';
 import { useCopy } from '../../hooks/useCopy';
 
 // Static class strings so Tailwind sees them (the provider rail is the signature element).
@@ -68,6 +69,12 @@ export function AssistantMessage({
   const { copied, copy } = useCopy();
 
   const text = messageText(message);
+  const blocks = answerBlocks(message);
+  // Nothing on screen moves: no text is coming in, and no step says that it runs.
+  const thinking =
+    streaming &&
+    blocks.at(-1)?.kind !== 'text' &&
+    !blocks.some((b) => b.kind === 'tool' && stepState(b.part, streaming) === 'running');
   const status = message.metadata?.status;
   const providerLabel = provider ? tProviders(provider) : null;
   const metaLabel = providerLabel ? `${modelLabel} · ${providerLabel}` : modelLabel;
@@ -91,7 +98,17 @@ export function AssistantMessage({
       className="relative rounded-sm pl-4"
     >
       <Rail provider={provider} streaming={streaming} />
-      {text ? <Markdown text={text} /> : streaming ? <ThinkingDots /> : null}
+      <div className="space-y-2">
+        {blocks.map((block, i) =>
+          // Blocks are only ever added at the end.
+          block.kind === 'text' ? (
+            <Markdown key={i} text={block.text} />
+          ) : (
+            <ToolStep key={i} part={block.part} streaming={streaming} />
+          ),
+        )}
+        {thinking && <ThinkingDots />}
+      </div>
 
       {streaming ? (
         <p className="text-muted-foreground mt-1 text-xs">

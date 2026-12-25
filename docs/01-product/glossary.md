@@ -1,8 +1,8 @@
 # Thuật ngữ
 
 > **Trả lời:** Khái niệm này gọi là gì trong code, và hiện ra sao trên UI?
-> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project, tài liệu và so sánh (đợt 2), mức dùng, trần, admin và hạn mức nhà cung cấp
-> **Cập nhật:** 2026-12-24 · commit —
+> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project, tài liệu và so sánh (đợt 2), mức dùng, trần, admin và hạn mức nhà cung cấp, ứng dụng
+> **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** xuất hiện một khái niệm nghiệp vụ mới trong code hoặc UI
 
 <!-- CÁCH ĐIỀN
@@ -35,5 +35,8 @@ KHÔNG chứa: giải thích nghiệp vụ dài (-> overview.md).
 | Trần riêng | Trần của một tài khoản cho một model, thay trần mặc định | `UserModelLimit` | Trần riêng | — (chưa có bản EN) |
 | Admin | Tài khoản xem và đặt được trần, xem mức dùng của mọi người, cấp / gỡ quyền (ADR-0013) | `User.role` (`UserRole`: `user`, `admin`) · module `admin` · `/admin/*` | Admin (vai trò) · Quản trị (trang) | — (chưa có bản EN) |
 | Hạn mức nhà cung cấp | Phần còn lại của key dùng chung ở một nhà cung cấp, do họ báo hoặc server tự đếm (ADR-0014) | `QuotaMetric`, `ProviderQuota` · `ProviderQuotaAdapter` · `ProviderLimit`, `ProviderUsageDaily` | Nhà cung cấp (tab của trang Quản trị) | — (chưa có bản EN) |
+| Ứng dụng | Một dịch vụ ngoài kết nối qua MCP, cài vào tài khoản để AI dùng ngay trong chat | `Plugin` · `UserPlugin` (đã cài), `CatalogPlugin` (trong chợ) · module `plugins` · `/plugins` | Ứng dụng | — (chưa có bản EN) |
+| Gói | Một thư mục trong `server/marketplace/` mô tả một ứng dụng của chợ (ADR-0017) | `plugin.json` · `catalogId` | Ứng dụng (tab "Khám phá") | — (chưa có bản EN) |
+| Công cụ | Một việc mà ứng dụng làm được, AI tự gọi khi trả lời | `PluginToolInfo` · `ToolStepInfo` (một lần dùng trong câu trả lời) · phần `dynamic-tool` trong `Message.parts` | Công cụ | — (chưa có bản EN) |
 
-**Tên bị cấm:** gọi `Conversation` là `Chat`, `Thread` hay `Session` (trong code, route, bảng và UI — `Session` còn dễ lẫn với phiên đăng nhập; "chat" chỉ dùng như động từ/tên tính năng, không làm tên thực thể). Gọi `Message` là `Msg`/`Turn` trong tên công khai. Dùng `Provider`, không dùng `Vendor`/`Company`; dùng `Model`, không dùng `Bot`/`Engine`.
+**Tên bị cấm:** gọi `Plugin` là `Connector`, `Integration` hay `Extension`. Gọi `Conversation` là `Chat`, `Thread` hay `Session` (trong code, route, bảng và UI — `Session` còn dễ lẫn với phiên đăng nhập; "chat" chỉ dùng như động từ/tên tính năng, không làm tên thực thể). Gọi `Message` là `Msg`/`Turn` trong tên công khai. Dùng `Provider`, không dùng `Vendor`/`Company`; dùng `Model`, không dùng `Bot`/`Engine`.

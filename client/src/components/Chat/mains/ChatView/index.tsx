@@ -35,6 +35,7 @@ import { isSigningOut } from '@/libs/signingOut';
 import { quotaResetTime } from '@/libs/formatTime';
 import { initialModel, lastAnswerModel } from '../../libs/initialModel';
 import { messageText } from '../../libs/messageText';
+import { useConversationPlugins } from '@/hooks/useConversationPlugins';
 import { useModels, useSelectedModel } from '@/hooks/useModels';
 import { startNewChatOnClick } from '@/hooks/useNewChat';
 import { useOlderMessages } from '../../hooks/useOlderMessages';
@@ -45,6 +46,7 @@ import { skillsQuery } from '@/hooks/useSkills';
 import { skillsKey } from '@/constants/queryKeys';
 import { useUsageToday } from '@/hooks/useUsage';
 import { usageTodayKey } from '@/constants/queryKeys';
+import { useAppsMenuItem } from '../../hooks/useAppsMenuItem';
 import { useCompare, type CompareFailure, type CompareQuestion } from '../../hooks/useCompare';
 import { useConversationTitle } from '@/hooks/useConversationTitle';
 import { useMounted } from '../../hooks/useMounted';
@@ -67,6 +69,8 @@ export interface ChatViewProps {
   isNew: boolean;
   /** The project the conversation belongs to, or will be created in (FR-18). */
   project?: { id: string; name: string; defaultModelId: string | null } | null;
+  /** Ids of the apps switched off in this conversation; none for a new one. */
+  initialPluginsOff?: string[];
   /** The page around the composer until the first message, instead of the greeting. */
   home?: { above: ReactNode; below: ReactNode };
   /** Hook for part 3 (history list). Called when a message is sent. */
@@ -223,6 +227,7 @@ export function ChatView({
   initialTitle,
   isNew,
   project = null,
+  initialPluginsOff = [],
   home,
   onConversationActivity,
   onStreamEnd,
@@ -303,8 +308,34 @@ export function ChatView({
     if (unconfirmed !== null) setUnsaved((ids) => new Set(ids).add(unconfirmed));
   }
 
-  /** Waits for project settings on their way to the server; false when one was not saved. */
-  const ready = async () => project === null || projectSettled(project.id);
+  // Whether the server has the conversation. Unlike `live.isNew`, also after a first send whose
+  // answer was lost, once the conversation could be read.
+  const [exists, setExists] = useState(!isNew);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const apps = useConversationPlugins({
+    conversationId: id,
+    isNew: !exists,
+    initialOff: initialPluginsOff,
+    menuOpen,
+  });
+
+  /** The stored messages, for `showStored`; the stored switches are taken over right here. */
+  async function readStored(around?: string): Promise<MessagePage> {
+    const mark = apps.mark();
+    const page = await getMessages(id, around);
+    if (page.pluginsOff) apps.sync(page.pluginsOff, mark);
+    return page;
+  }
+  const readAgain = useEffectEvent(readStored);
+
+  /** Waits for what the answer depends on to be saved; false when some of it was not. */
+  const ready = async () => {
+    const [settings, switches] = await Promise.all([
+      project === null || projectSettled(project.id),
+      apps.settled(),
+    ]);
+    return settings && switches;
+  };
 
   const [transport] = useState(() =>
     createChatTransport({
@@ -316,10 +347,12 @@ export function ChatView({
       },
       isNew: () => live.isNew,
       projectId: project?.id,
+      getPluginsOff: apps.offForNewChat,
       ready,
       getEdit: () => live.edit,
       onAccepted: () => {
         live.setEdit(null);
+        setExists(true);
         confirmSent();
       },
     }),
@@ -371,6 +404,7 @@ export function ChatView({
   const compare = useCompare({
     conversationId: id,
     projectId: project?.id,
+    getPluginsOff: apps.offForNewChat,
     ready,
     onPicked: (answer) => {
       markChanged(id);
@@ -501,6 +535,7 @@ export function ChatView({
     if (reopen) setEditing({ ...first, id: edit.target });
   });
   function showStored(page: MessagePage) {
+    setExists(true);
     markChanged(id); // the page as first loaded is out of date
     setStoredMessages(page.messages);
     setMessages(page.messages);
@@ -522,7 +557,7 @@ export function ChatView({
     const edit = live.edit;
     // Around the edited message: it may be further back than the newest page, and its box
     // can only open again when it is on screen.
-    getMessages(id, edit?.target)
+    readAgain(edit?.target)
       .then((res) => {
         if (cancelled) return;
         takeStored(res);
@@ -565,8 +600,8 @@ export function ChatView({
     if (skillGone) takeBackUnsent();
   }, [skillGone]);
 
-  // Not sent, because a project setting it had to wait for could not be saved (a toast said
-  // so). A new message goes back into the box; anything else is left as it was before.
+  // Not sent, because a project setting or an app switch it had to wait for could not be saved
+  // (a toast said so). A new message goes back into the box; anything else is left as it was before.
   const notSent = error instanceof NotSentError;
   // The message `submit` just added, or whether a repeated request had no answer to replace.
   const lastRequest = useRef<{ added: SentText } | { unanswered: boolean } | null>(null);
@@ -604,7 +639,7 @@ export function ChatView({
   useEffect(() => {
     if (isNew || !wasChangedHere(id)) return;
     let cancelled = false;
-    getMessages(id)
+    readAgain()
       .then((page) => {
         if (!cancelled) takeIfNewer(page);
       })
@@ -717,6 +752,7 @@ export function ChatView({
     const stopped = await compare.ask(question, live.isNew, {
       onAccepted: () => {
         accepted = true;
+        setExists(true);
         confirmSent();
         live.markAccepted(id);
       },
@@ -800,7 +836,7 @@ export function ChatView({
   /** Replaces what is shown by what is stored; null when that could not be read, or for nobody. */
   async function loadStored(): Promise<ChatMessage[] | null> {
     try {
-      const page = await getMessages(id);
+      const page = await readStored();
       if (!mounted.current) return null;
       showStored(page);
       return page.messages;
@@ -1018,6 +1054,17 @@ export function ChatView({
     return true;
   }
 
+  const appsItem = useAppsMenuItem(
+    {
+      ...apps,
+      setOff: (pluginId, off) => {
+        markChanged(id); // the page as first loaded is out of date
+        apps.setOff(pluginId, off);
+      },
+    },
+    comparing !== null,
+  );
+
   const picker = comparing ? (
     <ComparePickers
       models={models}
@@ -1197,7 +1244,9 @@ export function ChatView({
                 if (selected && other) setCompareIds([selected.id, other.id]);
               },
             },
+            appsItem,
           ]}
+          onMenuOpenChange={setMenuOpen}
           placeholder={project ? tProjects('composerPlaceholder') : undefined}
           menuBelow={atHome}
         />

@@ -10,6 +10,7 @@ import errorBodies from './errorBodies.json';
 import chat from './chat.json';
 import skills from './skills.json';
 import projects from './projects.json';
+import plugins from './plugins.json';
 import settings from './settings.json';
 import models from './models.json';
 import admin from './admin.json';
@@ -29,6 +30,7 @@ const messages = {
   chat,
   skills,
   projects,
+  plugins,
   settings,
   models,
   admin,

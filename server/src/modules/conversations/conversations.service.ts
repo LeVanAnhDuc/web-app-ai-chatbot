@@ -5,6 +5,7 @@ import {
   CONVERSATION_LOAD_LIMIT,
   MESSAGES_PAGE,
   isPickable,
+  partsText,
 } from '@ai-chatbot/shared';
 import type {
   AssistantMetadata,
@@ -15,8 +16,10 @@ import type {
   UserMetadata,
 } from '@ai-chatbot/shared';
 import { ApiException } from '../../common/exceptions/api-exception.js';
-import type { Message } from '../../generated/prisma/client.js';
+import type { Message, Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
+import { hasTools, withoutProviderData } from '../chat/answer-parts.js';
+import type { AnswerPart } from '../chat/answer-parts.js';
 import { normalizeSearch } from '../search/normalize.js';
 import { decodeCursor, encodeCursor } from './cursor.js';
 import { decodeMessageCursor, encodeMessageCursor } from './message-cursor.js';
@@ -36,6 +39,8 @@ function toSharedSummary(row: {
 export interface StoredAssistant {
   id: string;
   text: string;
+  /** The steps of an answer that used tools; `text` is their text. */
+  parts?: AnswerPart[];
   modelId: string;
   status: 'complete' | 'stopped' | 'error';
   errorCode?: ErrorCode;
@@ -73,7 +78,10 @@ export interface LoadedPage extends MessagePage {
   conversation: ConversationSummaryRow;
 }
 
-/** The wire shape of a stored message. `seq` never leaves here. */
+/**
+ * A stored message with all its parts, for the server only: `toPage` takes out what
+ * the browser may not see. `seq` never leaves here.
+ */
 function toUIMessage(row: Message): ChatUIMessage {
   const base = {
     id: row.id,
@@ -108,7 +116,10 @@ function toPage(
 ): MessagePage {
   const oldest = rows[0];
   return {
-    messages: rows.map(toUIMessage),
+    messages: rows.map(toUIMessage).map((message) => ({
+      ...message,
+      parts: withoutProviderData(message.parts as AnswerPart[]),
+    })),
     olderCursor:
       hasOlder && oldest
         ? encodeMessageCursor({ conversationId, seq: oldest.seq })
@@ -139,8 +150,12 @@ function pageLength(
 
 const textParts = (text: string) => [{ type: 'text', text }];
 
+/** One text part, or every step once a tool was used. */
+const answerParts = ({ text, parts }: StoredAssistant) =>
+  (parts && hasTools(parts) ? parts : textParts(text)) as Prisma.InputJsonValue;
+
 const textOf = (row: Message) =>
-  (row.parts as { text?: string }[]).map((p) => p.text ?? '').join('');
+  partsText(row.parts as { type: string; text?: string }[]);
 
 const skillColumns = (skill: SkillCopy | undefined) => ({
   skillName: skill?.name ?? null,
@@ -158,12 +173,12 @@ const toSkillCopy = (row: {
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
  * (`findOwned`, `list`, `rename`, `remove`, `loadPage`, `loadAround`,
- * `createWithFirstMessage`, `pickAnswer`),
+ * `createWithFirstMessage`, `pickAnswer`, `setPlugin`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
  * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
- * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`) are internal: they trust that the
- * caller has already proven ownership with `findOwned`.
+ * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`, `pluginsOff`) are internal:
+ * they trust that the caller has already proven ownership with `findOwned`.
  */
 @Injectable()
 export class ConversationsService {
@@ -189,6 +204,41 @@ export class ConversationsService {
       select: { project: { select: { id: true, name: true } } },
     });
     return row?.project;
+  }
+
+  /** The ids of the apps switched off in the conversation. */
+  async pluginsOff(conversationId: string): Promise<string[]> {
+    const rows = await this.prisma.conversationPluginOff.findMany({
+      where: { conversationId },
+      select: { pluginId: true },
+      orderBy: { pluginId: 'asc' },
+    });
+    return rows.map((row) => row.pluginId);
+  }
+
+  /** False when the conversation or the app is not the user's. */
+  async setPlugin(
+    userId: string,
+    conversationId: string,
+    pluginId: string,
+    enabled: boolean,
+  ): Promise<boolean> {
+    const [conversation, plugin] = await Promise.all([
+      this.findOwned(userId, conversationId),
+      this.prisma.userPlugin.findFirst({
+        where: { id: pluginId, userId },
+        select: { id: true },
+      }),
+    ]);
+    if (!conversation || !plugin) return false;
+    if (enabled) {
+      await this.prisma.conversationPluginOff.deleteMany({
+        where: { conversationId, pluginId },
+      });
+    } else {
+      await this.switchOff(userId, conversationId, [pluginId]);
+    }
+    return true;
   }
 
   /**
@@ -368,13 +418,17 @@ export class ConversationsService {
     });
   }
 
-  /** A new conversation and its first message, all or nothing: no empty shell on failure. */
+  /**
+   * A new conversation and its first message, all or nothing: no empty shell on
+   * failure. Of `pluginsOff` only the user's own apps are stored.
+   */
   async createWithFirstMessage(
     userId: string,
     id: string,
     title: string,
     msg: NewUserMessage,
     projectId?: string,
+    pluginsOff: string[] = [],
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.conversation.create({
@@ -388,6 +442,9 @@ export class ConversationsService {
         },
       }),
       this.insertUser(id, msg),
+      ...(pluginsOff.length > 0
+        ? [this.switchOff(userId, id, pluginsOff)]
+        : []),
     ]);
   }
 
@@ -596,6 +653,22 @@ export class ConversationsService {
     return unseen.length > 1 || !lostAnswer;
   }
 
+  /**
+   * Skips what is not the user's or already off. The locks keep an app or a
+   * conversation that is being deleted from failing this on its foreign key.
+   */
+  private switchOff(userId: string, conversationId: string, ids: string[]) {
+    return this.prisma.$executeRaw`
+      INSERT INTO "ConversationPluginOff" ("conversationId", "pluginId")
+      SELECT c.id, p.id
+      FROM "Conversation" c JOIN "UserPlugin" p ON p."userId" = c."userId"
+      WHERE c.id = ${conversationId}::uuid
+        AND c."userId" = ${userId}::uuid
+        AND p.id = ANY(${ids}::uuid[])
+      FOR KEY SHARE
+      ON CONFLICT DO NOTHING`;
+  }
+
   /** Every user message is written here, every assistant one just below. */
   private insertUser(conversationId: string, msg: NewUserMessage) {
     return this.prisma.message.create({
@@ -620,7 +693,7 @@ export class ConversationsService {
         id: msg.id,
         conversationId,
         role: 'assistant',
-        parts: textParts(msg.text),
+        parts: answerParts(msg),
         searchText: compareId ? '' : normalizeSearch(msg.text),
         compareId,
         modelId: msg.modelId,

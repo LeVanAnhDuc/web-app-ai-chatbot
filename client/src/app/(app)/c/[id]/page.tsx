@@ -26,6 +26,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       initialTitle={result.conversation.title}
       isNew={false}
       project={result.project}
+      initialPluginsOff={result.pluginsOff}
     />
   );
 }

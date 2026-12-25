@@ -1,0 +1,117 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+type FakeResult =
+  | string
+  | { isError: true; text: string }
+  /** Raw content parts, for images and other non-text answers. */
+  | { content: Record<string, unknown>[] };
+
+export interface FakeTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  run(args: unknown): FakeResult | Promise<FakeResult>;
+}
+
+interface RpcRequest {
+  id?: number | string;
+  method: string;
+  params?: { protocolVersion?: string; name?: string; arguments?: unknown };
+}
+
+/** A minimal streamable HTTP MCP server on this machine, answering in JSON. */
+export async function startFakeMcp(initial: FakeTool[] = []): Promise<{
+  url: string;
+  calls: { name: string; args: unknown }[];
+  setTools(t: FakeTool[]): void;
+  close(): Promise<void>;
+}> {
+  let tools = initial;
+  const calls: { name: string; args: unknown }[] = [];
+
+  async function answer(request: RpcRequest): Promise<object> {
+    const { method, params } = request;
+    if (method === 'initialize') {
+      return {
+        result: {
+          protocolVersion: params?.protocolVersion,
+          capabilities: { tools: {} },
+          serverInfo: { name: 'fake', version: '1.0.0' },
+        },
+      };
+    }
+    if (method === 'tools/list') {
+      return {
+        result: {
+          tools: tools.map(({ name, description, inputSchema }) => ({
+            name,
+            description,
+            inputSchema,
+          })),
+        },
+      };
+    }
+    if (method === 'tools/call') {
+      calls.push({ name: params?.name ?? '', args: params?.arguments });
+      const tool = tools.find((t) => t.name === params?.name);
+      if (!tool) {
+        return { error: { code: -32602, message: 'Unknown tool' } };
+      }
+      const result = await tool.run(params?.arguments);
+      if (typeof result === 'string') {
+        return { result: { content: [{ type: 'text', text: result }] } };
+      }
+      if ('content' in result) return { result };
+      return {
+        result: {
+          isError: true,
+          content: [{ type: 'text', text: result.text }],
+        },
+      };
+    }
+    return { error: { code: -32601, message: 'Method not found' } };
+  }
+
+  async function handle(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end();
+      return;
+    }
+    let body = '';
+    for await (const chunk of req.setEncoding('utf8')) body += chunk as string;
+    const request = JSON.parse(body) as RpcRequest;
+    if (request.id === undefined) {
+      res.writeHead(202).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: request.id,
+        ...(await answer(request)),
+      }),
+    );
+  }
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch(() => res.destroy());
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`,
+    calls,
+    setTools(next) {
+      tools = next;
+    },
+    close() {
+      server.closeAllConnections();
+      return new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
+}

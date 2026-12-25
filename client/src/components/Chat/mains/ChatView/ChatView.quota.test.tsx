@@ -98,9 +98,11 @@ beforeEach(() => {
   usage.mockReset();
   serveUsage();
   fetchMock.mockReset();
-  fetchMock.mockImplementation(async (url: string, init: RequestInit) =>
-    url.endsWith('/skills') ? json({ skills: [SKILL] }) : answers.shift()!(init),
-  );
+  fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+    if (url.endsWith('/skills')) return json({ skills: [SKILL] });
+    if (url.endsWith('/plugins')) return json({ plugins: [] }); // the "+" menu opened
+    return answers.shift()!(init);
+  });
   vi.stubGlobal('fetch', withUsage(fetchMock, usage));
 });
 afterEach(() => {

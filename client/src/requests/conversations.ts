@@ -8,6 +8,13 @@ export interface MessagePage {
   olderCursor: string | null;
 }
 
+/** What is stored of one conversation. */
+export interface StoredConversation extends MessagePage {
+  aroundFound?: boolean;
+  /** Ids of the apps switched off in it. */
+  pluginsOff?: string[];
+}
+
 /** The conversations outside every project, or those of one. */
 export function getConversations(
   projectId: string | null,
@@ -20,10 +27,7 @@ export function getConversations(
 }
 
 /** The newest messages, or with `around` the ones from that message on. */
-export function getMessages(
-  id: string,
-  around?: string,
-): Promise<MessagePage & { aroundFound?: boolean }> {
+export function getMessages(id: string, around?: string): Promise<StoredConversation> {
   const qs = around === undefined ? '' : `?${new URLSearchParams({ around })}`;
   return apiFetch(`/conversations/${encodeURIComponent(id)}${qs}`);
 }
@@ -37,6 +41,13 @@ export const patchConversation = (id: string, title: string) =>
   apiFetch<{ conversation: ConversationSummary }>(`/conversations/${id}`, {
     method: 'PATCH',
     body: JSON.stringify({ title }),
+  });
+
+/** Switches an app on or off in this conversation alone. */
+export const putConversationPlugin = (id: string, pluginId: string, enabled: boolean) =>
+  apiFetch(`/conversations/${id}/plugins/${pluginId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
   });
 
 export const deleteConversation = (id: string) =>

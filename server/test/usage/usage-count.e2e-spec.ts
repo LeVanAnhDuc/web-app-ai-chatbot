@@ -517,7 +517,7 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
         inputTokens: 3,
         outputTokens: 2,
         charged: true,
-        requested: true,
+        requests: 1,
       },
       ...over,
     });

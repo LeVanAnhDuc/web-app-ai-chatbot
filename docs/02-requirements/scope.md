@@ -1,8 +1,8 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…25 xong
-> **Cập nhật:** 2026-12-24 · commit —
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 31 xong; FR-27, 29, 30, 32 chưa
+> **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
 <!-- CÁCH ĐIỀN
@@ -23,6 +23,8 @@ Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (
 Đợt 2 (`docs/specs/wave-2/design.md`): **A · tìm kiếm** (FR-12) · **B · tin nhắn** (FR-13, 14) · **C · chỉ dẫn + skill** (FR-15…17) → **D · project** (FR-18, 19) · **E · so sánh** (FR-20).
 
 Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
+
+Ứng dụng (`docs/specs/plugins/design.md`), ba phần: **1 · chợ + công cụ đọc** (FR-26, 28, 31) → **2 · đăng nhập + duyệt** (FR-27, 29) → **3 · skill + địa chỉ riêng** (FR-30, 32).
 
 | ID | Chức năng | Thuộc luồng | Trạng thái |
 | --- | --- | --- | --- |
@@ -51,3 +53,10 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-23 | Admin đặt trần token mỗi ngày: mặc định theo model và riêng từng tài khoản | US-07 | xong |
 | FR-24 | Admin xem danh sách tài khoản, mức dùng của từng người, cấp / gỡ quyền admin | US-07 | xong |
 | FR-25 | Admin xem hạn mức còn lại của key ở từng nhà cung cấp | US-07 | xong |
+| FR-26 | Chợ ứng dụng: xem, cài vào tài khoản, bật tắt, gỡ | US-08 | xong |
+| FR-27 | Đăng nhập ứng dụng ngoài, ngắt và kết nối lại | US-08 | chưa |
+| FR-28 | AI dùng công cụ của ứng dụng khi trả lời, hiện từng bước | US-08 | xong |
+| FR-29 | Quyền từng công cụ (tự chạy, hỏi trước, chặn) và duyệt ngay trong chat | US-08 | chưa |
+| FR-30 | Skill đi kèm ứng dụng, gọi bằng `/ung-dung:ten` | US-08 | chưa |
+| FR-31 | Bật tắt ứng dụng riêng cho một cuộc chat | US-08 | xong |
+| FR-32 | Thêm ứng dụng bằng địa chỉ MCP riêng | US-08 | chưa |

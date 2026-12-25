@@ -61,6 +61,32 @@ function DropdownMenuItem({
   );
 }
 
+/** A row that is a switch (MASTER.md "Switch"). Pressing it leaves the menu open. */
+function DropdownMenuSwitchItem({
+  className,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>, 'onSelect'>) {
+  return (
+    <DropdownMenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-switch-item"
+      className={cn(
+        'group text-foreground data-[highlighted]:bg-accent focus-visible:outline-ring flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm pl-3 text-sm outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2',
+        className,
+      )}
+      onSelect={(e) => e.preventDefault()}
+      {...props}
+    >
+      {children}
+      <span aria-hidden="true" className="ml-auto flex size-11 items-center justify-center">
+        <span className="bg-input group-data-[state=checked]:bg-primary flex h-5 w-9 items-center rounded-full p-0.5 transition-colors duration-150">
+          <span className="bg-surface size-4 rounded-full transition-transform duration-150 group-data-[state=checked]:translate-x-4 motion-reduce:transition-none" />
+        </span>
+      </span>
+    </DropdownMenuPrimitive.CheckboxItem>
+  );
+}
+
 function DropdownMenuSeparator({
   className,
   ...props
@@ -79,5 +105,6 @@ export {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSwitchItem,
   DropdownMenuSeparator,
 };

@@ -1,4 +1,5 @@
 import type { UsageToday } from '@ai-chatbot/shared';
+import type { DynamicToolUIPart } from 'ai';
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -16,3 +17,21 @@ export function withUsage(
   return async (url, init) =>
     String(url).endsWith('/usage/today') ? usage() : fetchMock(url, init);
 }
+
+/** One use of an app inside an answer, as the server streams and stores it. */
+export const toolPart = (over: object = {}): DynamicToolUIPart =>
+  ({
+    type: 'dynamic-tool',
+    toolName: 'i-deepwiki__ask',
+    toolCallId: 'call-1',
+    toolMetadata: {
+      pluginId: 'i-deepwiki',
+      plugin: 'DeepWiki',
+      label: 'Hỏi về repo',
+      access: 'read',
+    },
+    state: 'output-available',
+    input: { repoName: 'vercel/ai' },
+    output: 'Câu trả lời của repo',
+    ...over,
+  }) as DynamicToolUIPart;

@@ -56,6 +56,23 @@ function sentBody(call = 0): ChatRequestBody & Record<string, unknown> {
 }
 
 describe('createChatTransport', () => {
+  it('names the apps switched off only in the request that creates the conversation', async () => {
+    const send = async (isNew: boolean, off: string[]) => {
+      fetchMock.mockResolvedValueOnce(streamResponse());
+      await setup(isNew, { getPluginsOff: () => off }).sendMessages({
+        chatId: 'c-1',
+        messages: history,
+        trigger: 'submit-message',
+        messageId: undefined,
+        abortSignal: undefined,
+      });
+      return sentBody(fetchMock.mock.calls.length - 1);
+    };
+    expect(await send(true, ['p1', 'p2'])).toMatchObject({ pluginsOff: ['p1', 'p2'] });
+    expect(await send(true, [])).not.toHaveProperty('pluginsOff');
+    expect(await send(false, ['p1'])).not.toHaveProperty('pluginsOff');
+  });
+
   it('posts only the newest message to /chat with credentials included', async () => {
     fetchMock.mockResolvedValueOnce(streamResponse());
     await setup().sendMessages({

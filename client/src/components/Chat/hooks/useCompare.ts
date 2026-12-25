@@ -72,12 +72,15 @@ function blank({ message, modelIds }: CompareQuestion): Answers {
 export function useCompare({
   conversationId,
   projectId,
+  getPluginsOff,
   ready,
   onPicked,
 }: {
   conversationId: string;
   /** The project a new conversation is created in. */
   projectId?: string;
+  /** As in `createChatTransport`. */
+  getPluginsOff(): string[];
   /** As in `createChatTransport`: no request is made when it resolves false. */
   ready(): Promise<boolean>;
   onPicked(answer: ChatMessage): void;
@@ -131,6 +134,8 @@ export function useCompare({
     try {
       if (!(await ready())) throw new NotSentError();
       controller.signal.throwIfAborted();
+      const pluginsOff = isNew ? getPluginsOff() : [];
+      if (pluginsOff.length > 0) body.pluginsOff = pluginsOff;
       const res = await postCompare(body, controller.signal);
       if (!mounted.current) return true;
       if (res.ok) {

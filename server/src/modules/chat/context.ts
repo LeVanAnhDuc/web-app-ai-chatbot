@@ -1,9 +1,39 @@
-import type { UIMessage } from 'ai';
+import type { ModelMessage, ToolResultPart, UIMessage } from 'ai';
+import { cutWithNote } from '../../common/text/storable.js';
+import {
+  hasTools,
+  isToolPart,
+  shrinkResults,
+  valueText,
+} from './answer-parts.js';
+import type { AnswerPart } from './answer-parts.js';
 
-function textOf(message: UIMessage): string {
-  return message.parts
-    .map((part) => (part.type === 'text' ? part.text : ''))
-    .join('');
+/** What a tool result keeps once it is no longer the newest thing. */
+const OLD_RESULT_MAX = 2_000;
+/** All tool results of the running answer in one model call. */
+const RUNNING_RESULTS_MAX = 48_000;
+const LEFT_OUT = '[left out: too many results]';
+/** A shorter piece of a result says too little: it is left out instead. */
+const PIECE_MIN = 200;
+
+/**
+ * The characters a message sends: text, tool arguments and tool results, of which
+ * each counts at most `resultMax`.
+ */
+function sizeOf(message: UIMessage, resultMax = Infinity): number {
+  let size = 0;
+  for (const part of message.parts) {
+    if (part.type === 'text') size += part.text.length;
+    else if (isToolPart(part)) {
+      size += valueText(part.input).length;
+      if (part.state === 'output-available') {
+        size += Math.min(valueText(part.output).length, resultMax);
+      } else if (part.state === 'output-error') {
+        size += Math.min(part.errorText.length, resultMax);
+      }
+    }
+  }
+  return size;
 }
 
 function isErrored(message: UIMessage): boolean {
@@ -12,26 +42,129 @@ function isErrored(message: UIMessage): boolean {
 }
 
 /**
+ * An answer that used tools, made to fit `room` characters. Its results give way
+ * first, from the oldest on, and each call keeps one: providers refuse a call
+ * without a result. When the arguments are still too much, only the text is left;
+ * undefined when there is none.
+ */
+function fitAnswer(message: UIMessage, room: number): UIMessage | undefined {
+  let over = sizeOf(message) - room;
+  if (over <= 0) return message;
+  const parts = message.parts.map((part) => {
+    if (over <= 0 || !isToolPart(part)) return part;
+    const failed = part.state === 'output-error';
+    if (!failed && part.state !== 'output-available') return part;
+    const text = failed ? part.errorText : valueText(part.output);
+    const max = text.length - over;
+    const value = max >= PIECE_MIN ? cutWithNote(text, max) : LEFT_OUT;
+    if (value.length >= text.length) return part;
+    over -= text.length - value.length;
+    return failed ? { ...part, errorText: value } : { ...part, output: value };
+  });
+  if (over <= 0) return { ...message, parts };
+  const texts = message.parts.filter((p) => p.type === 'text' && p.text);
+  return texts.length > 0 ? { ...message, parts: texts } : undefined;
+}
+
+/**
  * The history sent to the model (spec 5.3). Error and empty messages are not
- * context; the oldest messages are dropped until the text fits the budget, but
- * the last message always stays, so one oversized prompt is still answered.
- * The context never starts with an assistant turn (providers such as Gemini
- * reject that), so a leading one left by the trim is dropped too.
+ * context, unless tools ran in them: the model has to know what was done. Tool
+ * results are cut first, and further to leave room for the question before their
+ * answer and for the messages older than that, for those at most half of the
+ * budget: a long chat does not wipe out every result. The oldest messages are
+ * dropped until the rest fits the budget, but the last message always stays, so one
+ * oversized prompt is still answered. The context never starts with an assistant
+ * turn (providers such as Gemini reject that), so a leading one left by the trim is
+ * dropped too.
  */
 export function buildContext(
   history: UIMessage[],
   budgetChars: number,
 ): UIMessage[] {
-  const usable = history.filter((m) => !isErrored(m) && textOf(m).length > 0);
+  const usable = history
+    .filter((m) => hasTools(m.parts) || (!isErrored(m) && sizeOf(m) > 0))
+    .map((m) =>
+      hasTools(m.parts)
+        ? {
+            ...m,
+            parts: shrinkResults(m.parts as AnswerPart[], OLD_RESULT_MAX),
+          }
+        : m,
+    );
+  /** What the messages before each index cost with their results left out. */
+  const olderThan = [0];
+  for (const message of usable) {
+    olderThan.push(olderThan.at(-1)! + sizeOf(message, LEFT_OUT.length));
+  }
   let total = 0;
   const kept: UIMessage[] = [];
   for (let i = usable.length - 1; i >= 0; i--) {
-    const message = usable[i]!;
-    total += textOf(message).length;
+    let message = usable[i]!;
+    if (kept.length > 0 && hasTools(message.parts)) {
+      // Without its question an answer would lead the context and be dropped.
+      const before = usable[i - 1];
+      const asked = before?.role === 'user';
+      const room = budgetChars - total - (asked ? sizeOf(before) : 0);
+      const older = Math.min(olderThan[asked ? i - 1 : i]!, budgetChars / 2);
+      // Older messages take the place of results, never of calls or text.
+      const shortest = Math.min(room, sizeOf(message, LEFT_OUT.length));
+      const fitted = fitAnswer(
+        message,
+        Math.max(Math.floor(room - older), shortest),
+      );
+      if (!fitted) continue;
+      message = fitted;
+    }
+    total += sizeOf(message);
     if (kept.length > 0 && total > budgetChars) break;
     kept.push(message);
   }
   kept.reverse();
   while (kept.length > 1 && kept[0]!.role === 'assistant') kept.shift();
   return kept;
+}
+
+/** The text of a tool result as the model gets it. */
+export function resultText({ output }: ToolResultPart): string {
+  return 'value' in output ? valueText(output.value) : '';
+}
+
+/**
+ * The messages of the next model call of a running answer, which start at `from`.
+ * When its tool results are too much together, the oldest are cut until they fit,
+ * and when that is not enough, the oldest are left out. Each call keeps a result:
+ * providers refuse one without.
+ */
+export function fitResults(
+  messages: ModelMessage[],
+  from: number,
+): ModelMessage[] {
+  const results = messages
+    .slice(from)
+    .flatMap((m) => (m.role === 'tool' ? m.content : []))
+    .filter((p) => p.type === 'tool-result')
+    .map((part) => ({ part, text: resultText(part) }));
+  let total = results.reduce((sum, { text }) => sum + text.length, 0);
+  if (total <= RUNNING_RESULTS_MAX) return messages;
+
+  const short = new Map<unknown, ToolResultPart>();
+  const shorten = (to: (text: string) => string) => {
+    for (const result of results) {
+      if (total <= RUNNING_RESULTS_MAX) return;
+      const value = to(result.text);
+      if (value.length >= result.text.length) continue;
+      total -= result.text.length - value.length;
+      result.text = value;
+      const { output } = result.part;
+      const type = output.type.startsWith('error') ? 'error-text' : 'text';
+      short.set(result.part, { ...result.part, output: { type, value } });
+    }
+  };
+  shorten((text) => cutWithNote(text, OLD_RESULT_MAX));
+  shorten(() => LEFT_OUT);
+  return messages.map((m) =>
+    m.role === 'tool'
+      ? { ...m, content: m.content.map((p) => short.get(p) ?? p) }
+      : m,
+  );
 }
