@@ -9,11 +9,23 @@ vi.mock('@/libs/api', async (orig) => ({
   apiFetch,
 }));
 const { goToAppLogin } = vi.hoisted(() => ({ goToAppLogin: vi.fn() }));
-vi.mock('@/libs/appLogin', () => ({ goToAppLogin }));
+vi.mock('@/libs/appLogin', async (orig) => ({
+  ...(await orig<typeof import('@/libs/appLogin')>()),
+  goToAppLogin,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 
 import { ApiError } from '@/libs/api';
-import { fakePlugins, installedOf, LOGIN_URL, notionInstalled, notionLost } from '@/test/plugins';
+import {
+  CUSTOM_LOGIN_URL,
+  customInstalled,
+  customLost,
+  fakePlugins,
+  installedOf,
+  LOGIN_URL,
+  notionInstalled,
+  notionLost,
+} from '@/test/plugins';
 import { renderPage } from '@/test/projects';
 import { PluginView } from './index';
 
@@ -117,6 +129,61 @@ describe('PluginView', () => {
     expect(await screen.findByText(t.oneLoadFailed)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: messages.settings.retry }));
     expect(await screen.findByRole('heading', { name: 'DeepWiki' })).toBeInTheDocument();
+  });
+});
+
+describe('an app added by its address', () => {
+  it('is marked; a tool has its own name and only claims to read', async () => {
+    server.store.installed = [customInstalled()];
+    server.store.tools = [
+      { name: 'list_items', label: 'list_items', access: 'write', declaredReadOnly: true },
+      { name: 'add_item', label: 'add_item', access: 'write' },
+    ];
+    server.store.rules = { list_items: 'ask', add_item: 'ask' };
+    renderPage(<PluginView id="i-custom" />);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Kho nội bộ' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Tự thêm')).toBeInTheDocument();
+    const rows = within(screen.getByRole('region', { name: t.toolRights })).getAllByRole(
+      'listitem',
+    );
+    expect(rows[0]).toHaveTextContent('list_items');
+    expect(rows[0]).toHaveTextContent('Ứng dụng khai là chỉ đọc');
+    expect(rows[1]).toHaveTextContent('Có thể thay đổi dữ liệu');
+    expect(screen.queryByRole('region', { name: t.skills })).not.toBeInTheDocument();
+  });
+
+  it('a package is not marked, also when it is gone', async () => {
+    server.store.installed = [installedOf({ supported: false, host: '' })];
+    renderPage(<PluginView id="i-deepwiki" />);
+    await screen.findByText(t.unsupported);
+    expect(screen.queryByText('Tự thêm')).not.toBeInTheDocument();
+  });
+
+  it('shows where the login is before it leaves', async () => {
+    server.store.installed = [customLost()];
+    server.store.authorizationUrl = CUSTOM_LOGIN_URL;
+    const { user } = renderPage(<PluginView id="i-custom" />);
+    const button = await screen.findByRole('button', { name: 'Kết nối lại Kho nội bộ' });
+    await user.click(button);
+    await screen.findByRole('dialog', { name: 'Bạn sẽ đăng nhập tại login.kho-example.com:8443' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(goToAppLogin).not.toHaveBeenCalled();
+    await user.click(button);
+    await user.click(await screen.findByRole('button', { name: t.continue }));
+    expect(goToAppLogin).toHaveBeenCalledWith(CUSTOM_LOGIN_URL);
+  });
+
+  it('does not offer a login it would not follow', async () => {
+    const error = vi.spyOn(toast, 'error');
+    server.store.installed = [customLost()];
+    server.store.authorizationUrl = 'http://login.kho-example.com/';
+    const { user } = renderPage(<PluginView id="i-custom" />);
+    await user.click(await screen.findByRole('button', { name: 'Kết nối lại Kho nội bộ' }));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(messages.errors.PLUGIN_UNREACHABLE));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 

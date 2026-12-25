@@ -1,11 +1,15 @@
 'use client';
 
+import { LinkIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { Tabs } from 'radix-ui';
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
+import { AddPluginDialog } from '@/components/AddPluginDialog';
+import { Button } from '@/components/ui/button';
 import { TopBarSlotContext } from '@/contexts/TopBarSlot';
+import { useDialog } from '@/hooks/useDialog';
 import { replaceUrl } from '@/hooks/useLeaveGuard';
 import { useInstalledPlugins } from '@/hooks/usePlugins';
 import { Catalog } from './mains/Catalog';
@@ -19,6 +23,7 @@ export function PluginsView() {
   const t = useTranslations('plugins');
   const topBarSlot = useContext(TopBarSlotContext);
   const tab = useSearchParams().get('tab') === 'installed' ? 'installed' : 'explore';
+  const dialog = useDialog();
   const count = useInstalledPlugins().data?.length;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -28,8 +33,20 @@ export function PluginsView() {
           topBarSlot,
         )}
       <div className="mx-auto max-w-[760px] px-4 pt-5 pb-12 min-[700px]:px-6 min-[700px]:pt-8">
-        <h1 className="text-lg font-semibold">{t('title')}</h1>
-        <p className="text-muted-foreground mt-1 max-w-[62ch] text-sm">{t('lead')}</p>
+        <div className="flex flex-col items-start gap-3 min-[700px]:flex-row min-[700px]:justify-between">
+          <div>
+            <h1 className="text-lg font-semibold">{t('title')}</h1>
+            <p className="text-muted-foreground mt-1 max-w-[62ch] text-sm">{t('lead')}</p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={(e) => dialog.open('open', e.currentTarget)}
+          >
+            <LinkIcon aria-hidden="true" />
+            {t('addByAddress')}
+          </Button>
+        </div>
         <Tabs.Root
           value={tab}
           // Not a navigation: useSearchParams follows the native call and nothing remounts.
@@ -57,6 +74,7 @@ export function PluginsView() {
           </Tabs.Content>
         </Tabs.Root>
       </div>
+      {dialog.shown && <AddPluginDialog onClose={dialog.close} />}
     </div>
   );
 }

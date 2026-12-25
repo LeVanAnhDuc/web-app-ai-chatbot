@@ -9,13 +9,21 @@ vi.mock('@/libs/api', async (orig) => ({
   apiFetch,
 }));
 const { goToAppLogin } = vi.hoisted(() => ({ goToAppLogin: vi.fn() }));
-vi.mock('@/libs/appLogin', () => ({ goToAppLogin }));
+vi.mock('@/libs/appLogin', async (orig) => ({
+  ...(await orig<typeof import('@/libs/appLogin')>()),
+  goToAppLogin,
+}));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(params.value),
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 import { ApiError } from '@/libs/api';
 import {
+  CUSTOM_LOGIN_URL,
+  CUSTOM_URL,
+  customInstalled,
+  customLost,
   fakePlugins,
   installedOf,
   LOGIN_URL,
@@ -65,6 +73,41 @@ describe('tabs', () => {
     );
     await user.click(screen.getByRole('tab', { name: t.tabExplore }));
     expect(window.location.pathname + window.location.search).toBe('/plugins');
+  });
+});
+
+describe('adding by address', () => {
+  const addButton = () => screen.getByRole('button', { name: t.addByAddress });
+
+  it('opens from beside the title, and gives the focus back however it closes', async () => {
+    const { user } = renderPage(<PluginsView />);
+    // jsdom has no layout, so this pins the classes: under the title below 700px.
+    expect(addButton().parentElement).toHaveClass('flex-col', 'min-[700px]:flex-row');
+    for (const close of [
+      () => user.keyboard('{Escape}'),
+      () => user.click(screen.getByRole('button', { name: t.cancel })),
+    ]) {
+      await user.click(addButton());
+      expect(screen.getByRole('dialog', { name: t.addByAddress })).toBeInTheDocument();
+      await close();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(addButton()).toHaveFocus());
+    }
+  });
+
+  it('an app whose login is put off is in the list, waiting for it', async () => {
+    params.value = 'tab=installed';
+    server.store.authorizationUrl = CUSTOM_LOGIN_URL;
+    const { user } = renderPage(<PluginsView />);
+    await screen.findByRole('link', { name: /DeepWiki/ });
+    await user.click(addButton());
+    await user.type(screen.getByRole('textbox', { name: t.nameLabel }), 'Kho nội bộ');
+    await user.type(screen.getByRole('textbox', { name: t.addressLabel }), `${CUSTOM_URL}{Enter}`);
+    await user.click(await screen.findByRole('button', { name: t.later }));
+    await waitFor(() => expect(addButton()).toHaveFocus());
+    expect(await screen.findByRole('link', { name: /Kho nội bộ/ })).toHaveTextContent(t.lost);
+    expect(goToAppLogin).not.toHaveBeenCalled();
+    expect(window.location.href).not.toContain('kho');
   });
 });
 
@@ -255,6 +298,32 @@ describe('the installed apps', () => {
     expect(busy).toHaveAttribute('aria-disabled', 'true');
     await user.click(busy);
     expect(goToAppLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks an app that was added by its address, and only that one', async () => {
+    server.store.installed = [installedOf(), customInstalled()];
+    renderPage(<PluginsView />);
+    expect(await screen.findByRole('link', { name: /Kho nội bộ/ })).toHaveTextContent(t.custom);
+    expect(screen.getByRole('link', { name: /DeepWiki/ })).not.toHaveTextContent(t.custom);
+  });
+
+  it('a lost one of those shows where the login is before it leaves', async () => {
+    server.store.installed = [customLost()];
+    server.store.authorizationUrl = CUSTOM_LOGIN_URL;
+    const { user } = renderPage(<PluginsView />);
+    const button = await screen.findByRole('button', { name: 'Kết nối lại Kho nội bộ' });
+    await user.click(button);
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Bạn sẽ đăng nhập tại login.kho-example.com:8443',
+    });
+    expect(goToAppLogin).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole('button', { name: t.later })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: t.later }));
+    await waitFor(() => expect(button).toHaveFocus());
+
+    await user.click(button);
+    await user.click(await screen.findByRole('button', { name: t.continue }));
+    expect(goToAppLogin).toHaveBeenCalledWith(CUSTOM_LOGIN_URL);
   });
 
   it('a lost app that needs no login after all shows its new state', async () => {

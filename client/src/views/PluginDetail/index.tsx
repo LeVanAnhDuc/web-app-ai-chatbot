@@ -24,6 +24,7 @@ export function PluginView({ id }: { id: string }) {
       <PluginPage
         backHref="/plugins?tab=installed"
         plugin={plugin}
+        custom={plugin?.catalogId === null}
         gone={gone}
         failed={query.isError && !query.isFetching}
         onRetry={() => void query.refetch()}

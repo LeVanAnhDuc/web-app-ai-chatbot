@@ -5,8 +5,9 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { PluginTile } from '@/components/PluginTile';
+import { Tag } from '@/components/Tag';
 import { Button } from '@/components/ui/button';
-import { stepInfo } from '../../libs/answerState';
+import { isCustomApp, stepInfo } from '../../libs/answerState';
 import { callTitle } from '../../libs/callTitle';
 import { revealHidden, sentValues } from '../../libs/toolInput';
 import { ToolData } from '../ToolData';
@@ -64,6 +65,11 @@ export function ApprovalBox({ call, several, choice, onChoose }: ApprovalBoxProp
         <p id={titleId} className="min-w-0 font-medium wrap-anywhere">
           {callTitle(t, call)}
         </p>
+        {isCustomApp(call) && (
+          <span className="ml-auto shrink-0">
+            <Tag>{t('approval.custom')}</Tag>
+          </span>
+        )}
       </div>
       {values.length === 0 ? (
         <p className="text-muted-foreground">{t('step.nothing')}</p>

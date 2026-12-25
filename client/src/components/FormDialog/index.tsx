@@ -112,7 +112,10 @@ export function TextField({
   value,
   onChange,
   multiline = false,
+  readOnly = false,
+  address = false,
   error,
+  errorText,
   hint,
   counter,
 }: {
@@ -121,18 +124,25 @@ export function TextField({
   value: string;
   onChange(value: string): void;
   multiline?: boolean;
+  readOnly?: boolean;
+  /** Holds a web address, not words. */
+  address?: boolean;
   error?: FieldErrorCode;
+  /** Instead of the usual sentence for `error`. */
+  errorText?: string;
   hint?: string;
   counter?: string;
 }) {
   const tAll = useTranslations();
   const id = useId();
-  const note = error ? tAll(errorKey(error)) : hint;
+  const note = error ? (errorText ?? tAll(errorKey(error))) : hint;
   const props = {
     id,
     name,
     value,
+    readOnly,
     autoComplete: 'off',
+    ...(address && { inputMode: 'url' as const, autoCapitalize: 'none', spellCheck: false }),
     'aria-invalid': error ? (true as const) : undefined,
     'aria-describedby':
       [note && `${id}-note`, counter && `${id}-count`].filter(Boolean).join(' ') || undefined,

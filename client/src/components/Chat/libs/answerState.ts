@@ -16,6 +16,16 @@ const isCall = (part: Part): part is DynamicToolUIPart => part.type === 'dynamic
 export const stepInfo = (part: DynamicToolUIPart): Partial<ToolStepInfo> =>
   (part.toolMetadata as Partial<ToolStepInfo> | undefined) ?? {};
 
+/**
+ * Whether the call goes to an app the user added by its address. A step does not say so, but
+ * the server names the tools of such an app for the model after the app's id (`modelToolName`,
+ * `customSource`), and those of a package after the package. It holds after the app is gone.
+ */
+export function isCustomApp(part: DynamicToolUIPart): boolean {
+  const { pluginId } = stepInfo(part);
+  return pluginId !== undefined && part.toolName.startsWith(`x${pluginId.slice(0, 8)}__`);
+}
+
 /** Neither a result nor an error yet. */
 export const isOpen = (part: DynamicToolUIPart) =>
   part.state !== 'output-available' && part.state !== 'output-error';

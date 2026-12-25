@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import type { PluginSkillInfo, PluginToolInfo } from '@ai-chatbot/shared';
 import { LoadState } from '@/components/LoadState';
 import { PluginTile } from '@/components/PluginTile';
+import { Tag } from '@/components/Tag';
 import { buttonVariants } from '@/components/ui/button';
 import { TopBarSlotContext } from '@/contexts/TopBarSlot';
 
@@ -17,6 +18,7 @@ const ACCESS = { read: 'readOnly', write: 'canWrite', delete: 'canDelete' } as c
 export function PluginPage<T extends PluginToolInfo>({
   backHref,
   plugin,
+  custom = false,
   gone,
   failed,
   onRetry,
@@ -29,6 +31,8 @@ export function PluginPage<T extends PluginToolInfo>({
   backHref: string;
   /** Undefined until loaded. */
   plugin?: { name: string; host: string; about: string; skills: PluginSkillInfo[]; tools: T[] };
+  /** The user added it by its address. */
+  custom?: boolean;
   gone: boolean;
   failed: boolean;
   onRetry(): void;
@@ -81,7 +85,10 @@ export function PluginPage<T extends PluginToolInfo>({
                 <div className="flex min-w-0 items-center gap-3">
                   <PluginTile name={plugin.name} />
                   <div className="min-w-0">
-                    <h1 className="text-lg font-semibold wrap-anywhere">{plugin.name}</h1>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h1 className="text-lg font-semibold wrap-anywhere">{plugin.name}</h1>
+                      {custom && <Tag>{t('custom')}</Tag>}
+                    </div>
                     {plugin.host && (
                       <p className="text-muted-foreground text-xs wrap-anywhere">{plugin.host}</p>
                     )}
@@ -123,8 +130,10 @@ export function PluginPage<T extends PluginToolInfo>({
                         className="flex min-h-[60px] items-center gap-3 px-4 py-2"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="font-medium break-words">{tool.label}</p>
-                          <p className="text-muted-foreground text-xs">{t(ACCESS[tool.access])}</p>
+                          <p className="font-medium wrap-anywhere">{tool.label}</p>
+                          <p className="text-muted-foreground text-xs">
+                            {t(tool.declaredReadOnly ? 'claimsReadOnly' : ACCESS[tool.access])}
+                          </p>
                         </div>
                         {toolControl?.(tool)}
                       </li>

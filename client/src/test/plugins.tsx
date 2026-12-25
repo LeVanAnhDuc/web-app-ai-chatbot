@@ -65,6 +65,20 @@ export const notionInstalled = (over: Partial<InstalledPlugin> = {}) =>
   });
 export const notionLost = () => notionInstalled({ status: 'needs_auth', connectedAt: null });
 
+/** An app the user added by its address, which no answer of the server repeats. */
+export const CUSTOM_URL = 'https://mcp.kho-example.com/mcp?key=k1';
+export const CUSTOM_LOGIN_URL = 'https://login.kho-example.com:8443/authorize?state=s2';
+export const customInstalled = (over: Partial<InstalledPlugin> = {}) =>
+  installedOf({
+    id: 'i-custom',
+    catalogId: null,
+    name: 'Kho nội bộ',
+    description: '',
+    host: 'mcp.kho-example.com',
+    ...over,
+  });
+export const customLost = () => customInstalled({ status: 'needs_auth', auth: 'oauth' });
+
 /**
  * The plugin routes over a small store: Context7 is not installed, DeepWiki is. `onWrite`
  * runs before a write is stored; throw or wait in it.
@@ -101,7 +115,17 @@ export function fakePlugins() {
       return { plugin: lost, authorizationUrl: store.authorizationUrl };
     }
     if (init?.method === 'POST') {
-      const { catalogId } = JSON.parse(String(init.body)) as { catalogId: string };
+      const body = JSON.parse(String(init.body)) as { catalogId: string } | { name: string };
+      if ('name' in body) {
+        const { authorizationUrl } = store;
+        const plugin = {
+          ...(authorizationUrl ? customLost() : customInstalled()),
+          name: body.name,
+        };
+        store.installed = [...store.installed, plugin];
+        return { plugin, authorizationUrl };
+      }
+      const { catalogId } = body;
       const { name, description, host, auth, skills } = store.packages.find(
         (p) => p.id === catalogId,
       )!;
@@ -149,7 +173,7 @@ export function fakePlugins() {
     }
     const detail: InstalledPluginDetail = {
       ...plugin,
-      about: plugin.supported ? 'AI đọc mục lục của một repo.' : '',
+      about: plugin.supported && plugin.catalogId ? 'AI đọc mục lục của một repo.' : '',
       tools: plugin.supported
         ? store.tools.map((tool) => ({ ...tool, rule: store.rules?.[tool.name] ?? null }))
         : [],
