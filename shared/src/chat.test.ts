@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SEARCH_QUERY_MAX,
   TITLE_MAX,
+  answerVersion,
   cleanSearchQuery,
   canContinue,
   hasWrites,
@@ -141,6 +142,30 @@ describe('keptParts', () => {
 
   it('keeps nothing of an answer without a tool call', () => {
     expect(keptParts([start, toolText])).toEqual([]);
+  });
+});
+
+describe('answerVersion', () => {
+  const start = { type: 'step-start' };
+  const withId = (toolCallId: string, part = done) => ({ ...part, toolCallId });
+
+  it('counts the tool calls and says whether one waits', () => {
+    expect(answerVersion([start, toolText])).toBe('0');
+    expect(answerVersion([start, withId('a'), withId('b')])).toBe('2');
+    expect(answerVersion([start, withId('a'), withId('b', waiting)])).toBe('2?');
+  });
+
+  it('counts an id again in a later step, but once in the same step', () => {
+    expect(answerVersion([start, withId('a'), start, withId('a')])).toBe('2');
+    expect(answerVersion([start, withId('a'), withId('a')])).toBe('1');
+  });
+
+  it('is the same before and after a running call ends, and for the kept parts', () => {
+    const running = call('write', 'input-available');
+    const parts = [start, withId('a', running), start, toolText];
+    expect(answerVersion(parts)).toBe('1');
+    expect(answerVersion([start, withId('a'), start, toolText])).toBe('1');
+    expect(answerVersion(keptParts(parts))).toBe('1');
   });
 });
 

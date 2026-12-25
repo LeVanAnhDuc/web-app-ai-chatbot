@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { convertToModelMessages } from 'ai';
 import type { Response } from 'express';
 import {
+  answerVersion,
   canContinue,
   hasWrites,
   keptParts,
@@ -40,8 +41,10 @@ type TurnBody = TurnRequestDto &
       | 'trigger'
       | 'replaceFrom'
       | 'removes'
+      | 'versions'
       | 'keepSkill'
       | 'answerId'
+      | 'answerVersion'
       | 'continues'
     >
   >;
@@ -193,6 +196,7 @@ export class ChatService {
       } else if (body.replaceFrom) {
         await this.replaceUserTurn(id, turn, body.replaceFrom, {
           removes: body.removes!,
+          versions: body.versions ?? {},
           keepSkill: body.keepSkill ?? false,
         });
       } else if (!userSaved) {
@@ -220,16 +224,21 @@ export class ChatService {
    * Regenerate: what becomes of the last answer. Either the new one goes on in it
    * (`answerId`, `resume`) or takes its place once it is worth it (`replaceId`);
    * neither when the last question has no answer. An answer with tools is only
-   * touched when the client has seen it, and one that wrote is never repeated.
+   * touched when the client has seen it as it is now, and one that wrote is never repeated.
    */
   private async oldAnswer(
     conversationId: string,
-    { answerId, continues }: Pick<TurnBody, 'answerId' | 'continues'>,
+    body: Pick<TurnBody, 'answerId' | 'answerVersion' | 'continues'>,
   ): Promise<Pick<OpenTurn, 'answerId' | 'resume' | 'replaceId'>> {
     const last = await this.conversations.lastMessage(conversationId);
     if (!last) throw new ApiException(400, { code: 'VALIDATION_FAILED' });
     const answered = last.role === 'assistant';
-    const unseen = answered && hasTools(last.parts) && answerId !== last.id;
+    const { continues } = body;
+    const unseen =
+      answered &&
+      hasTools(last.parts) &&
+      (body.answerId !== last.id ||
+        body.answerVersion !== answerVersion(last.parts));
     if (unseen || (continues && !(answered && canContinue(last)))) {
       throw new ApiException(409, { code: 'CONVERSATION_CHANGED' });
     }
@@ -381,13 +390,22 @@ export class ChatService {
    * it. A target that is already gone means an earlier attempt went through, so
    * the request goes on like any retry of the new message (NFR-REL-02) - before
    * looking at `removes`, which that attempt already acted on. Otherwise nothing
-   * is deleted unless the client knows all of it (invariant 19).
+   * is deleted unless the client knows all of it (invariant 19), an answer with
+   * tools in its present version.
    */
   private async replaceUserTurn(
     conversationId: string,
     turn: NewUserMessage,
     targetId: string,
-    { removes, keepSkill }: { removes: string[]; keepSkill: boolean },
+    {
+      removes,
+      versions,
+      keepSkill,
+    }: {
+      removes: string[];
+      versions: Record<string, string>;
+      keepSkill: boolean;
+    },
   ): Promise<void> {
     const target = await this.conversations.findMessage(
       conversationId,
@@ -405,6 +423,7 @@ export class ChatService {
         conversationId,
         target.seq,
         removes,
+        versions,
       ))
     ) {
       throw new ApiException(409, { code: 'CONVERSATION_CHANGED' });
@@ -425,8 +444,8 @@ export class ChatService {
   }
 
   /**
-   * Idempotent by message id (NFR-REL-02). Going on without deciding declines what
-   * waits, but only once nothing can refuse the message any more.
+   * Idempotent by message id (NFR-REL-02). Storing it declines what still waits: the
+   * user goes on without deciding.
    */
   private async saveUserTurn(
     conversationId: string,
@@ -443,9 +462,8 @@ export class ChatService {
         existing.seq,
       );
       if (answered) throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
+      return; // stored, but never answered: answer it, do not store it twice
     }
-    await this.conversations.declineWaiting(conversationId);
-    if (existing) return; // never answered: answer it, do not store it twice
     await this.storing(() =>
       this.conversations.saveUserMessage(conversationId, turn),
     );

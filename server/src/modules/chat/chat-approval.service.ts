@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Response } from 'express';
+import { answerVersion } from '@ai-chatbot/shared';
 import type { ApprovalRequestBody } from '@ai-chatbot/shared';
 import {
   ApiException,
@@ -72,11 +73,11 @@ export class ChatApprovalService {
     res: Response,
   ): Promise<void> {
     const startedAt = new Date();
-    const { conversationId, messageId } = body;
+    const { conversationId } = body;
     if (!(await this.conversations.findOwned(userId, conversationId))) {
       throw notFound();
     }
-    const seen = await this.waitingAnswer(conversationId, messageId);
+    const seen = await this.waitingAnswer(body);
     const { modelId } = seen;
     const { config, model } = this.chat.resolveModel(modelId, 'modelId');
     await this.usage.assertWithinQuota(userId, [modelId], startedAt);
@@ -90,25 +91,25 @@ export class ChatApprovalService {
     const release = this.lock(conversationId);
     try {
       // Again, now that nobody else can change it.
-      const answer = await this.waitingAnswer(conversationId, messageId);
+      const answer = await this.waitingAnswer(body);
       if (answer.modelId !== modelId) throw approvalGone();
       const decided = decide(answer.parts, body.decisions);
       const given = await this.chat.gather(
         userId,
         conversationId,
         config.contextChars,
-        { without: messageId, sent: false, apps },
+        { without: body.messageId, sent: false, apps },
       );
       const claimed = await this.conversations.claimWaiting(
         conversationId,
-        messageId,
+        body.messageId,
         decided.parts,
       );
       if (!claimed) throw approvalGone();
       await this.answers.send(res, {
         ...given,
         conversationId,
-        answerId: messageId,
+        answerId: body.messageId,
         regenerate: false,
         modelId,
         model,
@@ -124,13 +125,22 @@ export class ChatApprovalService {
     }
   }
 
-  /** The answer, when it is the last message and waits; else 409. */
-  private async waitingAnswer(
-    conversationId: string,
-    messageId: string,
-  ): Promise<{ parts: AnswerPart[]; modelId: string }> {
+  /**
+   * The answer, when it is the last message and waits as the user saw it; else 409.
+   * It can wait more than once, and a model may use the id of a call again: without
+   * the version a late approval would allow a call that nobody was shown.
+   */
+  private async waitingAnswer({
+    conversationId,
+    messageId,
+    version,
+  }: ApprovalRequestDto): Promise<{ parts: AnswerPart[]; modelId: string }> {
     const last = await this.conversations.lastMessage(conversationId);
-    if (last?.id !== messageId || last.status !== 'waiting') {
+    if (
+      last?.id !== messageId ||
+      last.status !== 'waiting' ||
+      answerVersion(last.parts) !== version
+    ) {
       throw approvalGone();
     }
     return { parts: last.parts, modelId: last.modelId ?? '' };

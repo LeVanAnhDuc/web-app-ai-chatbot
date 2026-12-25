@@ -218,6 +218,10 @@ hasUnseenAfter // an unseen answer with a tool part always counts
 
 **Interfaces - Produces:** `POST /chat/approvals` (`ApprovalRequestBody`), a stream like `POST /chat` whose `start` carries the existing message id.
 
+An answer changes under one id, so a request says which state of it the user saw: `answerVersion(parts)` in `shared`, the number of tool calls (distinct step and id) and `?` when one waits, computed by both sides.
+`ApprovalRequestBody.version` is required, another one is `409 APPROVAL_GONE`. A regenerate sends `answerId` and `answerVersion`; an edit sends `versions` (id to version) with `removes`.
+For an answer with tools a missing or different version counts as unseen: `409 CONVERSATION_CHANGED`.
+
 Order of an approval: model of the message → quota → tools of now → ownership → lock → the answer is the last message and waits, else `409 APPROVAL_GONE` → the decisions name every waiting call exactly once, else `400` → `claimWaiting` with approved calls `unknown` + `approved: true` and the others `denied` → run the approved ones one after another, storing after each → `runAnswer` with `resume` → `putAssistant` → `record` with 0 turns. Everything before the claim leaves the box as it was. A closed connection stops as usual.
 
 `POST /chat`:
@@ -225,7 +229,7 @@ Order of an approval: model of the message → quota → tools of now → owners
 | Last answer | Request | Result |
 | --- | --- | --- |
 | waiting | new message, edit, compare | declined first, inside the lock, after every check that can refuse the turn |
-| any with tools | regenerate, `answerId` missing or not this one | `409 CONVERSATION_CHANGED` |
+| any with tools | regenerate, `answerId` or `answerVersion` missing or not the present one | `409 CONVERSATION_CHANGED` |
 | `canContinue` | regenerate + `continues` | goes on in the same message from `keptParts`, with the chosen model; 1 turn |
 | not `canContinue` | regenerate + `continues` | `409 CONVERSATION_CHANGED` |
 | `hasWrites` | regenerate | `409 ANSWER_HAS_WRITES` |

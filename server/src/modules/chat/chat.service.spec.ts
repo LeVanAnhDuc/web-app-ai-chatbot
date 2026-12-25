@@ -20,7 +20,6 @@ function serviceWhereSaveFails(code: string): ChatService {
     findOwned: vi.fn().mockResolvedValue({ id: 'c' }),
     findMessage: vi.fn().mockResolvedValue(null),
     pendingCompare: vi.fn().mockResolvedValue(null),
-    declineWaiting: vi.fn(),
     saveUserMessage: vi
       .fn()
       .mockRejectedValue(Object.assign(new Error('db'), { code })),

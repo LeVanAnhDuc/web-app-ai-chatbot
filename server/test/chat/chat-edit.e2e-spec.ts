@@ -323,12 +323,32 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
       many.splice(0, LATER.length, ...LATER);
       await edit({
         removes: many,
+        versions: Object.fromEntries(many.map((id) => [id, '12?'])),
         message: {
           id: 'n1',
           role: 'user',
           parts: [{ type: 'text', text: 'ế'.repeat(20_000) }],
         },
       }).expect(200);
+    });
+
+    it('400 for versions of no use, nothing deleted', async () => {
+      const before = await ids();
+      for (const versions of [
+        'a3',
+        ['1'],
+        { a3: 1 },
+        { a3: 'x' },
+        { '': '1' },
+        Object.fromEntries(
+          Array.from({ length: 10_001 }, (_, i) => [`m${i}`, '1']),
+        ),
+      ]) {
+        const res = await edit({ removes: LATER, versions });
+        expect(res.status).toBe(400);
+        expect(res.body.fields).toEqual({ versions: 'REQUIRED' });
+      }
+      expect(await ids()).toEqual(before);
     });
 
     it('400 without a usable list, nothing deleted', async () => {

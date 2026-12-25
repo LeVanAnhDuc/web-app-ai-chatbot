@@ -581,6 +581,7 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
       trigger: 'regenerate-message',
       message: undefined,
       answerId: old!.id,
+      answerVersion: '1',
     }).expect(200);
     const rows = await answers();
     expect(rows).toHaveLength(1);

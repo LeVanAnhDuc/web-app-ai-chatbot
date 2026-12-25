@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { UIMessage } from 'ai';
 import {
+  answerVersion,
   AROUND_BEFORE,
   CONVERSATION_LOAD_LIMIT,
   MESSAGES_PAGE,
@@ -190,7 +191,7 @@ const toSkillCopy = (row: {
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
  * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`, `pluginsOff`,
- * `putAssistant`, `claimWaiting`, `declineWaiting`) are internal:
+ * `putAssistant`, `claimWaiting`) are internal:
  * they trust that the caller has already proven ownership with `findOwned`.
  */
 @Injectable()
@@ -472,11 +473,28 @@ export class ConversationsService {
     return row !== null;
   }
 
+  /**
+   * The user goes on without deciding: when the newest answer waits, it is complete
+   * with the message, and its open calls count as declined. Call it inside the
+   * conversation lock.
+   */
   async saveUserMessage(
     conversationId: string,
     msg: NewUserMessage,
   ): Promise<void> {
+    const last = await this.prisma.message.findFirst({
+      where: { conversationId, role: 'assistant', ...COUNTS },
+      orderBy: { seq: 'desc' },
+      select: { id: true, status: true, parts: true },
+    });
+    const declined =
+      last?.status === 'waiting'
+        ? declineOpen(last.parts as unknown as AnswerPart[])
+        : undefined;
     await this.prisma.$transaction([
+      ...(declined
+        ? [this.endWaiting(conversationId, last!.id, declined, 'complete')]
+        : []),
       this.insertUser(conversationId, msg),
       this.touch(conversationId),
     ]);
@@ -624,32 +642,23 @@ export class ConversationsService {
     messageId: string,
     parts: AnswerPart[],
   ): Promise<boolean> {
-    return this.endWaiting(conversationId, messageId, parts, 'stopped');
-  }
-
-  /**
-   * The user goes on without deciding: the newest answer, when it waits, is complete
-   * and its open calls count as declined.
-   */
-  async declineWaiting(conversationId: string): Promise<void> {
-    const row = await this.prisma.message.findFirst({
-      where: { conversationId, role: 'assistant', ...COUNTS },
-      orderBy: { seq: 'desc' },
-      select: { id: true, status: true, parts: true },
-    });
-    if (row?.status !== 'waiting') return;
-    const parts = declineOpen(row.parts as unknown as AnswerPart[]);
-    await this.endWaiting(conversationId, row.id, parts, 'complete');
+    const { count } = await this.endWaiting(
+      conversationId,
+      messageId,
+      parts,
+      'stopped',
+    );
+    return count > 0;
   }
 
   /** One statement: of two at the same time, the second finds nothing that waits. */
-  private async endWaiting(
+  private endWaiting(
     conversationId: string,
     id: string,
     parts: AnswerPart[],
     status: 'stopped' | 'complete',
-  ): Promise<boolean> {
-    const { count } = await this.prisma.message.updateMany({
+  ) {
+    return this.prisma.message.updateMany({
       where: { conversationId, id, status: 'waiting' },
       data: {
         parts: parts as unknown as Prisma.InputJsonValue,
@@ -657,7 +666,6 @@ export class ConversationsService {
         status,
       },
     });
-    return count > 0;
   }
 
   /** An answer that was not picked is never the last message. */
@@ -697,19 +705,34 @@ export class ConversationsService {
    * answer right after a known user message (or the one at `seq`) does not
    * count: the client may have lost that stream before the answer's id arrived.
    * An answer of a pair always counts, and so does one that used tools: it may wait
-   * for the user, or have changed something in an app.
+   * for the user, or have changed something in an app. Such an answer is only known
+   * in its present version (`answerVersion`): `versions` has those the client saw.
    */
   async hasUnseenAfter(
     conversationId: string,
     seq: bigint,
     known: string[],
+    versions: Record<string, string> = {},
   ): Promise<boolean> {
+    const ids = new Set(known);
+    const withTools = await this.prisma.message.findMany({
+      where: {
+        conversationId,
+        seq: { gt: seq },
+        role: 'assistant',
+        parts: { array_contains: [{ type: 'dynamic-tool' }] },
+      },
+      select: { id: true, parts: true },
+    });
+    for (const { id, parts } of withTools) {
+      const version = answerVersion(parts as unknown as AnswerPart[]);
+      if (!ids.has(id) || versions[id] !== version) return true;
+    }
     const rows = await this.prisma.message.findMany({
       where: { conversationId, seq: { gte: seq } },
       orderBy: { seq: 'asc' },
       select: { id: true, role: true, status: true, compareId: true },
     });
-    const ids = new Set(known);
     const unseen = rows.flatMap((row, i) =>
       i > 0 && !ids.has(row.id) ? [i] : [],
     );
@@ -723,12 +746,7 @@ export class ConversationsService {
       row.compareId === null &&
       asked.role === 'user';
     // `asked` is known: it comes before the first unseen message.
-    if (unseen.length > 1 || !lostAnswer) return true;
-    const answer = await this.prisma.message.findUnique({
-      where: { conversationId_id: { conversationId, id: row.id } },
-      select: { parts: true },
-    });
-    return hasTools((answer?.parts ?? []) as { type: string }[]);
+    return unseen.length > 1 || !lostAnswer;
   }
 
   /**

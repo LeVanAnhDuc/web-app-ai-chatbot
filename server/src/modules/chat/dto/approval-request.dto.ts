@@ -1,5 +1,6 @@
 import type { ApprovalRequestBody } from '@ai-chatbot/shared';
 import { FieldRule } from '../../../common/validation/field-rule.js';
+import { isAnswerVersion } from '../../../common/validation/answer-version.js';
 import { isMessageId } from '../../../common/validation/message-id.js';
 import { isUuid } from '../../../common/validation/uuid.js';
 import { TOOL_CALLS } from '../tool-calls.js';
@@ -20,6 +21,9 @@ export class ApprovalRequestDto implements ApprovalRequestBody {
 
   @FieldRule((value) => (isMessageId(value) ? null : 'REQUIRED'))
   messageId!: string;
+
+  @FieldRule((value) => (isAnswerVersion(value) ? null : 'REQUIRED'))
+  version!: string;
 
   @FieldRule((value) =>
     Array.isArray(value) &&

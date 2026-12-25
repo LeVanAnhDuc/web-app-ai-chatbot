@@ -158,7 +158,7 @@ export class AnswerService {
     );
     clearTimeout(budget);
 
-    if (stored || isWorthKeeping(turn, end)) {
+    if (!addsNothing(turn, end) && (stored || isWorthKeeping(turn, end))) {
       try {
         await store(end);
       } catch (err) {
@@ -178,6 +178,22 @@ export class AnswerService {
       // the client hung up and the stream is already cancelled
     }
   }
+}
+
+/**
+ * "Thử lại" that failed or was stopped before anything new came: the row stays as it
+ * was, with the text that would have been written again.
+ */
+function addsNothing({ resume }: OpenTurn, end: AnswerEnd): boolean {
+  return (
+    resume !== undefined &&
+    (end.status === 'error' || end.status === 'stopped') &&
+    end.parts
+      .slice(resume.length)
+      .every((p) =>
+        p.type === 'text' ? p.text.trim() === '' : p.type === 'step-start',
+      )
+  );
 }
 
 /**

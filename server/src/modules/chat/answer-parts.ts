@@ -37,13 +37,25 @@ export function hasTools(parts: { type: string }[]): boolean {
   return parts.some(isToolPart);
 }
 
-/** For the browser: what a provider attached to a tool call stays on the server. */
+/** What the browser is told about the tool: `ToolStepInfo`, without our own notes. */
+function shownInfo({ toolMetadata }: ToolPart): ToolPart['toolMetadata'] {
+  if (!toolMetadata || !('writesAsk' in toolMetadata)) return toolMetadata;
+  const info = { ...toolMetadata };
+  delete info.writesAsk;
+  return info;
+}
+
+/**
+ * For the browser: what a provider attached to a tool call stays on the server, and so
+ * does what we noted for ourselves.
+ */
 export function withoutProviderData(parts: AnswerPart[]): AnswerPart[] {
   return parts.map((part) => {
     if (!isToolPart(part)) return part;
     const copy: Record<string, unknown> = { ...part };
     delete copy.callProviderMetadata;
     delete copy.resultProviderMetadata;
+    copy.toolMetadata = shownInfo(part);
     return copy as DynamicToolUIPart;
   });
 }
@@ -187,7 +199,8 @@ export function declineOpen(parts: AnswerPart[]): AnswerPart[] {
  * from the record, so both hold the same and no provider data gets in.
  */
 export function toStreamPart(part: DynamicToolUIPart): StreamPart {
-  const { toolName, toolCallId, toolMetadata, input } = part;
+  const { toolName, toolCallId, input } = part;
+  const toolMetadata = shownInfo(part);
   const tool = { toolName, toolCallId, toolMetadata, input, dynamic: true };
   if (part.state === 'output-available') {
     return {

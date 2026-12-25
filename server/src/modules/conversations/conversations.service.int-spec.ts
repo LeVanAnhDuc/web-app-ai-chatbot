@@ -204,10 +204,12 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     expect(u1.conversationId).toBe(CONV);
     expect(typeof u1.seq).toBe('bigint');
     expect(await svc.hasAssistantAfter(CONV, u1.seq)).toBe(false);
-    expect(await svc.lastMessage(CONV)).toMatchObject({
+    expect(await svc.lastMessage(CONV)).toEqual({
       id: 'u1',
       role: 'user',
       status: 'complete',
+      modelId: null,
+      parts: [{ type: 'text', text: 'q' }],
     });
     await svc.putAssistant(CONV, {
       id: 'a1',
@@ -216,10 +218,12 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
       status: 'stopped',
     });
     expect(await svc.hasAssistantAfter(CONV, u1.seq)).toBe(true);
-    expect(await svc.lastMessage(CONV)).toMatchObject({
+    expect(await svc.lastMessage(CONV)).toEqual({
       id: 'a1',
       role: 'assistant',
       status: 'stopped',
+      modelId: 'm',
+      parts: [{ type: 'text', text: 'x' }],
     });
     expect(await svc.findMessage(CONV, 'nope')).toBeNull();
   });
@@ -357,9 +361,9 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
       expect(await rowOf()).toMatchObject({ status: 'waiting' });
     });
 
-    it('declineWaiting declines the open calls only', async () => {
+    it('a new message declines the open calls only', async () => {
       await svc.putAssistant(CONV, waiting);
-      await svc.declineWaiting(CONV);
+      await svc.saveUserMessage(CONV, { id: 'u2', text: 'q' });
       expect(await rowOf()).toMatchObject({
         status: 'complete',
         searchText: 'de gui',
@@ -378,12 +382,22 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
       expect(await svc.claimWaiting(CONV, 'a1', [])).toBe(false);
     });
 
-    it('declineWaiting leaves an answer that does not wait', async () => {
-      await svc.declineWaiting(CONV);
+    it('a new message leaves an answer that does not wait', async () => {
       await svc.putAssistant(CONV, { ...waiting, status: 'stopped' });
-      await svc.declineWaiting(CONV);
+      await svc.saveUserMessage(CONV, { id: 'u2', text: 'q' });
       expect(await rowOf()).toMatchObject({
         status: 'stopped',
+        parts: waiting.parts,
+      });
+    });
+
+    it('a message that cannot be stored declines nothing', async () => {
+      await svc.putAssistant(CONV, waiting);
+      await expect(
+        svc.saveUserMessage(CONV, { id: 'u1', text: 'again' }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+      expect(await rowOf()).toMatchObject({
+        status: 'waiting',
         parts: waiting.parts,
       });
     });
@@ -394,7 +408,12 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
         const { seq } = (await svc.findMessage(CONV, 'u1'))!;
         await svc.putAssistant(CONV, { ...waiting, status });
         expect(await svc.hasUnseenAfter(CONV, seq, [])).toBe(true);
-        expect(await svc.hasUnseenAfter(CONV, seq, ['a1'])).toBe(false);
+        const unseen = (versions?: Record<string, string>) =>
+          svc.hasUnseenAfter(CONV, seq, ['a1'], versions);
+        expect(await unseen()).toBe(true);
+        expect(await unseen({ a1: '1?' })).toBe(true);
+        expect(await unseen({ a1: '2' })).toBe(true);
+        expect(await unseen({ a1: '2?' })).toBe(false);
       },
     );
 

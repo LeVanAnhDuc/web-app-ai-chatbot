@@ -11,6 +11,7 @@ const decision = (toolCallId: unknown = 'c1', approved: unknown = true) => ({
 const body = {
   conversationId: '11111111-1111-4111-8111-111111111111',
   messageId: 'a1',
+  version: '2?',
   decisions: [decision(), decision('c2', false)],
 };
 const errorsOf = async (over: object) =>
@@ -27,6 +28,8 @@ describe('ApprovalRequestDto', () => {
     ['conversationId', { conversationId: 'nope' }],
     ['messageId', { messageId: '' }],
     ['messageId', { messageId: 'a\u0000' }],
+    ['version', { version: undefined }],
+    ['version', { version: 2 }],
     ['decisions', { decisions: undefined }],
     ['decisions', { decisions: [] }],
     ['decisions', { decisions: [null] }],

@@ -3,9 +3,10 @@ import {
   declineOpen,
   hasTools,
   shrinkResults,
+  toStreamPart,
   withoutProviderData,
 } from './answer-parts.js';
-import type { AnswerPart } from './answer-parts.js';
+import type { AnswerPart, ToolPart } from './answer-parts.js';
 
 const google = { google: { thoughtSignature: 'sig' } };
 const found = (output: unknown): AnswerPart => ({
@@ -49,6 +50,21 @@ describe('withoutProviderData', () => {
     expect(out[0]).toBe(text);
     // The stored parts still have it.
     expect(JSON.stringify(parts)).toContain('sig');
+  });
+});
+
+describe('what only the server needs to know of a tool', () => {
+  it('reaches the browser neither in a page nor in a stream', () => {
+    const { toolMetadata, ...rest } = found('ok') as ToolPart;
+    const part = {
+      ...rest,
+      toolMetadata: { ...toolMetadata, writesAsk: true },
+    } as ToolPart;
+    expect(withoutProviderData([part])).toMatchObject([{ toolMetadata }]);
+    expect(JSON.stringify(withoutProviderData([part]))).not.toContain('Ask');
+    expect(toStreamPart(part)).toMatchObject({ toolMetadata });
+    expect(JSON.stringify(toStreamPart(part))).not.toContain('Ask');
+    expect(part.toolMetadata).toHaveProperty('writesAsk');
   });
 });
 

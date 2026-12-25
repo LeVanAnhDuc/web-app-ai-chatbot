@@ -11,11 +11,19 @@ import {
   vi,
 } from 'vitest';
 import { Logger } from '@nestjs/common';
-import type { MockLanguageModelV4 } from 'ai/test';
+import { MockLanguageModelV4 } from 'ai/test';
 import { ModelCatalog } from '../../src/modules/ai/model-catalog.service.js';
 import { ChatService } from '../../src/modules/chat/chat.service.js';
+import { UsageService } from '../../src/modules/usage/usage.service.js';
 import { ConversationsService } from '../../src/modules/conversations/conversations.service.js';
-import { error, promptOf, resultsOf, steps } from '../utils/answer-run.js';
+import {
+  error,
+  hanging,
+  promptOf,
+  resultsOf,
+  say,
+  steps,
+} from '../utils/answer-run.js';
 import {
   callsOf,
   chunksOf,
@@ -82,7 +90,7 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     const { model, id, row } = await waiting([['c1', 'save', 'quýt']]);
     expect(chat.fake.calls).toEqual([]);
     chat.toolsDo(() => 'saved');
-    const res = await chat.approve(id, { c1: true }).expect(200);
+    const res = await chat.approve(row, { c1: true }).expect(200);
 
     expect(chat.fake.calls).toEqual([{ name: 'save', args: { q: 'quýt' } }]);
     const after = await chat.answer();
@@ -117,8 +125,8 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
   });
 
   it('runs nothing that was declined, and tells the model', async () => {
-    const { model, id } = await waiting([['c1', 'save']]);
-    const res = await chat.approve(id, { c1: false }).expect(200);
+    const { model, id, row } = await waiting([['c1', 'save']]);
+    const res = await chat.approve(row, { c1: false }).expect(200);
     expect(chat.fake.calls).toEqual([]);
     expect(resultsOf(model, 1)).toEqual([
       'The user declined this call, so nothing was done.',
@@ -135,12 +143,12 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
   });
 
   it('takes mixed answers, and runs the approved calls in order', async () => {
-    const { model, id } = await waiting([
+    const { model, row } = await waiting([
       ['c1', 'save', 'a'],
       ['c2', 'wipe', 'b'],
       ['c3', 'send', 'c'],
     ]);
-    await chat.approve(id, { c3: true, c2: false, c1: true }).expect(200);
+    await chat.approve(row, { c3: true, c2: false, c1: true }).expect(200);
     expect(chat.fake.calls).toEqual([
       { name: 'save', args: { q: 'a' } },
       { name: 'send', args: { q: 'c' } },
@@ -150,7 +158,7 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
   });
 
   it('stores after each call, the ones to come as not known', async () => {
-    const { id } = await waiting([
+    const { row } = await waiting([
       ['c1', 'save'],
       ['c2', 'send'],
     ]);
@@ -164,7 +172,7 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
       });
       return 'ok';
     });
-    await chat.approve(id, { c1: true, c2: true }).expect(200);
+    await chat.approve(row, { c1: true, c2: true }).expect(200);
     expect(seen).toEqual([
       ['stopped', 'output-error', 'output-error'],
       ['stopped', 'output-available', 'output-error'],
@@ -172,10 +180,10 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
   });
 
   it('runs a call once when two requests approve it at the same time', async () => {
-    const { id } = await waiting([['c1', 'save']]);
+    const { row } = await waiting([['c1', 'save']]);
     const both = await Promise.all([
-      chat.approve(id, { c1: true }),
-      chat.approve(id, { c1: true }),
+      chat.approve(row, { c1: true }),
+      chat.approve(row, { c1: true }),
     ]);
     expect(both.filter((r) => r.status === 200)).toHaveLength(1);
     expect(both.find((r) => r.status === 409)!.body).toEqual({
@@ -183,21 +191,21 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     });
     expect(chat.fake.calls).toHaveLength(1);
     // And later.
-    const late = await chat.approve(id, { c1: true }).expect(409);
+    const late = await chat.approve(row, { c1: true }).expect(409);
     expect(late.body).toEqual({ code: 'APPROVAL_GONE' });
     expect(chat.fake.calls).toHaveLength(1);
   });
 
   it('says CHAT_BUSY while another turn has the conversation', async () => {
-    const { id } = await waiting([['c1', 'save']]);
+    const { row } = await waiting([['c1', 'save']]);
     const release = chat.app.get(ChatService).tryLock(chat.conv)!;
-    const busy = await chat.approve(id, { c1: true }).expect(409);
+    const busy = await chat.approve(row, { c1: true }).expect(409);
     expect(busy.body).toEqual({ code: 'CHAT_BUSY' });
     release();
-    await chat.approve(id, { c1: true }).expect(200);
+    await chat.approve(row, { c1: true }).expect(200);
   });
 
-  it.each<[string, () => Promise<unknown>, string]>([
+  it.each<[string, () => Promise<unknown>, string | undefined]>([
     ['blocked', () => chat.setRule('save', 'block').expect(200), 'blocked'],
     [
       'disconnected',
@@ -211,14 +219,14 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     [
       'removed with its app',
       () => chat.prisma.userPlugin.deleteMany(),
-      undefined as unknown as string,
+      undefined,
     ],
   ])(
     'does not run a tool that was %s meanwhile',
     async (_w, change, outcome) => {
-      const { model, id } = await waiting([['c1', 'save']]);
+      const { model, row } = await waiting([['c1', 'save']]);
       await change();
-      await chat.approve(id, { c1: true }).expect(200);
+      await chat.approve(row, { c1: true }).expect(200);
       expect(chat.fake.calls).toEqual([]);
       const { status, parts } = await chat.answer();
       expect(status).toBe('complete');
@@ -240,24 +248,24 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     };
 
     it('when the quota is used up, until there is some again', async () => {
-      const { id, row } = await waiting([['c1', 'save']]);
+      const { row } = await waiting([['c1', 'save']]);
       const { userId } = chat;
       await chat.prisma.userModelLimit.create({
         data: { userId, modelId: MODEL, dailyTokens: 1 },
       });
-      const res = await chat.approve(id, { c1: true }).expect(429);
+      const res = await chat.approve(row, { c1: true }).expect(429);
       expect(res.body).toEqual({ code: 'QUOTA_EXCEEDED', modelIds: [MODEL] });
       await expectUntouched(row);
       await chat.prisma.userModelLimit.deleteMany();
-      await chat.approve(id, { c1: true }).expect(200);
+      await chat.approve(row, { c1: true }).expect(200);
     });
 
     it('when the model is gone', async () => {
-      const { id, row } = await waiting([['c1', 'save']]);
+      const { row } = await waiting([['c1', 'save']]);
       vi.spyOn(chat.app.get(ModelCatalog), 'resolve').mockReturnValue(
         undefined as never,
       );
-      const res = await chat.approve(id, { c1: true }).expect(400);
+      const res = await chat.approve(row, { c1: true }).expect(400);
       expect(res.body).toEqual({
         code: 'VALIDATION_FAILED',
         fields: { modelId: 'MODEL_UNAVAILABLE' },
@@ -266,7 +274,7 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     });
 
     it('when the decisions do not name every call once', async () => {
-      const { id, row } = await waiting([
+      const { row } = await waiting([
         ['c1', 'save'],
         ['c2', 'send'],
       ]);
@@ -277,7 +285,7 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
         [one, { toolCallId: 'c9', approved: true }],
         [one, { ...one, toolCallId: 'c2' }, { ...one, toolCallId: 'c3' }],
       ]) {
-        const body = { ...chat.approval(id, {}), decisions };
+        const body = { ...chat.approval(row, {}), decisions };
         const res = await chat.post('/chat/approvals', body).expect(400);
         expect(res.body).toEqual({
           code: 'VALIDATION_FAILED',
@@ -288,9 +296,9 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     });
 
     it('for somebody else, who only sees 404', async () => {
-      const { id, row } = await waiting([['c1', 'save']]);
+      const { row } = await waiting([['c1', 'save']]);
       const res = await chat
-        .approve(id, { c1: true }, chat.otherCookie)
+        .approve(row, { c1: true }, chat.otherCookie)
         .expect(404);
       expect(res.body).toEqual({ code: 'NOT_FOUND' });
       await expectUntouched(row);
@@ -298,25 +306,33 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
   });
 
   it('409 for a message that is not there', async () => {
-    await waiting([['c1', 'save']]);
-    const res = await chat.approve(randomUUID(), { c1: true }).expect(409);
+    const { row } = await waiting([['c1', 'save']]);
+    const res = await chat
+      .approve({ id: randomUUID(), parts: row.parts }, { c1: true })
+      .expect(409);
     expect(res.body).toEqual({ code: 'APPROVAL_GONE' });
   });
 
   it('can wait a second time in the same answer', async () => {
-    const { model, id } = await waiting(
+    const { model, id, row } = await waiting(
       [['c1', 'save', 'a']],
       wants(['c1', 'save', 'b']),
       concludes(),
     );
-    await chat.approve(id, { c1: true }).expect(200);
+    await chat.approve(row, { c1: true }).expect(200);
     const half = await chat.answer();
     expect(half).toMatchObject({ id, status: 'waiting' });
     expect(callsOf(half.parts).map((c) => c.state)).toEqual([
       'output-available',
       'input-available',
     ]);
-    await chat.approve(id, { c1: true }).expect(200);
+    // The first approval once more, late: it never saw this call.
+    const replay = await chat.approve(row, { c1: true }).expect(409);
+    expect(replay.body).toEqual({ code: 'APPROVAL_GONE' });
+    expect(chat.fake.calls).toHaveLength(1);
+    expect(await chat.answer()).toEqual(half);
+
+    await chat.approve(half, { c1: true }).expect(200);
     expect(chat.fake.calls.map((c) => c.args)).toEqual([
       { q: 'a' },
       { q: 'b' },
@@ -351,13 +367,14 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
       },
     });
     chat.fake.calls.length = 0;
-    await chat.approve(id, { c1: true, c2: true }).expect(200);
+    const row = await chat.answer();
+    await chat.approve(row, { c1: true, c2: true }).expect(200);
     expect(chat.fake.calls).toHaveLength(1);
     expect(resultsOf(model, 2).at(-1)).toContain('limit of 16 tool calls');
   });
 
   it('says of a write that was running at a stop that nobody knows', async () => {
-    const { model, id } = await waiting([
+    const { model, row } = await waiting([
       ['c1', 'save'],
       ['c2', 'send'],
     ]);
@@ -368,7 +385,7 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     });
     await chat.leave(
       '/chat/approvals',
-      chat.approval(id, { c1: true, c2: true }),
+      chat.approval(row, { c1: true, c2: true }),
       running.opened,
     );
     await vi.waitFor(async () => {
@@ -385,7 +402,7 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
 
   it('says of a read that was running at a stop that it was stopped', async () => {
     await chat.setRule('search', 'ask').expect(200);
-    const { id } = await waiting([['c1', 'search']]);
+    const { row } = await waiting([['c1', 'search']]);
     const running = gate();
     chat.toolsDo(() => {
       running.open();
@@ -393,7 +410,7 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     });
     await chat.leave(
       '/chat/approvals',
-      chat.approval(id, { c1: true }),
+      chat.approval(row, { c1: true }),
       running.opened,
     );
     await vi.waitFor(async () => {
@@ -404,24 +421,24 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
   });
 
   it('has one time limit for the calls and the rest of the answer', async () => {
-    const { model, id } = await waiting([['c1', 'save']]);
+    const { model, row } = await waiting([['c1', 'save']]);
     chat.app.get(ChatService).setTimeoutsForTests({ totalWithToolsMs: 200 });
     chat.toolsDo(() => new Promise(() => undefined));
-    const res = await chat.approve(id, { c1: true }).expect(200);
+    const res = await chat.approve(row, { c1: true }).expect(200);
     expect(res.text).toContain('"errorText":"PROVIDER_TIMEOUT"');
-    const row = await chat.answer();
-    expect(row).toMatchObject({
+    const after = await chat.answer();
+    expect(after).toMatchObject({
       status: 'error',
       errorCode: 'PROVIDER_TIMEOUT',
     });
-    expect(callsOf(row.parts)).toMatchObject([
+    expect(callsOf(after.parts)).toMatchObject([
       { toolMetadata: { outcome: 'unknown' } },
     ]);
     expect(model.doStreamCalls).toHaveLength(1);
   });
 
   it('runs no further call when the answer cannot be stored', async () => {
-    const { model, id } = await waiting([
+    const { model, row } = await waiting([
       ['c1', 'save'],
       ['c2', 'send'],
     ]);
@@ -431,16 +448,16 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     const spy = vi
       .spyOn(chat.app.get(ConversationsService), 'putAssistant')
       .mockRejectedValue(new Error('down'));
-    const res = await chat.approve(id, { c1: true, c2: true }).expect(200);
+    const res = await chat.approve(row, { c1: true, c2: true }).expect(200);
     spy.mockRestore();
     expect(log).toHaveBeenCalledTimes(1);
     expect(res.text).toContain('"errorText":"INTERNAL"');
     expect(chat.fake.calls).toHaveLength(1);
     expect(model.doStreamCalls).toHaveLength(1);
     // What the claim left: both may have run.
-    const row = await chat.answer();
-    expect(row.status).toBe('stopped');
-    expect(callsOf(row.parts)).toMatchObject([
+    const after = await chat.answer();
+    expect(after.status).toBe('stopped');
+    expect(callsOf(after.parts)).toMatchObject([
       { toolMetadata: { outcome: 'unknown' } },
       { toolMetadata: { outcome: 'unknown' } },
     ]);
@@ -453,19 +470,19 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     };
 
     it('declines what waits when a message is sent', async () => {
-      const { model, id } = await waiting([['c1', 'save']]);
+      const { model, row } = await waiting([['c1', 'save']]);
       await chat.next().expect(200);
       const [old] = await chat.answers();
-      expect(old).toMatchObject({ id, status: 'complete' });
+      expect(old).toMatchObject({ id: row.id, status: 'complete' });
       expect(callsOf(old!.parts)).toMatchObject([declined]);
       expectAnswered(model, 1);
-      const late = await chat.approve(id, { c1: true }).expect(409);
+      const late = await chat.approve(row, { c1: true }).expect(409);
       expect(late.body).toEqual({ code: 'APPROVAL_GONE' });
       expect(chat.fake.calls).toEqual([]);
     });
 
     it('declines what waits when two models are compared', async () => {
-      const { id } = await waiting([['c1', 'save']]);
+      const { row } = await waiting([['c1', 'save']]);
       const a = steps(concludes('A.'));
       const b = steps(concludes('B.'));
       chat.useModel(a, b);
@@ -478,9 +495,27 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
         })
         .expect(200);
       const [old] = await chat.answers();
-      expect(old).toMatchObject({ id, status: 'complete' });
+      expect(old).toMatchObject({ id: row.id, status: 'complete' });
       expect(callsOf(old!.parts)).toMatchObject([declined]);
       for (const model of [a, b]) expectAnswered(model, 0);
+    });
+
+    it('keeps the box when the quota refuses the message or the comparison', async () => {
+      const { row } = await waiting([['c1', 'save']]);
+      const { userId } = chat;
+      await chat.prisma.userModelLimit.create({
+        data: { userId, modelId: MODEL, dailyTokens: 1 },
+      });
+      await chat.next().expect(429);
+      await chat
+        .post('/chat/compare', {
+          conversationId: chat.conv,
+          isNew: false,
+          modelIds: [OTHER_MODEL, MODEL],
+          message: chat.question(),
+        })
+        .expect(429);
+      expect(await chat.answer()).toEqual(row);
     });
 
     it('keeps the box when the message is refused', async () => {
@@ -500,24 +535,71 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
       );
       await chat.ask({ message }).expect(200);
       const row = await chat.answer();
-      const edit = (removes: string[]) =>
-        chat.next({ replaceFrom: message.id, removes });
-      const res = await edit([]).expect(409);
+      const res = await chat.edit(message.id, []).expect(409);
       expect(res.body).toEqual({ code: 'CONVERSATION_CHANGED' });
       expect(await chat.answer()).toEqual(row);
-      await edit([row.id]).expect(200);
+      await chat.edit(message.id, [row]).expect(200);
       expect((await chat.answer()).searchText).toBe('khac.');
       expectAnswered(model, 1);
     });
   });
 
+  it('deletes nothing for a tab that saw the box before another one approved', async () => {
+    const message = chat.question();
+    chat.useModel(steps(wants(['c1', 'save']), concludes()));
+    await chat.ask({ message }).expect(200);
+    const box = await chat.answer();
+    await chat.approve(box, { c1: true }).expect(200);
+    const done = await chat.answer();
+    for (const versions of [{}, undefined, chat.versionsOf([box])]) {
+      const res = await chat
+        .next({ replaceFrom: message.id, removes: [box.id], versions })
+        .expect(409);
+      expect(res.body).toEqual({ code: 'CONVERSATION_CHANGED' });
+    }
+    expect(await chat.answer()).toEqual(done);
+    await chat.edit(message.id, [done]).expect(200);
+    expect((await chat.answer()).id).not.toBe(done.id);
+  });
+
+  it('counts tokens but no turn when it is stopped while the model writes', async () => {
+    const { row } = await waiting([['c1', 'save']]);
+    const record = vi.spyOn(chat.app.get(UsageService), 'record');
+    chat.useModel(
+      new MockLanguageModelV4({
+        doStream: async () => ({ stream: hanging(say('dở').slice(0, 2)) }),
+      }),
+    );
+    await chat.leave('/chat/approvals', chat.approval(row, { c1: true }), (s) =>
+      s.includes('text-delta'),
+    );
+    await vi.waitFor(async () => {
+      expect(await chat.counted()).toEqual({ turns: 1, requests: 2 });
+    });
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0]![0]).toMatchObject({
+      turns: 0,
+      usage: { requests: 1, charged: true },
+    });
+    expect(await chat.answer()).toMatchObject({
+      id: row.id,
+      status: 'stopped',
+      searchText: 'do',
+    });
+  });
+
   it('goes on after a failure without repeating the write', async () => {
-    const { id } = await waiting([['c1', 'save']], [error(500)]);
-    await chat.approve(id, { c1: true }).expect(200);
-    expect(await chat.answer()).toMatchObject({ id, status: 'error' });
+    const { row } = await waiting([['c1', 'save']], [error(500)]);
+    await chat.approve(row, { c1: true }).expect(200);
+    expect(await chat.answer()).toMatchObject({ id: row.id, status: 'error' });
     const model = chat.useModel(steps(concludes()));
-    await chat.again({ answerId: id, continues: true }).expect(200);
-    expect(await chat.answer()).toMatchObject({ id, status: 'complete' });
+    await chat
+      .again({ ...chat.saw(await chat.answer()), continues: true })
+      .expect(200);
+    expect(await chat.answer()).toMatchObject({
+      id: row.id,
+      status: 'complete',
+    });
     expect(resultsOf(model, 0)).toEqual(['ok']);
     expect(chat.fake.calls).toHaveLength(1);
   });

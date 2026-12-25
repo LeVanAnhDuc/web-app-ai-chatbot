@@ -85,6 +85,26 @@ export function hasWrites(parts: CallPart[]): boolean {
 }
 
 /**
+ * Which state of an answer somebody has seen: how many tool calls it has, and `?` when one waits
+ * for the user. An answer changes under one id, but calls are only ever added to it. A call is
+ * its id within one step: a model may use an id again in a later step, and of an id used twice in
+ * one step the browser only hears once.
+ */
+export function answerVersion(parts: (CallPart & { toolCallId?: string })[]): string {
+  const calls = new Set<string>();
+  let step = 0;
+  let waits = false;
+  for (const part of parts) {
+    if (part.type === 'step-start') step++;
+    if (!isCall(part)) continue;
+    calls.add(`${step} ${part.toolCallId}`);
+    const info = part.toolMetadata as Partial<ToolStepInfo> | undefined;
+    waits ||= part.state === 'input-available' && info?.outcome === 'waiting';
+  }
+  return `${calls.size}${waits ? '?' : ''}`;
+}
+
+/**
  * The text of a message: neighbouring text parts as they are, a blank line where a tool or a
  * step separates them.
  */
@@ -135,10 +155,17 @@ export interface ChatRequestBody {
    * 409 CONVERSATION_CHANGED.
    */
   removes?: string[];
+  /**
+   * With `removes`: the `answerVersion` of every answer in it that used tools, by id. One that is
+   * missing or different counts as not seen.
+   */
+  versions?: Record<string, string>;
   /** With `replaceFrom`: the new message takes over the stored skill copy of the edited one. */
   keepSkill?: boolean;
   /** Regenerate: id of the answer the client shows last. */
   answerId?: string;
+  /** With `answerId`: the `answerVersion` of that answer. Required when it used tools. */
+  answerVersion?: string;
   /** Regenerate: go on with that answer instead of starting again. */
   continues?: boolean;
 }
@@ -147,6 +174,8 @@ export interface ChatRequestBody {
 export interface ApprovalRequestBody {
   conversationId: string;
   messageId: string;
+  /** The `answerVersion` of the answer as the user saw it; another one is 409 APPROVAL_GONE. */
+  version: string;
   decisions: { toolCallId: string; approved: boolean }[];
 }
 
@@ -174,7 +203,7 @@ export type CompareEvent =
   | { type: 'done' };
 
 export const MESSAGE_MAX = 20_000;
-/** Most ids in `ChatRequestBody.removes`. */
+/** Most ids in `ChatRequestBody.removes`, and in `versions`. */
 export const REMOVES_MAX = 10_000;
 export const TITLE_MAX = 60;
 /** Conversation.title is VARCHAR(100); Postgres counts code points. */

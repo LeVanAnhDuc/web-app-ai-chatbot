@@ -311,9 +311,10 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
   };
   const withoutText = (chunks: Chunk[]) =>
     chunks.filter((c) => !c.type.startsWith('text-'));
-  const regenerate = (answerId?: string) =>
+  const regenerate = (answerId?: string, answerVersion?: string) =>
     body('', {
       answerId,
+      answerVersion,
       isNew: false,
       trigger: 'regenerate-message',
       message: undefined,
@@ -400,7 +401,7 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
     const before = await answers();
     vi.restoreAllMocks();
     useModel(stepModel(withoutText(useTool('a'))));
-    await leaveDuringTool(regenerate(before[0]!.id));
+    await leaveDuringTool(regenerate(before[0]!.id, '1'));
     // Counting comes after storing: once counted, nothing more is written.
     await vi.waitFor(
       async () =>
