@@ -761,15 +761,18 @@ export function ChatView({
     giveBack([question]);
   }
 
-  /** Replaces what is shown by what is stored; null when that could not be read, or for nobody. */
-  async function loadStored(): Promise<ChatMessage[] | null> {
+  /**
+   * Replaces what is shown by what is stored; null when that could not be read, or for nobody:
+   * the page was left, or the caller gave up and the user may have gone on.
+   */
+  async function loadStored(gaveUp?: AbortSignal): Promise<ChatMessage[] | null> {
     try {
       const page = await readStored();
-      if (!mounted.current) return null;
+      if (!mounted.current || gaveUp?.aborted) return null;
       showStored(page);
       return page.messages;
     } catch (err) {
-      if (!(err instanceof ApiError && err.status === 404)) return null;
+      if (gaveUp?.aborted || !(err instanceof ApiError && err.status === 404)) return null;
       setGone(true);
       return [];
     }

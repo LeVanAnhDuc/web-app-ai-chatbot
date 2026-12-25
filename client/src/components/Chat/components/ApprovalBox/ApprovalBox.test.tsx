@@ -84,6 +84,17 @@ describe('ApprovalBox', () => {
     ['\u007f', '\\u007F'],
     ['\u009b', '\\u009B'],
     ['\r', '\\u000D'],
+    ['\u2028', '\\u2028'],
+    ['\u2029', '\\u2029'],
+    ['\u00ad', '\\u00AD'],
+    ['\u034f', '\\u034F'],
+    ['\u2060', '\\u2060'],
+    ['\u3164', '\\u3164'],
+    ['\ufe0f', '\\uFE0F'],
+    ['\u200d', '\\u200D'],
+    // Tags: a whole text can hide in them. Above U+FFFF JSON wants a pair.
+    ['\u{e0041}', '\\uDB40\\uDC41'],
+    ['\u{e0100}', '\\uDB40\\uDD00'],
   ])('writes out a character that cannot be seen (%j)', async (hidden, shown) => {
     const { container, user } = setup(
       waitingPart({ input: { [`na${hidden}me`]: `a${hidden}b`, deep: { x: `c${hidden}d` } } }),
@@ -100,8 +111,21 @@ describe('ApprovalBox', () => {
     });
   });
 
+  it.each([
+    ['❤\ufe0f\ufe0f', '❤\ufe0f\\uFE0F'],
+    ['1\ufe0f2', '1\\uFE0F2'],
+    ['🎉\u200d', '🎉\\u200D'],
+    ['🎉\u200da', '🎉\\u200Da'],
+    ['a\u200d🎉', 'a\\u200D🎉'],
+    ['🎉\u200d\u200d🎉', '🎉\\u200D\\u200D🎉'],
+  ])('writes out what is no part of an emoji (%j)', (value, shown) => {
+    setup(waitingPart({ input: { a: value } }));
+    expect(screen.getByRole('definition').textContent).toBe(shown);
+  });
+
   it('leaves Vietnamese, line breaks, tabs and emoji as they are', async () => {
-    const text = 'Đặng Thuỳ Trâm\n\tkế hoạch 🎉';
+    const text =
+      'Đặng Thuỳ Trâm\n\tkế hoạch 🎉 ❤\ufe0f 👩\u200d💻 👩🏽\u200d💻 ❤\ufe0f\u200d🔥 1\ufe0f\u20e3';
     const { user } = setup(
       waitingPart({ input: { a: text.normalize('NFC'), b: text.normalize('NFD') } }),
     );

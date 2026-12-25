@@ -56,6 +56,8 @@ export function ToolStep({ part, streaming }: { part: DynamicToolUIPart; streami
   const state = stepState(part, streaming);
   const info = stepInfo(part);
   const notSent = NOT_SENT.has(state);
+  // Why it failed is only told to the model: it may never have been sent.
+  const failed = state === 'failed';
   const words = [info.label, state === 'done' ? null : t(`step.${state}`)].filter(Boolean);
   const sent = sentValues(part.input).map(({ name, value }) =>
     name ? `${name}: ${value}` : value,
@@ -88,15 +90,15 @@ export function ToolStep({ part, streaming }: { part: DynamicToolUIPart; streami
       <div id={detailsId}>
         {open && (
           <div className="bg-background grid grid-cols-[minmax(0,1fr)] gap-2.5 rounded-md px-4 py-3">
-            <ToolData title={t(notSent ? 'step.notSent' : 'step.sent')}>
+            <ToolData title={t(notSent ? 'step.notSent' : failed ? 'step.data' : 'step.sent')}>
               {sent.length === 0 ? t('step.nothing') : sent.map((line, i) => <p key={i}>{line}</p>)}
             </ToolData>
             {state !== 'running' && !notSent && (
               // The error of a failed step is English and written for the model.
-              <ToolData title={t('step.received')}>
+              <ToolData title={t(failed ? 'step.result' : 'step.received')}>
                 {part.state === 'output-available'
                   ? asText(part.output) || t('step.nothing')
-                  : t('step.noResult')}
+                  : t(failed ? 'step.failedResult' : 'step.noResult')}
               </ToolData>
             )}
           </div>

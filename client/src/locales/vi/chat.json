@@ -37,8 +37,11 @@
     "notSent": "Không gửi tới ứng dụng",
     "sent": "Đã gửi",
     "received": "Đã nhận",
+    "data": "Dữ liệu của lệnh gọi",
+    "result": "Kết quả",
     "nothing": "Không có dữ liệu",
-    "noResult": "Ứng dụng không trả về kết quả."
+    "noResult": "Ứng dụng không trả về kết quả.",
+    "failedResult": "Không có kết quả."
   },
   "approval": {
     "title": "{app} muốn {action}",

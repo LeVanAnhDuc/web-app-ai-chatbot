@@ -35,8 +35,11 @@ describe('ToolStep', () => {
     );
     expect(row).toHaveTextContent(/^DeepWiki · Hỏi về repo · không chạy được$/);
     await user.click(row);
-    expect(container).toHaveTextContent('Ứng dụng không trả về kết quả.');
     expect(container).not.toHaveTextContent('Stopped');
+    // It may never have been sent: the page does not know.
+    expect(screen.getByRole('group', { name: 'Dữ liệu của lệnh gọi' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Kết quả' })).toHaveTextContent('Không có kết quả.');
+    expect(container).not.toHaveTextContent(/Đã gửi|Đã nhận|Không gửi|Ứng dụng không trả về/);
   });
 
   it('counts as failed when the answer ended while it was running', () => {

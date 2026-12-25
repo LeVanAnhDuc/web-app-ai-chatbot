@@ -10,6 +10,9 @@ import type { LastRequest, LiveState, SentText } from '../libs/liveState';
 import { messageText } from '../libs/messageText';
 import { useApprovals, type Decisions } from './useApprovals';
 
+/** How long the stored conversation may take to come before it counts as not readable. */
+const STORED_WITHIN_MS = 10_000;
+
 /**
  * Everything that is asked about the last answer without a new message: the decisions it waits
  * for, going on with it, a new one in its place, and stopping it. Also what becomes of the
@@ -54,8 +57,8 @@ export function useAnswerRequests({
   onRefused(error: unknown, texts: SentText[]): void;
   /** The server does not have these texts, and they are off the screen. */
   onNotStored(texts: SentText[]): void;
-  /** Shows what is stored; null when it could not be read. */
-  loadStored(): Promise<ChatMessage[] | null>;
+  /** Shows what is stored; null when it could not be read. Shows nothing once `gaveUp`. */
+  loadStored(gaveUp: AbortSignal): Promise<ChatMessage[] | null>;
 }) {
   // The callbacks of a request are made before `useChat` gives its messages out.
   useEffect(() => live.connect(setMessages), [live, setMessages]);
@@ -148,8 +151,15 @@ export function useAnswerRequests({
    */
   async function readAgain(sent: SentText[]): Promise<boolean> {
     setReading(true);
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), STORED_WITHIN_MS);
     try {
-      const stored = await loadStored();
+      const stored = await Promise.race([
+        loadStored(limit.signal),
+        new Promise<null>((resolve) =>
+          limit.signal.addEventListener('abort', () => resolve(null), { once: true }),
+        ),
+      ]);
       if (stored === null) return false;
       const ids = new Set(stored.map((m) => m.id));
       const missing = sent.filter((m) => !ids.has(m.id));
@@ -157,6 +167,7 @@ export function useAnswerRequests({
       if (stored.length > 0 && missing.length > 0) onNotStored(missing);
       return true;
     } finally {
+      clearTimeout(timer);
       setReading(false);
     }
   }

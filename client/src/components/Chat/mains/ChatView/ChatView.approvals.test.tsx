@@ -60,7 +60,10 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', withUsage(fetchMock));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const ask: ChatMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'lưu giúp' }] };
 const step = { type: 'step-start' as const };
@@ -648,5 +651,30 @@ describe('ChatView: stopping while a tool runs', () => {
     await act(async () => read(end()));
     await waitFor(() => expect(screen.queryByRole('button', { name: t.stop })).toBeNull());
     expect(button(t.send)).toBeEnabled();
+  });
+
+  it('waits 10 seconds for what is stored, and shows nothing that comes later', async () => {
+    let read!: (res: Response) => void;
+    approvals = [untilStopped];
+    stored = () => new Promise((resolve) => (read = resolve));
+    const { user } = setup(waitingAnswer());
+    await user.click(button('Cho phép'));
+    await waitFor(() => expect(bodies('/chat/approvals')).toHaveLength(1));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    await user.click(button(t.stop));
+    await waitFor(() => expect(read).toBeDefined());
+    await act(() => vi.advanceTimersByTimeAsync(8_000));
+    expect(button(t.stop)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    // As when it cannot be read.
+    await stepRow(unknown);
+    expect(button(t.retry)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t.stop })).toBeNull();
+
+    // The user may have gone on by now.
+    await act(async () => read(json({ messages: [ask, waitingAnswer()], olderCursor: null })));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    await stepRow(unknown);
+    noBox();
   });
 });
