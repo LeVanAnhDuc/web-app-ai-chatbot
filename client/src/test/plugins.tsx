@@ -1,8 +1,10 @@
 import type {
+  AuthCallbackResult,
   CatalogPlugin,
   InstalledPlugin,
   InstalledPluginDetail,
   PluginToolInfo,
+  ToolRule,
 } from '@ai-chatbot/shared';
 import { ApiError } from '@/libs/api';
 
@@ -38,6 +40,29 @@ export const installedOf = (over: Partial<InstalledPlugin> = {}): InstalledPlugi
   ...over,
 });
 
+export const LOGIN_URL = 'https://auth.notion.example/authorize?state=s1';
+
+/** An app that needs a login. */
+export const notionPackage = () =>
+  packageOf({
+    id: 'notion',
+    name: 'Notion',
+    description: 'Tìm, đọc và viết trang.',
+    host: 'mcp.notion.com',
+    auth: 'oauth',
+  });
+export const notionInstalled = (over: Partial<InstalledPlugin> = {}) =>
+  installedOf({
+    id: 'i-notion',
+    catalogId: 'notion',
+    name: 'Notion',
+    host: 'mcp.notion.com',
+    auth: 'oauth',
+    connectedAt: '2026-12-25T04:00:00.000Z',
+    ...over,
+  });
+export const notionLost = () => notionInstalled({ status: 'needs_auth', connectedAt: null });
+
 /**
  * The plugin routes over a small store: Context7 is not installed, DeepWiki is. `onWrite`
  * runs before a write is stored; throw or wait in it.
@@ -54,6 +79,12 @@ export function fakePlugins() {
       }),
     ],
     installed: [installedOf()],
+    tools: TOOLS,
+    /** By tool name; null while the definitions have not been read. */
+    rules: null as Record<string, ToolRule> | null,
+    /** Where a login starts; undefined when the app turns out to be connected. */
+    authorizationUrl: LOGIN_URL as string | undefined,
+    callback: { pluginId: 'i-notion', result: 'connected' } as AuthCallbackResult,
     onWrite: async (): Promise<void> => undefined,
   };
   const notFound = () => new ApiError(404, { code: 'NOT_FOUND' });
@@ -61,12 +92,28 @@ export function fakePlugins() {
   async function fetch(path: string, init?: RequestInit): Promise<unknown> {
     const id = path.split('/')[2];
     if (init?.method) await store.onWrite();
+    if (path === '/plugins/oauth/callback') return store.callback;
+    if (init?.method === 'POST' && path.endsWith('/connect')) {
+      const lost = store.installed.find((p) => p.id === id);
+      if (!lost) throw notFound();
+      return { plugin: lost, authorizationUrl: store.authorizationUrl };
+    }
     if (init?.method === 'POST') {
       const { catalogId } = JSON.parse(String(init.body)) as { catalogId: string };
-      const { name, description, host } = store.packages.find((p) => p.id === catalogId)!;
-      const plugin = installedOf({ id: `i-${catalogId}`, catalogId, name, description, host });
+      const { name, description, host, auth } = store.packages.find((p) => p.id === catalogId)!;
+      const authorizationUrl = auth === 'oauth' ? store.authorizationUrl : undefined;
+      const status = authorizationUrl ? 'needs_auth' : 'ready';
+      const plugin = installedOf({
+        id: `i-${catalogId}`,
+        catalogId,
+        name,
+        description,
+        host,
+        auth,
+        status,
+      });
       store.installed = [plugin, ...store.installed]; // by name, as the server does
-      return { plugin };
+      return { plugin, authorizationUrl };
     }
     if (path === '/plugins/catalog') {
       const idOf = (p: CatalogPlugin) => store.installed.find((i) => i.catalogId === p.id)?.id;
@@ -75,6 +122,17 @@ export function fakePlugins() {
     if (path === '/plugins') return { plugins: store.installed };
     const plugin = store.installed.find((p) => p.id === id);
     if (!plugin) throw notFound();
+    if (init?.method === 'PUT') {
+      const name = decodeURIComponent(path.split('/')[4]);
+      const { rule } = JSON.parse(String(init.body)) as { rule: ToolRule };
+      store.rules = { ...store.rules, [name]: rule };
+      return { tool: { ...store.tools.find((tool) => tool.name === name)!, rule } };
+    }
+    if (init?.method === 'DELETE' && path.endsWith('/connection')) {
+      const lost = { ...plugin, status: 'needs_auth' as const, connectedAt: null };
+      store.installed = store.installed.map((p) => (p.id === id ? lost : p));
+      return undefined;
+    }
     if (init?.method === 'DELETE') {
       store.installed = store.installed.filter((p) => p.id !== id);
       return undefined;
@@ -87,7 +145,9 @@ export function fakePlugins() {
     const detail: InstalledPluginDetail = {
       ...plugin,
       about: plugin.supported ? 'AI đọc mục lục của một repo.' : '',
-      tools: plugin.supported ? TOOLS.map((tool) => ({ ...tool, rule: null })) : [],
+      tools: plugin.supported
+        ? store.tools.map((tool) => ({ ...tool, rule: store.rules?.[tool.name] ?? null }))
+        : [],
     };
     return { plugin: detail };
   }

@@ -13,7 +13,7 @@ vi.mock('@/libs/api', async (orig) => ({
 import { catalogKey, installedKey } from '@/constants/queryKeys';
 import { ApiError } from '@/libs/api';
 import { markSigningOut } from '@/libs/signingOut';
-import { fakePlugins } from '@/test/plugins';
+import { fakePlugins, notionInstalled } from '@/test/plugins';
 import { useCatalog, useInstalledPlugins, usePlugin, usePluginActions } from './usePlugins';
 
 let server: ReturnType<typeof fakePlugins>;
@@ -78,7 +78,7 @@ describe('usePluginActions', () => {
   it('install and remove change both lists', async () => {
     const { actions, installed, installedIds } = await loaded();
     await act(async () => {
-      expect((await actions.install('context7')).id).toBe('i-context7');
+      expect((await actions.install('context7')).plugin.id).toBe('i-context7');
     });
     expect(installed()?.map((p) => p.name)).toEqual(['Context7', 'DeepWiki']);
     expect(installedIds()).toEqual({ context7: 'i-context7', deepwiki: 'i-deepwiki' });
@@ -270,4 +270,127 @@ describe('usePluginActions', () => {
     await act(() => actions.remove('i-deepwiki'));
     expect(apiFetch).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('the rights of a tool', () => {
+  async function opened() {
+    server.store.rules = { docs: 'auto', resolve: 'auto' };
+    const env = setup();
+    const { result } = renderHook(
+      () => ({ one: usePlugin('i-deepwiki'), actions: usePluginActions() }),
+      { wrapper: env.wrapper },
+    );
+    await waitFor(() => expect(result.current.one.data).toBeDefined());
+    const rule = (name = 'docs') =>
+      result.current.one.data?.tools.find((tool) => tool.name === name)?.rule;
+    return { ...env, actions: result.current.actions, rule };
+  }
+  function holdWrites() {
+    const answers: { ok(): void; fail(): void }[] = [];
+    server.store.onWrite = () =>
+      new Promise((resolve, reject) =>
+        answers.push({ ok: resolve, fail: () => reject(new ApiError(0, null)) }),
+      );
+    return answers;
+  }
+
+  it('sends the changes of one tool in order: the last choice wins', async () => {
+    const { actions, rule } = await opened();
+    const answers = holdWrites();
+    let changes!: Promise<unknown>;
+    act(() => {
+      changes = Promise.all([
+        actions.setToolRule('i-deepwiki', 'docs', 'ask'),
+        actions.setToolRule('i-deepwiki', 'docs', 'block'),
+      ]);
+    });
+    await waitFor(() => expect(rule()).toBe('block'));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => answers[0].ok());
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(rule()).toBe('block');
+    await act(async () => {
+      answers[1].ok();
+      await changes;
+    });
+    expect(rule()).toBe('block');
+    expect(server.store.rules!.docs).toBe('block');
+  });
+
+  it('goes back to the last one that was saved, and leaves other tools alone', async () => {
+    const { actions, rule } = await opened();
+    const answers = holdWrites();
+    const results: PromiseSettledResult<void>[] = [];
+    let changes!: Promise<unknown>;
+    act(() => {
+      changes = Promise.allSettled([
+        actions.setToolRule('i-deepwiki', 'docs', 'ask'),
+        actions.setToolRule('i-deepwiki', 'docs', 'block'),
+        actions.setToolRule('i-deepwiki', 'resolve', 'block'),
+      ]).then((all) => results.push(...all));
+    });
+    await waitFor(() => expect(answers).toHaveLength(2)); // one per tool
+    await act(async () => answers.forEach((a) => a.ok()));
+    await waitFor(() => expect(answers).toHaveLength(3));
+    await act(async () => {
+      answers[2].fail();
+      await changes;
+    });
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+    await waitFor(() => expect(rule()).toBe('ask'));
+    expect(rule('resolve')).toBe('block');
+  });
+
+  it('an older answer about the app does not land over a change', async () => {
+    const { qc, actions, rule } = await opened();
+    const answers = holdWrites();
+    let change!: Promise<void>;
+    act(() => void (change = actions.setToolRule('i-deepwiki', 'docs', 'block')));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(() => qc.refetchQueries({ queryKey: ['plugins', 'one'] }));
+    expect(rule()).toBe('block');
+    // Asked before the change was stored, answered after it.
+    let late!: (value: unknown) => void;
+    const old = await server.fetch('/plugins/i-deepwiki');
+    apiFetch.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)));
+    act(() => void qc.refetchQueries({ queryKey: ['plugins', 'one'] }));
+    await act(async () => {
+      answers[0].ok();
+      await change;
+      late(old);
+    });
+    await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+    expect(rule()).toBe('block');
+  });
+});
+
+describe('the connection of an app', () => {
+  it('a disconnected app shows as lost everywhere at once', async () => {
+    server.store.installed = [notionInstalled()];
+    const { wrapper, installed } = setup();
+    const { result } = renderHook(
+      () => ({
+        list: useInstalledPlugins(),
+        one: usePlugin('i-notion'),
+        actions: usePluginActions(),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.one.data && result.current.list.data).toBeTruthy());
+    const lost = { status: 'needs_auth', connectedAt: null };
+    await act(() => result.current.actions.disconnect('i-notion'));
+    expect(installed()?.[0]).toMatchObject(lost);
+    await waitFor(() => expect(result.current.one.data).toMatchObject(lost));
+  });
+
+  it.each(['connect', 'disconnect'] as const)(
+    '%s of an app that is gone takes it out of the lists',
+    async (action) => {
+      server.store.installed = [notionInstalled()];
+      const { actions, installed } = await loaded();
+      server.store.installed = [];
+      await act(() => expect(actions[action]('i-notion')).rejects.toBeInstanceOf(ApiError));
+      await waitFor(() => expect(installed()).toEqual([]));
+    },
+  );
 });

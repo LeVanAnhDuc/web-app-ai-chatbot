@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { render, type RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -23,12 +23,13 @@ export const detail = (over: Partial<ProjectDetail> = {}): ProjectDetail => ({
   ...over,
 });
 
-export function renderPage(ui: ReactNode) {
+export function renderPage(ui: ReactNode, options?: Pick<RenderOptions, 'wrapper'>) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <NextIntlClientProvider locale="vi" messages={messages}>
       <QueryClientProvider client={qc}>{ui}</QueryClientProvider>
     </NextIntlClientProvider>,
+    options,
   );
   return { ...view, qc, user: userEvent.setup({ delay: null }) };
 }

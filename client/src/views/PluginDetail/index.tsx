@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button';
 import { useDialog } from '@/hooks/useDialog';
 import { usePlugin } from '@/hooks/usePlugins';
 import { ApiError } from '@/libs/api';
+import { ConnectionPanel } from './components/ConnectionPanel';
 import { RemovePluginDialog } from './components/RemovePluginDialog';
+import { ToolRuleSelect } from './components/ToolRuleSelect';
 
 /** `/plugins/<id>`: an installed app. */
 export function PluginView({ id }: { id: string }) {
@@ -33,6 +35,11 @@ export function PluginView({ id }: { id: string }) {
             </div>
           )
         }
+        toolsTitle={plugin?.tools.some((tool) => tool.rule) ? t('toolRights') : undefined}
+        toolControl={(tool) =>
+          plugin &&
+          tool.rule && <ToolRuleSelect pluginId={plugin.id} tool={tool} rule={tool.rule} />
+        }
         footer={
           <Button
             type="button"
@@ -50,6 +57,7 @@ export function PluginView({ id }: { id: string }) {
             <p className="text-muted-foreground">{t('unsupportedHint')}</p>
           </div>
         )}
+        {plugin?.supported && plugin.auth === 'oauth' && <ConnectionPanel plugin={plugin} />}
       </PluginPage>
       {dialog.shown && plugin && !gone && (
         <RemovePluginDialog plugin={plugin} onClose={dialog.close} />

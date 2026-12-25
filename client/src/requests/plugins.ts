@@ -1,4 +1,11 @@
-import type { CatalogPlugin, InstalledPlugin, InstalledPluginDetail } from '@ai-chatbot/shared';
+import type {
+  AuthCallbackResult,
+  CatalogPlugin,
+  InstalledPlugin,
+  InstalledPluginDetail,
+  InstallResult,
+  ToolRule,
+} from '@ai-chatbot/shared';
 import { apiFetch } from '@/libs/api';
 
 export const getCatalog = (): Promise<CatalogPlugin[]> =>
@@ -12,11 +19,32 @@ export const getPlugin = (id: string): Promise<InstalledPluginDetail> =>
     (res) => res.plugin,
   );
 
-export const postPlugin = (catalogId: string): Promise<InstalledPlugin> =>
-  apiFetch<{ plugin: InstalledPlugin }>('/plugins', {
-    method: 'POST',
-    body: JSON.stringify({ catalogId }),
-  }).then((res) => res.plugin);
+export const postPlugin = (catalogId: string): Promise<InstallResult> =>
+  apiFetch('/plugins', { method: 'POST', body: JSON.stringify({ catalogId }) });
+
+/** Starts a new login; the answer says where the browser goes for it. */
+export const postConnect = (id: string): Promise<InstallResult> =>
+  apiFetch(`/plugins/${id}/connect`, { method: 'POST' });
+
+export const deleteConnection = (id: string) =>
+  apiFetch(`/plugins/${id}/connection`, { method: 'DELETE' });
+
+/** What an app put in the address of the callback page. */
+export interface AuthCallbackInput {
+  state: string;
+  code?: string;
+  iss?: string;
+  error?: string;
+}
+
+export const postAuthCallback = (input: AuthCallbackInput): Promise<AuthCallbackResult> =>
+  apiFetch('/plugins/oauth/callback', { method: 'POST', body: JSON.stringify(input) });
+
+export const putToolRule = (id: string, tool: string, rule: ToolRule) =>
+  apiFetch(`/plugins/${id}/tools/${encodeURIComponent(tool)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ rule }),
+  });
 
 export const patchPlugin = (id: string, enabled: boolean): Promise<InstalledPlugin> =>
   apiFetch<{ plugin: InstalledPlugin }>(`/plugins/${id}`, {

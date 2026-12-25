@@ -16,19 +16,13 @@ import { UsageBars } from '@/components/UsageBars';
 import { UsageChart } from '@/components/UsageChart';
 import { isAccessLost, useAdminUser, useSaveUserLimits } from '@/hooks/useAdmin';
 import { formatCount } from '@/libs/formatCount';
-import { formatTime } from '@/libs/formatTime';
+import { formatDate, formatTime } from '@/libs/formatTime';
 import { LimitEditsForm, useLimitEdits } from '@/components/LimitEdits';
 import { NumberField } from '@/components/NumberField';
 import { RoleDialog } from './components/RoleDialog';
 import { Tag } from '@/components/Tag';
 
 const USERS_URL = '/admin?tab=users';
-
-/** "02/12/2026" in the browser's time zone. */
-const dateOf = (iso: string) =>
-  new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(
-    new Date(iso),
-  );
 
 /** `/admin/users/<id>`: one account's usage, its own limits and its role. */
 export function UserView({ id, currentUserId }: { id: string; currentUserId: string }) {
@@ -124,7 +118,7 @@ function Account({
         <div className="min-w-0">
           <h1 className="text-lg font-semibold wrap-anywhere">{user.email}</h1>
           <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-2 text-sm">
-            <span>{t('joined', { date: dateOf(user.createdAt) })}</span>
+            <span>{t('joined', { date: formatDate(user.createdAt) })}</span>
             <Tag strong={isAdmin}>{t(isAdmin ? 'roleAdmin' : 'roleUser')}</Tag>
           </div>
         </div>

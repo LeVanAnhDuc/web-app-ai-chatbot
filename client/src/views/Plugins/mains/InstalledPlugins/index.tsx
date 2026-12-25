@@ -7,7 +7,9 @@ import type { InstalledPlugin } from '@ai-chatbot/shared';
 import { LoadState } from '@/components/LoadState';
 import { PluginSwitch } from '@/components/PluginSwitch';
 import { PluginTile } from '@/components/PluginTile';
+import { ReconnectPluginButton } from '@/components/ReconnectPluginButton';
 import { useInstalledPlugins } from '@/hooks/usePlugins';
+import { cn } from '@/libs/utils';
 
 /** The account's apps: switch them on or off, or open one. */
 export function InstalledPlugins() {
@@ -43,21 +45,39 @@ export function InstalledPlugins() {
   );
 }
 
+function stateOf({ supported, auth, status, enabled }: InstalledPlugin) {
+  if (!supported) return 'unsupported';
+  if (status === 'needs_auth') return 'lost';
+  if (auth === 'oauth') return enabled ? 'connectedOn' : 'connectedOff';
+  return enabled ? 'on' : 'off';
+}
+
 function PluginRow({ plugin }: { plugin: InstalledPlugin }) {
   const t = useTranslations('plugins');
-  const state = !plugin.supported ? 'unsupported' : plugin.enabled ? 'on' : 'off';
+  const state = stateOf(plugin);
   return (
     <li className="hover:bg-background relative flex min-h-[60px] items-center gap-3 px-4 py-2 text-sm transition-colors duration-150 first:rounded-t-md last:rounded-b-md">
       <PluginTile name={plugin.name} />
-      {/* The link covers the whole row; only the switch lies above it. */}
+      {/* The link covers the whole row; only the control beside it lies above it. */}
       <Link
         href={`/plugins/${plugin.id}`}
         className="focus-visible:after:outline-ring min-w-0 flex-1 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
       >
         <span className="block truncate font-medium">{plugin.name}</span>
-        <span className="text-muted-foreground block text-xs">{t(state)}</span>
+        <span
+          className={cn(
+            'block text-xs',
+            state === 'lost' ? 'text-destructive' : 'text-muted-foreground',
+          )}
+        >
+          {t(state)}
+        </span>
       </Link>
-      {plugin.supported && <PluginSwitch plugin={plugin} className="relative z-10" />}
+      {state === 'lost' ? (
+        <ReconnectPluginButton plugin={plugin} className="relative z-10" />
+      ) : (
+        plugin.supported && <PluginSwitch plugin={plugin} className="relative z-10" />
+      )}
       <ChevronRight aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
     </li>
   );

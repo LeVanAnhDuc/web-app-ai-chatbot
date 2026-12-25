@@ -22,7 +22,7 @@ vi.mock('@/hooks/useModels', () => ({
 
 import { ChatView } from './index';
 import { toolPart, withUsage } from '@/test/chat';
-import { installedOf } from '@/test/plugins';
+import { installedOf, notionLost } from '@/test/plugins';
 
 const t = messages.chat;
 const tp = messages.plugins;
@@ -151,6 +151,31 @@ describe('ChatView: apps in the "+" menu', () => {
     await waitFor(async () => expect(await appsItem()).toHaveTextContent(tp.emptyInstalled));
     await user.click(await appsItem());
     expect(screen.getByRole('menuitem', { name: tp.add })).toBeInTheDocument();
+  });
+
+  it('a lost app has no switch: it says so and leads to its page in a new tab', async () => {
+    installed = [notionLost()];
+    const { user } = setup();
+    await openApps(user);
+    const lost = await screen.findByRole('menuitem', { name: /Notion/ });
+    expect(lost).toHaveTextContent('Mất kết nối');
+    expect(lost).toHaveAttribute('href', '/plugins/i-notion');
+    // The text in the box must survive it.
+    expect(lost).toHaveAttribute('target', '_blank');
+    expect(lost).toHaveAccessibleName(/mở tab mới/);
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    expect(screen.queryByText(tp.noneUsable)).toBeNull();
+  });
+
+  it('a lost app that is off or no longer supported is not shown', async () => {
+    installed = [
+      { ...notionLost(), enabled: false },
+      { ...notionLost(), id: 'i-old', name: 'Cũ', supported: false },
+    ];
+    const { user } = setup();
+    await openApps(user);
+    expect(await screen.findByText(tp.noneUsable)).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Notion|Cũ/ })).toBeNull();
   });
 
   it('offers to load the list again, and keeps the keyboard in the menu', async () => {

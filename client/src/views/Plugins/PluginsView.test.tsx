@@ -8,12 +8,21 @@ vi.mock('@/libs/api', async (orig) => ({
   ...(await orig<typeof import('@/libs/api')>()),
   apiFetch,
 }));
+const { goToAppLogin } = vi.hoisted(() => ({ goToAppLogin: vi.fn() }));
+vi.mock('@/libs/appLogin', () => ({ goToAppLogin }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(params.value),
 }));
 
 import { ApiError } from '@/libs/api';
-import { fakePlugins, installedOf } from '@/test/plugins';
+import {
+  fakePlugins,
+  installedOf,
+  LOGIN_URL,
+  notionInstalled,
+  notionLost,
+  notionPackage,
+} from '@/test/plugins';
 import { renderPage } from '@/test/projects';
 import { PluginsView } from './index';
 
@@ -24,6 +33,7 @@ beforeEach(() => {
   server = fakePlugins();
   params.value = '';
   window.history.replaceState(null, '', '/plugins');
+  goToAppLogin.mockReset().mockReturnValue(true);
   apiFetch.mockReset();
   apiFetch.mockImplementation(server.fetch);
 });
@@ -72,6 +82,18 @@ describe('the marketplace', () => {
     expect(deepwiki).toHaveTextContent(t.installed);
     expect(within(deepwiki).queryByRole('button')).not.toBeInTheDocument();
     expect(within(deepwiki).getByRole('link')).toHaveAttribute('href', '/plugins/i-deepwiki');
+  });
+
+  it('an app that needs a login is not installed from here: its page comes first', async () => {
+    server.store.packages = [notionPackage()];
+    renderPage(<PluginsView />);
+    const notion = await card('Notion');
+    expect(notion).toHaveTextContent('2 công cụ · cần đăng nhập');
+    expect(within(notion).getByRole('link', { name: 'Cài Notion' })).toHaveAttribute(
+      'href',
+      '/plugins/catalog/notion',
+    );
+    expect(within(notion).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('searches without case and accents, and says so when nothing matches', async () => {
@@ -186,6 +208,43 @@ describe('the installed apps', () => {
     renderPage(<PluginsView />);
     expect(await screen.findByRole('link', { name: /DeepWiki/ })).toHaveTextContent(t.unsupported);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('a connected app says so, beside whether it is on', async () => {
+    server.store.installed = [
+      notionInstalled(),
+      notionInstalled({ id: 'i-linear', name: 'Linear', enabled: false }),
+    ];
+    renderPage(<PluginsView />);
+    expect(await screen.findByRole('link', { name: /Notion/ })).toHaveTextContent(t.connectedOn);
+    expect(screen.getByRole('link', { name: /Linear/ })).toHaveTextContent(t.connectedOff);
+    expect(screen.queryByRole('button', { name: /Kết nối lại/ })).not.toBeInTheDocument();
+  });
+
+  it('a lost app says so and is connected again from its row', async () => {
+    server.store.installed = [notionLost()];
+    const { user } = renderPage(<PluginsView />);
+    expect(await screen.findByRole('link', { name: /Notion/ })).toHaveTextContent(t.lost);
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Kết nối lại Notion' }));
+    await waitFor(() => expect(goToAppLogin).toHaveBeenCalledWith(LOGIN_URL));
+    expect(apiFetch).toHaveBeenCalledWith('/plugins/i-notion/connect', { method: 'POST' });
+    // Until the browser has left.
+    const busy = screen.getByRole('button', { name: 'Đang mở trang đăng nhập Notion' });
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    await user.click(busy);
+    expect(goToAppLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it('a lost app that was removed elsewhere leaves the list', async () => {
+    const error = vi.spyOn(toast, 'error');
+    server.store.installed = [notionLost()];
+    const { user } = renderPage(<PluginsView />);
+    const button = await screen.findByRole('button', { name: 'Kết nối lại Notion' });
+    server.store.installed = [];
+    await user.click(button);
+    expect(await screen.findByText(t.emptyInstalled)).toBeInTheDocument();
+    expect(error).toHaveBeenCalledWith(messages.errors.NOT_FOUND);
   });
 
   it('says when nothing is installed', async () => {

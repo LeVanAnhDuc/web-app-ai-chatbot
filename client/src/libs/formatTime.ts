@@ -10,3 +10,12 @@ export function quotaResetTime(): string {
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   return formatTime(new Date(next).toISOString());
 }
+
+/** The day of an instant as "02/12/2026" in the browser's time zone. */
+export function formatDate(iso: string): string {
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date(iso));
+}

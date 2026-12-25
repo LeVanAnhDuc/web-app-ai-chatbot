@@ -183,14 +183,19 @@ export function useConversationPlugins({
     if (!isNew) switches.created();
   }, [isNew, switches]);
 
-  const plugins = useMemo(
-    () => data?.filter((p: InstalledPlugin) => p.enabled && p.supported && p.status === 'ready'),
-    [data],
-  );
+  const { plugins, lost } = useMemo(() => {
+    const usable = data?.filter((p: InstalledPlugin) => p.enabled && p.supported);
+    return {
+      plugins: usable?.filter((p) => p.status === 'ready'),
+      lost: usable?.filter((p) => p.status === 'needs_auth') ?? [],
+    };
+  }, [data]);
 
   return {
     /** The apps that can be switched here; undefined until loaded. */
     plugins,
+    /** The apps that would be there if they had not lost their connection. */
+    lost,
     anyInstalled: data !== undefined && data.length > 0,
     failed: isError && data === undefined,
     retry: () => void refetch(),

@@ -76,7 +76,7 @@ function PluginCard({ plugin }: { plugin: CatalogPlugin }) {
         <div className="min-w-0">
           <h2 className="truncate text-base leading-6 font-semibold">{plugin.name}</h2>
           <p className="text-muted-foreground text-xs">
-            {t('facts', { tools: plugin.tools.length })}
+            {t(plugin.auth === 'oauth' ? 'factsLogin' : 'facts', { tools: plugin.tools.length })}
           </p>
         </div>
       </div>
@@ -93,7 +93,18 @@ function PluginCard({ plugin }: { plugin: CatalogPlugin }) {
         >
           {t('details')}
         </Link>
-        <InstallPluginButton plugin={plugin} />
+        {plugin.auth === 'oauth' && !plugin.installedId ? (
+          // Where its data goes is read before the login.
+          <Link
+            href={`/plugins/catalog/${encodeURIComponent(plugin.id)}`}
+            aria-label={t('installOf', { name: plugin.name })}
+            className={buttonVariants()}
+          >
+            {t('install')}
+          </Link>
+        ) : (
+          <InstallPluginButton plugin={plugin} />
+        )}
       </div>
     </li>
   );
