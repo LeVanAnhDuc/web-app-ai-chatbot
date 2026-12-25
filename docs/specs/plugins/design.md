@@ -42,7 +42,7 @@ server/marketplace/<id>/
   skills/<ten>.md      frontmatter: description; thân là hướng dẫn
 ```
 
-`plugin.json`: `id` (`[a-z0-9-]`, tối đa 20 ký tự) · `name` · `description` · `about` · `url` (https) ·
+`plugin.json`: `id` (`[a-z0-9-]`, bắt đầu bằng chữ cái, tối đa 20 ký tự) · `name` · `description` · `about` · `url` (https) ·
 `auth` (`none` | `oauth`) · `authOrigins` (máy chủ đăng nhập được phép) · `tools`: danh sách
 `{ name, label, access }`, `access` là `read` | `write` | `delete`.
 
@@ -71,6 +71,7 @@ Một migration, chỉ thêm. Mọi thứ xoá theo `User`; các bảng con xoá
 | `Message.skillName` | nới lên 64 ký tự |
 
 - Tối đa 20 ứng dụng mỗi tài khoản (`409 LIMIT_REACHED`), tối đa 40 công cụ mỗi ứng dụng tự thêm (nhiều hơn thì từ chối thêm).
+- Định nghĩa công cụ đi kèm mọi lần gọi model nên có trần: mô tả cắt ở 8 000 ký tự; một `inputSchema` trên 16 000 hoặc cả ứng dụng trên 60 000 ký tự (dạng JSON) thì coi như không đọc được: không cài được, còn làm mới thì giữ bản cũ.
 - Kết quả công cụ cắt ở 16 000 ký tự trước khi lưu và gửi cho model, có ghi là đã cắt. Chỉ nhận chữ; ảnh và file thay bằng một dòng ghi chú.
 - `searchText` vẫn chỉ gồm chữ của câu trả lời; dữ liệu công cụ không vào tìm kiếm.
 

@@ -106,9 +106,8 @@ describe('PluginToolsService.forTurn', () => {
 
   it('is undefined without an app, after one query', async () => {
     const t = setup([pkg('wiki', ['look'])], []);
-    expect(await t.service.forTurn('u', 'c', ['row-wiki'])).toBeUndefined();
+    expect(await t.service.forTurn('u', 'c')).toBeUndefined();
     expect(t.findMany).toHaveBeenCalledTimes(1);
-    expect(t.findFirst).not.toHaveBeenCalled();
   });
 
   it('offers only tools both in the package and in the stored definitions', async () => {
@@ -173,6 +172,16 @@ describe('PluginToolsService.forTurn', () => {
       'WIKI',
       'DOCS',
     ]);
+  });
+
+  // Two first messages at once: the other one may create the conversation, with
+  // its switches, right after the apps were read.
+  it('looks for the conversation before it reads the apps', async () => {
+    const t = setup([pkg('wiki', ['look'])], [row('wiki', ['look'])]);
+    await t.service.forTurn('u', 'c', ['row-wiki']);
+    expect(t.findFirst.mock.invocationCallOrder[0]).toBeLessThan(
+      t.findMany.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('refreshes definitions older than 24 hours only', async () => {

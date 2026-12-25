@@ -33,6 +33,8 @@ describe('parsePackage', () => {
   it.each([
     ['an id that differs from the folder', { id: 'other' }, 'id'],
     ['an id with capitals', { id: 'Demo' }, 'id'],
+    ['an id that starts with a digit', { id: '7wiki' }, 'id'],
+    ['an id that starts with a hyphen', { id: '-wiki' }, 'id'],
     ['an id longer than 20', { id: 'a'.repeat(21) }, 'id'],
     ['a name longer than 60', { name: 'a'.repeat(61) }, 'name'],
     ['an http url', { url: 'http://mcp.example.com/mcp' }, 'url'],

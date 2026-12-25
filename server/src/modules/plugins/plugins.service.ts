@@ -11,6 +11,7 @@ import {
 } from '../../common/exceptions/api-exception.js';
 import type { Prisma, UserPlugin } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
+import { cut } from '../../common/text/storable.js';
 import { McpClientService, PluginCallError } from './mcp-client.service.js';
 import type { ToolDefinition } from './mcp-client.service.js';
 import type { PluginPackage } from './package-loader.js';
@@ -30,7 +31,17 @@ function hostOf(pkg: PluginPackage): string {
 type StoredApp = Omit<UserPlugin, 'tools'>;
 
 /** Why an app gave no tools. */
-type FetchFailure = PluginCallError['code'] | 'NO_TOOLS';
+type FetchFailure = PluginCallError['code'] | 'NO_TOOLS' | 'TOOLS_TOO_LARGE';
+
+/**
+ * Definitions go to the model with every call of every turn, outside the context
+ * budget. Characters; schemas and the total are measured as JSON.
+ */
+const DESCRIPTION_MAX = 8_000;
+const SCHEMA_MAX = 16_000;
+const DEFINITIONS_MAX = 60_000;
+/** An app that failed is left alone this long. */
+const RETRY_REFRESH_MS = 10 * 60 * 1000;
 
 /**
  * Every method that starts from a request takes `userId`: another user's app looks
@@ -39,8 +50,8 @@ type FetchFailure = PluginCallError['code'] | 'NO_TOOLS';
 @Injectable()
 export class PluginsService {
   private readonly logger = new Logger(PluginsService.name);
-  /** Apps whose tools are being read again. */
-  private readonly refreshing = new Set<string>();
+  /** When an app may be refreshed again; Infinity while a refresh runs. */
+  private readonly refreshAfter = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -168,22 +179,31 @@ export class PluginsService {
 
   /**
    * Reads the definitions of an installed app again, in the background and once at
-   * a time per app. When that fails the stored ones stay.
+   * a time per app. When that fails the stored ones stay, and the next try has to
+   * wait: every turn asks for one.
    */
   refreshTools(id: string, pkg: PluginPackage): void {
-    if (this.refreshing.has(id)) return;
-    this.refreshing.add(id);
-    this.storeTools(id, pkg)
-      .catch(() => this.logFailure('Refresh', pkg, 'UNKNOWN'))
-      .finally(() => this.refreshing.delete(id));
+    if (Date.now() < (this.refreshAfter.get(id) ?? 0)) return;
+    this.refreshAfter.set(id, Infinity);
+    void this.storeTools(id, pkg)
+      .catch(() => 'UNKNOWN' as const)
+      .then((failure) => {
+        if (!failure) {
+          this.refreshAfter.delete(id);
+          return;
+        }
+        this.refreshAfter.set(id, Date.now() + RETRY_REFRESH_MS);
+        this.logFailure('Refresh', pkg, failure);
+      });
   }
 
-  private async storeTools(id: string, pkg: PluginPackage): Promise<void> {
+  /** Undefined when it went well. */
+  private async storeTools(
+    id: string,
+    pkg: PluginPackage,
+  ): Promise<FetchFailure | undefined> {
     const tools = await this.fetchTools(pkg);
-    if (typeof tools === 'string') {
-      this.logFailure('Refresh', pkg, tools);
-      return;
-    }
+    if (typeof tools === 'string') return tools;
     // Not `update`: the app may have been removed meanwhile.
     await this.prisma.userPlugin.updateMany({
       where: { id },
@@ -192,6 +212,7 @@ export class PluginsService {
         toolsAt: new Date(),
       },
     });
+    return undefined;
   }
 
   /** The tools of the package that the app really has; at least one. */
@@ -205,10 +226,18 @@ export class PluginsService {
       if (!(error instanceof PluginCallError)) throw error;
       return error.code;
     }
-    const tools = pkg.tools.flatMap(
-      ({ name }) => offered.find((tool) => tool.name === name) ?? [],
-    );
-    return tools.length > 0 ? tools : 'NO_TOOLS';
+    const tools = pkg.tools.flatMap(({ name }) => {
+      const tool = offered.find((t) => t.name === name);
+      return tool
+        ? { ...tool, description: cut(tool.description, DESCRIPTION_MAX) }
+        : [];
+    });
+    if (tools.length === 0) return 'NO_TOOLS';
+    const sizeOf = (value: unknown) => JSON.stringify(value).length;
+    return tools.some((tool) => sizeOf(tool.inputSchema) > SCHEMA_MAX) ||
+      sizeOf(tools) > DEFINITIONS_MAX
+      ? 'TOOLS_TOO_LARGE'
+      : tools;
   }
 
   /** Logs ids and codes only: the message and address stay out (NFR-SEC-02). */

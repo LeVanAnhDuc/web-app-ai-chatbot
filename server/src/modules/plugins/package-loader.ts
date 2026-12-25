@@ -26,7 +26,8 @@ const text = z.string().min(1);
 // Login and non-read tools are part of the format but have nothing to run them
 // yet, so a package that needs them is refused instead of half working.
 const schema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]{1,20}$/),
+  // Tool names start with it, and some providers want a letter there.
+  id: z.string().regex(/^[a-z][a-z0-9-]{0,19}$/),
   // The width of UserPlugin.name.
   name: text.max(60),
   description: text,

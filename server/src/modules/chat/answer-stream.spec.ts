@@ -579,9 +579,10 @@ describe('runAnswer with tools', () => {
         if (part.type === 'text-delta') abort.abort(CLIENT_STOP);
       },
     });
-    // 10 of the question, 9 of {"q":"a"} and 5 of the result: 24 / 3 = 8.
+    // 10 of the question, 9 of {"q":"a"}, 5 of the result, and of the tool 4 of
+    // its name, 15 of its description and 71 of its schema: 114 / 3 = 38.
     expect(end.usage).toEqual({
-      inputTokens: 108,
+      inputTokens: 138,
       outputTokens: 52,
       charged: true,
       requests: 2,

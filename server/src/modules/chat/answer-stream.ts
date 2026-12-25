@@ -1,5 +1,5 @@
 import type { Logger } from '@nestjs/common';
-import { isStepCount, streamText } from 'ai';
+import { asSchema, isStepCount, streamText } from 'ai';
 import type {
   LanguageModelUsage,
   ModelMessage,
@@ -107,6 +107,18 @@ function inputText(messages: ModelMessage[]): string {
     .join('');
 }
 
+/** The tool definitions as every model call carries them. */
+function toolsText(tools: ToolSet = {}): string {
+  return Object.entries(tools)
+    .map(
+      ([name, { description, inputSchema }]) =>
+        name +
+        (typeof description === 'string' ? description : '') +
+        JSON.stringify(asSchema(inputSchema).jsonSchema),
+    )
+    .join('');
+}
+
 /**
  * What an answer counts for (design usage §3): of each step the provider's own
  * numbers when it gave any, else an estimate - except that a failure without
@@ -114,7 +126,7 @@ function inputText(messages: ModelMessage[]): string {
  * use up a request.
  */
 function usageOf(
-  instructions = '',
+  { instructions = '', tools }: Pick<ModelCall, 'instructions' | 'tools'>,
   steps: Step[],
   end: Pick<AnswerEnd, 'status' | 'errorCode'>,
 ): CallUsage {
@@ -130,7 +142,10 @@ function usageOf(
       continue;
     }
     sum.inputTokens +=
-      input ?? estimateTokens(instructions + inputText(step.messages));
+      input ??
+      estimateTokens(
+        instructions + toolsText(tools) + inputText(step.messages),
+      );
     sum.outputTokens += output ?? estimateTokens(text);
     sum.charged = true;
   }
@@ -357,7 +372,7 @@ export async function runAnswer(
   };
   return {
     ...end,
-    usage: usageOf(call.instructions, steps, end),
+    usage: usageOf(call, steps, end),
     ...(last ? { last } : {}),
   };
 }

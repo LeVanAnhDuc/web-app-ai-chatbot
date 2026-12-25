@@ -65,7 +65,14 @@ export class PluginToolsService {
     conversationId: string,
     pluginsOff: string[] = [],
   ): Promise<TurnTools | undefined> {
-    let rows = await this.prisma.userPlugin.findMany({
+    // Before the apps are read: a doubled first message may be creating the
+    // conversation right now, and what it stores must not be missed.
+    const fromRequest =
+      pluginsOff.length > 0 && !(await this.exists(userId, conversationId));
+    const off = new Set(
+      fromRequest ? pluginsOff.map((id) => id.toLowerCase()) : [],
+    );
+    const rows = await this.prisma.userPlugin.findMany({
       where: {
         userId,
         enabled: true,
@@ -76,18 +83,12 @@ export class PluginToolsService {
       select: { id: true, catalogId: true, tools: true, toolsAt: true },
       orderBy: { catalogId: 'asc' },
     });
-    const off = new Set(pluginsOff.map((id) => id.toLowerCase()));
-    if (
-      rows.some((row) => off.has(row.id)) &&
-      !(await this.exists(userId, conversationId))
-    ) {
-      rows = rows.filter((row) => !off.has(row.id));
-    }
 
     const tools: ToolSet = {};
     const names: string[] = [];
     const outdated: [string, PluginPackage][] = [];
     for (const row of rows) {
+      if (off.has(row.id)) continue;
       const pkg = this.packages.find(row.catalogId!)!;
       const offered = this.toolsOf(
         row.id,

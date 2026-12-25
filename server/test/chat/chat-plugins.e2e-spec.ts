@@ -610,6 +610,16 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
     it.each([
       ['UNREACHABLE', () => packages.overrideForTests([pkg('alpha', deadUrl)])],
       ['NO_TOOLS', () => fake.setTools([fakeTool('wipe')])],
+      [
+        'TOOLS_TOO_LARGE',
+        () =>
+          fake.setTools([
+            {
+              ...fakeTool('search'),
+              inputSchema: { type: 'object', title: 'x'.repeat(16_000) },
+            },
+          ]),
+      ],
     ])('keeps the old ones and logs %s when that fails', async (code, fail) => {
       const id = await seed('alpha', { toolsAt: old() });
       const before = await stored(id);
