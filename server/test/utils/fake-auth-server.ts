@@ -32,6 +32,8 @@ export interface FakeAuthServer {
   expiresIn: number;
   /** Fields that replace those of the server metadata. */
   metadata: Record<string, unknown>;
+  /** Its metadata is that of OpenID Connect, and nowhere else. */
+  openIdOnly: boolean;
   /** In place of the server metadata, and of the answer to a registration. */
   discovery: Forced | null;
   registration: Forced | null;
@@ -139,7 +141,10 @@ export async function startFakeAuthServer(
         .end(answer.body);
     };
 
-    if (url.pathname === '/.well-known/oauth-authorization-server') {
+    const discovery = fake.openIdOnly
+      ? '/.well-known/openid-configuration'
+      : '/.well-known/oauth-authorization-server';
+    if (url.pathname === discovery) {
       fake.calls.metadata += 1;
       if (fake.discovery) return send(fake.discovery);
       send(
@@ -155,6 +160,11 @@ export async function startFakeAuthServer(
           token_endpoint_auth_methods_supported: [
             fake.confidential ? 'client_secret_post' : 'none',
           ],
+          ...(fake.openIdOnly && {
+            jwks_uri: `${fake.url}/keys`,
+            subject_types_supported: ['public'],
+            id_token_signing_alg_values_supported: ['RS256'],
+          }),
           ...fake.metadata,
         }),
       );
@@ -218,6 +228,7 @@ export async function startFakeAuthServer(
     secrets: new Set(),
     expiresIn: 3600,
     metadata: {},
+    openIdOnly: false,
     discovery: null,
     registration: null,
     exchange: null,

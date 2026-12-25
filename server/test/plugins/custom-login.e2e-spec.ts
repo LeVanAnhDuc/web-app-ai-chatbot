@@ -467,6 +467,9 @@ describe.skipIf(!hasDb)(
             credential: null,
           });
           expect(auth.calls.refresh).toBe(0);
+          // It ends where it began.
+          await vi.waitFor(() => expect(auth.revocations).toHaveLength(2));
+          expect(auth.revocations.map((form) => form.token)).toContain(old);
           expect(other.requests).toEqual([]);
           expect(warn.mock.calls).toEqual([
             [`Token refresh of custom ${id} failed: FOREIGN_ORIGIN`],
@@ -495,17 +498,37 @@ describe.skipIf(!hasDb)(
         },
       );
 
-      it('revokes nowhere when only the revocation moved', async () => {
+      it('revokes where it was when the login began, though that moved', async () => {
         const id = await connected();
         auth.metadata = { revocation_endpoint: `${OTHER}/revoke` };
         await send('delete', `/${id}/connection`).expect(204);
-        await vi.waitFor(() =>
-          expect(warn.mock.calls).toEqual([
-            [`Revoking the login of custom ${id} failed`],
-          ]),
-        );
+        await vi.waitFor(() => expect(auth.revocations).toHaveLength(2));
         expect(other.requests).toEqual([]);
       });
+    });
+
+    it.each(['/connection', ''])(
+      'revokes when the auth server only speaks OpenID (DELETE /:id%s)',
+      async (path) => {
+        auth.openIdOnly = true;
+        const id = await connected();
+        // Also after a refresh.
+        await token(id, await token(id));
+        await send('delete', `/${id}${path}`).expect(204);
+        await vi.waitFor(() => expect(auth.revocations).toHaveLength(2));
+      },
+    );
+
+    it('says so when a login cannot be revoked', async () => {
+      auth.metadata = { revocation_endpoint: undefined };
+      const id = await connected();
+      await send('delete', `/${id}/connection`).expect(204);
+      await vi.waitFor(() =>
+        expect(warn.mock.calls).toEqual([
+          [`Revoking the login of custom ${id} failed: NO_ENDPOINT`],
+        ]),
+      );
+      expect(auth.calls.revoke).toBe(0);
     });
 
     it.each<[string, () => void]>([
@@ -527,7 +550,7 @@ describe.skipIf(!hasDb)(
       ],
     ])('keeps its login when %s', async (_what, change) => {
       auth.metadata = { token_endpoint: 'https://api.example/token' };
-    const id = await connected();
+      const id = await connected();
       const old = await token(id);
       change();
       await expect(token(id, old)).rejects.toMatchObject({

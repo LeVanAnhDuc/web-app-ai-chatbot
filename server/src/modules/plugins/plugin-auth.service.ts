@@ -15,18 +15,19 @@ import type { AppSource } from './app-source.js';
 import { claimApp, fetchTools } from './installed-app.js';
 import { McpClientService, PluginCallError } from './mcp-client.service.js';
 import type { McpTarget } from './mcp-client.service.js';
+import { LoginDiscovery } from './login-discovery.js';
 import {
   assertOrigin,
   BeginProvider,
   FinishProvider,
   ForeignOriginError,
-  LoginDiscovery,
   RefreshProvider,
 } from './oauth-provider.js';
 import type {
   AllowedOrigins,
   AppLogin,
   PendingLogin,
+  PinnedPlaces,
 } from './oauth-provider.js';
 import { createOutboundFetch } from './outbound-fetch.js';
 import { PackagesService } from './packages.service.js';
@@ -51,7 +52,7 @@ const needsAuth = () =>
  */
 const originsOf = (
   { url, authOrigins }: AppSource,
-  { origins = [] }: { origins?: string[] },
+  { origins = [] }: PinnedPlaces,
 ): ReadonlySet<string> =>
   new Set([url, ...(authOrigins ?? origins)].map((u) => new URL(u).origin));
 
@@ -121,13 +122,12 @@ export class PluginAuthService {
     const allowed = source.authOrigins ? originsOf(source, {}) : null;
     const send = this.fetchFor(allowed, signal);
     const discovery = source.authOrigins ? undefined : new LoginDiscovery();
-    let origins: string[] | undefined;
+    let pinned: PinnedPlaces | undefined;
     const pin = async () => {
-      const found = await discovery?.origins(async (origin) => {
+      pinned = await discovery?.pin(source.url, async (origin) => {
         const response = await this.knock(origin, { method: 'HEAD', signal });
         await response.body?.cancel();
       });
-      origins = found && [new URL(source.url).origin, ...found];
     };
     const state = randomBytes(32).toString('base64url');
     const provider = new BeginProvider(this.redirectUrl, allowed, state, pin);
@@ -153,7 +153,7 @@ export class PluginAuthService {
     }
     const pending: PendingLogin = {
       ...provider.pending,
-      ...(origins && { origins }),
+      ...pinned,
     };
 
     const pluginId = await this.prisma.$transaction(async (tx) => {
@@ -386,9 +386,15 @@ export class PluginAuthService {
     const { secret, login } = await this.read(pluginId);
     if (login && isUsable(login, rejected)) return login.tokens.access_token;
 
-    const renewed = login && (await this.renew(pluginId, source, login));
-    if (!renewed) {
-      if (await this.forget(pluginId, secret)) throw needsAuth();
+    const renewed = login
+      ? await this.renew(pluginId, source, login)
+      : 'REFUSED';
+    if (typeof renewed === 'string') {
+      if (await this.forget(pluginId, secret)) {
+        // Nobody refused it where it was given, so it is still good there.
+        if (renewed === 'MOVED') this.revokeSealed(pluginId, source, secret);
+        throw needsAuth();
+      }
     } else {
       // Only over the login it came from: that may be gone or replaced by now.
       const { count } = await this.prisma.pluginCredential.updateMany({
@@ -416,15 +422,15 @@ export class PluginAuthService {
   }
 
   /**
-   * Null when the auth server refused, or a custom app names another one: both are
+   * REFUSED by the auth server, or MOVED when a custom app names another one: both are
    * final.
    */
   private async renew(
     pluginId: string,
     source: AppSource,
     login: AppLogin,
-  ): Promise<AppLogin | null> {
-    if (!login.tokens.refresh_token) return null;
+  ): Promise<AppLogin | 'REFUSED' | 'MOVED'> {
+    if (!login.tokens.refresh_token) return 'REFUSED';
     // The library does not tell a refusal it does not know from a server that is
     // down, so the answer itself is looked at.
     let refused = false;
@@ -447,10 +453,13 @@ export class PluginAuthService {
     }
     if (provider.login) return provider.login;
     const what = 'Token refresh';
-    if (refused || discovery?.hasMoved(login.client, source.url)) {
-      const code = refused ? 'REFUSED' : 'FOREIGN_ORIGIN';
-      this.logFailure(what, source, pluginId, code);
-      return null;
+    if (refused) {
+      this.logFailure(what, source, pluginId, 'REFUSED');
+      return 'REFUSED';
+    }
+    if (discovery?.hasMoved(login.client, source.url)) {
+      this.logFailure(what, source, pluginId, 'FOREIGN_ORIGIN');
+      return 'MOVED';
     }
     this.logFailure(what, source, pluginId, 'UNREACHABLE');
     throw new PluginCallError(
@@ -499,11 +508,19 @@ export class PluginAuthService {
       originsOf(source, login),
       AbortSignal.timeout(REVOKE_MS),
     );
+    const name = logNameOf(source, pluginId);
+    const { revocationEndpoint } = login;
+    if (!source.authOrigins && !revocationEndpoint) {
+      this.logger.warn(`Revoking the login of ${name} failed: NO_ENDPOINT`);
+      return;
+    }
     const run = async () => {
-      const endpoint = await findRevocationEndpoint(
-        send,
-        client.authorization_server ?? source.url,
-      );
+      const endpoint =
+        revocationEndpoint ??
+        (await findRevocationEndpoint(
+          send,
+          client.authorization_server ?? source.url,
+        ));
       if (!endpoint) return;
       const post = async (hint: 'refresh_token' | 'access_token') => {
         const token = tokens[hint];
@@ -523,7 +540,6 @@ export class PluginAuthService {
       await Promise.all([post('refresh_token'), post('access_token')]);
     };
     run().catch(() => {
-      const name = logNameOf(source, pluginId);
       this.logger.warn(`Revoking the login of ${name} failed`);
     });
   }

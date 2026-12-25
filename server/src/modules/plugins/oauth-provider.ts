@@ -7,22 +7,29 @@ import type {
 
 import { LOOPBACK_HOSTS } from './outbound-fetch.js';
 
+/**
+ * What was found out when the login of a custom app began. Missing for a package, which
+ * says itself where its login may go.
+ */
+export interface PinnedPlaces {
+  /** Where all later requests about the login may go. */
+  origins?: string[];
+  /** Missing as well when the auth server has none. */
+  revocationEndpoint?: string;
+}
+
 /** What a started login has to remember, stored encrypted with its flow. */
-export interface PendingLogin {
+export interface PendingLogin extends PinnedPlaces {
   client: OAuthClientInformation;
   verifier: string;
-  /** Set for a custom app only: where all later requests about the login may go. */
-  origins?: string[];
 }
 
 /** What a finished one leaves, stored encrypted with its app. */
-export interface AppLogin {
+export interface AppLogin extends PinnedPlaces {
   client: OAuthClientInformation;
   tokens: OAuthTokens;
   /** Milliseconds; null when the app did not say how long the token lives. */
   expiresAt: number | null;
-  /** As in the PendingLogin it came from. */
-  origins?: string[];
 }
 
 /** An app sent us somewhere its package, or the start of its login, does not allow. */
@@ -45,144 +52,6 @@ export function assertOrigin(url: string | URL, allowed: AllowedOrigins): void {
         (protocol === 'http:' && LOOPBACK_HOSTS.has(hostname)))
     : protocol === 'https:';
   if (!isAllowed) throw new ForeignOriginError('this origin is not allowed');
-}
-
-const isUrl = (value: unknown): value is string =>
-  typeof value === 'string' && URL.canParse(value);
-const includes = (list: unknown, value: string) =>
-  Array.isArray(list) && list.includes(value);
-
-/**
- * What a custom app and its auth server say about the login, read from the answers the
- * MCP library gets: the library keeps it to itself.
- */
-export class LoginDiscovery {
-  /** The auth server the app names; undefined while it names none. */
-  private named?: string;
-  /** Null when the auth server answered, but not with metadata. */
-  private metadata?: Record<string, unknown> | null;
-  private serverOrigin?: string;
-  /** Some request got no answer, or one that says to come back later. */
-  private lost = false;
-  private registrationRefused = false;
-
-  watch(send: typeof fetch): typeof fetch {
-    return async (input, init) => {
-      try {
-        const response = await send(input, init);
-        const url = new URL(input instanceof Request ? input.url : input);
-        await this.note(url, init?.method, response);
-        return response;
-      } catch (error) {
-        this.lost = true;
-        throw error;
-      }
-    };
-  }
-
-  private async note(
-    { pathname, origin }: URL,
-    method: string | undefined,
-    response: Response,
-  ): Promise<void> {
-    if (response.status >= 500 || response.status === 429) {
-      this.lost = true;
-      return;
-    }
-    if (method === 'POST') {
-      this.registrationRefused = !response.ok;
-      return;
-    }
-    const body = response.ok ? await readObject(response.clone()) : null;
-    if (pathname.startsWith('/.well-known/oauth-protected-resource')) {
-      const servers = body?.authorization_servers;
-      const first: unknown = Array.isArray(servers) ? servers[0] : undefined;
-      this.named = isUrl(first) ? first : undefined;
-    } else {
-      this.metadata = body;
-      this.serverOrigin = origin;
-    }
-  }
-
-  /**
-   * Everything needed did answer, and it is no login we can do. Says nothing about
-   * endpoints that do not answer or are internal: those are never told apart.
-   */
-  get isUnsupported(): boolean {
-    if (this.metadata === undefined) return false;
-    if (this.metadata === null) return !this.lost;
-    const {
-      authorization_endpoint,
-      token_endpoint,
-      registration_endpoint,
-      response_types_supported,
-      code_challenge_methods_supported,
-    } = this.metadata;
-    return (
-      this.registrationRefused ||
-      ![authorization_endpoint, token_endpoint, registration_endpoint].every(
-        isUrl,
-      ) ||
-      !includes(response_types_supported, 'code') ||
-      !includes(code_challenge_methods_supported, 'S256')
-    );
-  }
-
-  /**
-   * The origins the login needs besides the app's own. Throws when it is not
-   * supported, or when one of its places is not https or does not answer `ask`: a dead
-   * one, which nobody would notice before it is needed, has to end as an internal one.
-   */
-  async origins(ask: (origin: string) => Promise<void>): Promise<string[]> {
-    if (!this.metadata || this.isUnsupported) {
-      throw new Error('the app has no login we can use');
-    }
-    const {
-      authorization_endpoint: page,
-      token_endpoint,
-      registration_endpoint,
-      revocation_endpoint,
-    } = this.metadata;
-    const used = [
-      token_endpoint,
-      registration_endpoint,
-      revocation_endpoint,
-    ].filter(isUrl);
-    // Only the browser goes to the login page, so it is not among the origins.
-    const all = [...used, page as string];
-    for (const url of all) assertOrigin(url, null);
-    const originOf = (url: string) => new URL(url).origin;
-    const asked = new Set(all.map(originOf));
-    asked.delete(this.serverOrigin!);
-    await Promise.all([...asked].map(ask));
-    return [...new Set([this.serverOrigin!, ...used.map(originOf)])];
-  }
-
-  /**
-   * Whether the login now belongs somewhere else than the client was registered. An
-   * app or auth server that says nothing, maybe for a moment, has not moved.
-   */
-  hasMoved(client: OAuthClientInformation, appUrl: string): boolean {
-    const server = new URL(this.named ?? appUrl).href;
-    if (server !== client.authorization_server) return this.named !== undefined;
-    const endpoint = this.metadata?.token_endpoint;
-    return isUrl(endpoint) && new URL(endpoint).href !== client.token_endpoint;
-  }
-}
-
-/** Null for anything but a JSON object. Rejects when the body does not arrive. */
-async function readObject(
-  response: Response,
-): Promise<Record<string, unknown> | null> {
-  const text = await response.text();
-  try {
-    const value: unknown = JSON.parse(text);
-    return typeof value === 'object' && value !== null
-      ? (value as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -290,14 +159,13 @@ abstract class TokenProvider extends AppOAuthProvider {
   constructor(
     redirectUrl: string,
     allowed: AllowedOrigins,
-    private readonly client: OAuthClientInformation,
-    private readonly origins: string[] | undefined,
+    private readonly started: PendingLogin | AppLogin,
   ) {
     super(redirectUrl, allowed);
   }
 
   clientInformation(): OAuthClientInformation {
-    return this.client;
+    return this.started.client;
   }
 
   override saveTokens(tokens: OAuthTokens): void {
@@ -305,8 +173,14 @@ abstract class TokenProvider extends AppOAuthProvider {
       tokens.expires_in === undefined
         ? null
         : Date.now() + tokens.expires_in * 1000;
-    const { client, origins } = this;
-    this.login = { client, tokens, expiresAt, ...(origins && { origins }) };
+    const { client, origins, revocationEndpoint } = this.started;
+    this.login = {
+      client,
+      tokens,
+      expiresAt,
+      ...(origins && { origins }),
+      ...(revocationEndpoint && { revocationEndpoint }),
+    };
   }
 }
 
@@ -317,7 +191,7 @@ export class FinishProvider extends TokenProvider {
     allowed: AllowedOrigins,
     private readonly pending: PendingLogin,
   ) {
-    super(redirectUrl, allowed, pending.client, pending.origins);
+    super(redirectUrl, allowed, pending);
   }
 
   override codeVerifier(): string {
@@ -335,7 +209,7 @@ export class RefreshProvider extends TokenProvider {
     allowed: AllowedOrigins,
     private readonly old: AppLogin,
   ) {
-    super(redirectUrl, allowed, old.client, old.origins);
+    super(redirectUrl, allowed, old);
   }
 
   override tokens(): OAuthTokens {
