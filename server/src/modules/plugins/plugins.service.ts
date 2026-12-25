@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type {
+  ApiErrorBody,
   CatalogPlugin,
   InstalledPlugin,
   InstalledPluginDetail,
@@ -47,6 +48,12 @@ function refusal(failure: FetchFailure): ApiException {
     default:
       return new ApiException(502, { code: 'PLUGIN_NOT_MCP' });
   }
+}
+
+function isUnsupported(error: unknown): boolean {
+  if (!(error instanceof ApiException)) return false;
+  const { code } = error.getResponse() as ApiErrorBody;
+  return code === 'PLUGIN_AUTH_UNSUPPORTED';
 }
 
 /** The tool definitions can be large and no view of an app shows them. */
@@ -263,14 +270,11 @@ export class PluginsService {
 
   /**
    * A new login; the one the app has stays until this one is finished. A custom app
-   * that works without one gets none.
+   * that has no login is asked for its tools instead.
    */
   async connect(userId: string, id: string): Promise<InstallResult> {
     const row = await this.find(userId, id);
-    return (
-      (await this.reopen(userId, row)) ??
-      this.logIn(this.loginSourceOf(row), row)
-    );
+    return this.logIn(userId, this.loginSourceOf(row), row);
   }
 
   /** Keeps the tools, the rules and the switches. */
@@ -373,17 +377,14 @@ export class PluginsService {
     });
     if (!row) return undefined;
     const source = this.sourceOf(row);
-    if (source?.auth !== 'oauth' || row.status !== 'needs_auth') {
-      return { plugin: this.view(row), created: false };
-    }
-    const result =
-      (await this.reopen(where.userId, row)) ?? (await this.logIn(source, row));
-    return { ...result, created: false };
+    return source?.auth === 'oauth' && row.status === 'needs_auth'
+      ? { ...(await this.logIn(where.userId, source, row)), created: false }
+      : { plugin: this.view(row), created: false };
   }
 
   /**
-   * A custom app without a login may have answered 401 only once, so it is asked for
-   * its tools before a login begins. Undefined when it wants one; the rules stay.
+   * A custom app that offers no login may have answered 401 only once, so it is asked
+   * for its tools again. Undefined when it still wants a login; the rules stay.
    */
   private async reopen(
     userId: string,
@@ -451,12 +452,27 @@ export class PluginsService {
     return row;
   }
 
+  /**
+   * The login comes first: an app may show its tools to anybody and want a login only
+   * for its calls, so tools do not prove that it needs none.
+   */
   private async logIn(
+    userId: string,
     source: AppSource,
     row: StoredApp,
   ): Promise<InstallResult> {
-    const { authorizationUrl } = await this.auth.begin(source, { id: row.id });
-    return { plugin: this.view(row), authorizationUrl };
+    try {
+      const { authorizationUrl } = await this.auth.begin(source, {
+        id: row.id,
+      });
+      return { plugin: this.view(row), authorizationUrl };
+    } catch (error) {
+      const reopened = isUnsupported(error)
+        ? await this.reopen(userId, row)
+        : undefined;
+      if (!reopened) throw error;
+      return reopened;
+    }
   }
 
   /** Refuses an app that has no login, or whose package is gone. */

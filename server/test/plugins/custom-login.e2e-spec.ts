@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
 import dns from 'node:dns';
 import { createServer } from 'node:http';
 import type { RequestListener, Server } from 'node:http';
@@ -22,8 +23,12 @@ import type { InstallResult } from '@ai-chatbot/shared';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
 import { customSource } from '../../src/modules/plugins/app-source.js';
 import type { AppLogin } from '../../src/modules/plugins/oauth-provider.js';
-import { McpClientService } from '../../src/modules/plugins/mcp-client.service.js';
+import {
+  McpClientService,
+  PluginCallError,
+} from '../../src/modules/plugins/mcp-client.service.js';
 import { PluginAuthService } from '../../src/modules/plugins/plugin-auth.service.js';
+import { PluginToolsService } from '../../src/modules/plugins/plugin-tools.service.js';
 import { SecretBox } from '../../src/modules/plugins/secret-box.js';
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
@@ -624,6 +629,52 @@ describe.skipIf(!hasDb)(
         expect(auth.requests).toEqual([]);
       });
 
+      it.each(asks)(
+        '502 PLUGIN_AUTH_UNSUPPORTED while it still answers 401: %s',
+        async (_how, ask) => {
+          const id = await lost();
+          const { body } = await ask(id).expect(502);
+          expect(body).toEqual({ code: 'PLUGIN_AUTH_UNSUPPORTED' });
+          expect((await row(id)).status).toBe('needs_auth');
+        },
+      );
+
+      it.each(asks)(
+        'goes to the login when only its calls want one: %s',
+        async (_how, ask) => {
+          mcp.protect(null);
+          const { id } = ((await add().expect(201)).body as InstallResult)
+            .plugin;
+          await send('put', `/${id}/tools/look`, { rule: 'auto' }).expect(200);
+          protect({
+            accepts: (given, method) =>
+              method !== 'tools/call' || auth.accepts(given),
+          });
+          const { userId } = await row(id);
+          /** What the chat does with it. */
+          const look = async () => {
+            const tools = app.get(PluginToolsService);
+            const turn = await tools.forTurn(userId, randomUUID());
+            return turn!.tools[`x${id.slice(0, 8)}__look`]!.execute!(
+              {},
+              { toolCallId: 'c1', messages: [], context: {} },
+            ) as Promise<string>;
+          };
+          await expect(look()).rejects.toMatchObject({
+            outcome: 'needs_auth',
+          });
+          expect((await row(id)).status).toBe('needs_auth');
+
+          const { body } = await ask(id).expect(200);
+          expect(body.plugin).toMatchObject({ id, status: 'needs_auth' });
+          expect(await finished(body.authorizationUrl as string)).toEqual({
+            pluginId: id,
+            result: 'connected',
+          });
+          expect(await look()).toBe('found');
+        },
+      );
+
       it.each(asks)('goes to the login it now has: %s', async (_how, ask) => {
         const id = await lost();
         protect();
@@ -645,13 +696,26 @@ describe.skipIf(!hasDb)(
           credential: null,
         });
         expect(warn.mock.calls.at(-1)).toEqual([
+          `Starting a login of custom ${id} failed: UNREACHABLE`,
+        ]);
+      });
+
+      it('stays lost when it goes down before it gives its tools', async () => {
+        const id = await lost();
+        vi.spyOn(app.get(McpClientService), 'listTools').mockRejectedValueOnce(
+          new PluginCallError('UNREACHABLE', 'SECRET'),
+        );
+        const { body } = await connect(id).expect(502);
+        expect(body).toEqual({ code: 'PLUGIN_UNREACHABLE' });
+        expect((await row(id)).status).toBe('needs_auth');
+        expect(warn.mock.calls.at(-1)).toEqual([
           `Connect of custom ${id} failed: UNREACHABLE`,
         ]);
       });
 
       it.each([
         ['open', () => mcp.protect(null)],
-        ['still behind the login', () => undefined],
+        ['still behind the login', () => protect({ authServer: null })],
       ])(
         'keeps a login that is finished meanwhile, the app being %s',
         async (_what, change) => {
@@ -668,6 +732,7 @@ describe.skipIf(!hasDb)(
               const answer = await listTools(target).catch(
                 (error: unknown) => error as Error,
               );
+              protect();
               await finished(body.authorizationUrl as string);
               loggedInAt = (await row(id)).toolsAt;
               if (answer instanceof Error) throw answer;
