@@ -236,6 +236,19 @@ describe('the installed apps', () => {
     expect(goToAppLogin).toHaveBeenCalledTimes(1);
   });
 
+  it('a lost app that needs no login after all shows its new state', async () => {
+    server.store.installed = [notionLost()];
+    server.store.authorizationUrl = undefined;
+    const { user } = renderPage(<PluginsView />);
+    const button = await screen.findByRole('button', { name: 'Kết nối lại Notion' });
+    server.store.installed = [notionInstalled()];
+    await user.click(button);
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /Notion/ })).toHaveTextContent(t.connectedOn),
+    );
+    expect(goToAppLogin).not.toHaveBeenCalled();
+  });
+
   it('a lost app that was removed elsewhere leaves the list', async () => {
     const error = vi.spyOn(toast, 'error');
     server.store.installed = [notionLost()];

@@ -268,12 +268,16 @@ export function usePluginActions() {
 
       /** Starts a new login of an app; the answer has its address. */
       async connect(id: string): Promise<InstallResult> {
+        let result: InstallResult;
         try {
-          return await postConnect(id);
+          result = await postConnect(id);
         } catch (err) {
           await forgetIfGone(qc, id, err);
           throw err;
         }
+        // No login needed: what is on screen as lost is out of date.
+        if (result.authorizationUrl === undefined) refresh(qc, installedKey, pluginKey(id));
+        return result;
       },
 
       /** Ends the login of an app. Its rights and switches stay. */

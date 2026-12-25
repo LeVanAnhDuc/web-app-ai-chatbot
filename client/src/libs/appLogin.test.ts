@@ -6,7 +6,10 @@ beforeEach(() => {
   assign.mockReset();
   vi.stubGlobal('location', { assign });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe('goToAppLogin', () => {
   it.each([
@@ -17,6 +20,15 @@ describe('goToAppLogin', () => {
   ])('opens %s', (url) => {
     expect(goToAppLogin(url)).toBe(true);
     expect(assign).toHaveBeenCalledWith(url);
+  });
+
+  it('follows http on this machine only outside production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(goToAppLogin('http://localhost:9000/authorize')).toBe(false);
+    expect(goToAppLogin('http://127.0.0.1:9000/authorize')).toBe(false);
+    expect(goToAppLogin('http://[::1]:9000/authorize')).toBe(false);
+    expect(assign).not.toHaveBeenCalled();
+    expect(goToAppLogin('https://auth.example/authorize')).toBe(true);
   });
 
   it.each([
