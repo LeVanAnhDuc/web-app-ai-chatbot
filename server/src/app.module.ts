@@ -8,7 +8,7 @@ import { ChatModule } from './modules/chat/chat.module.js';
 import { ConversationsModule } from './modules/conversations/conversations.module.js';
 import { ENV } from './config/env.token.js';
 import type { Env } from './config/env.js';
-import { HealthController } from './health/health.controller.js';
+import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './infrastructure/database/prisma.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { QuotaModule } from './modules/quota/quota.module.js';
@@ -40,8 +40,9 @@ export class AppModule {
         SettingsModule,
         SkillsModule,
         UsageModule,
+        HealthModule,
       ],
-      controllers: [HealthController],
+      controllers: [],
       providers: [{ provide: ENV, useValue: env }],
       exports: [ENV],
     };

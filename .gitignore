@@ -6,6 +6,9 @@
 .env.*
 !.env.example
 
+# Cấu hình MCP chứa mật khẩu THẬT của Postgres: chép .mcp.json.example rồi điền.
+.mcp.json
+
 # Build / deps
 node_modules/
 dist/
