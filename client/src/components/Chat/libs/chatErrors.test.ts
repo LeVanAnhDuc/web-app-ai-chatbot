@@ -19,9 +19,11 @@ describe('chatErrorCode', () => {
   it('maps field errors of a 400 to their own code', () => {
     const body = '{"code":"VALIDATION_FAILED","fields":{"modelId":"MODEL_UNAVAILABLE"}}';
     expect(chatErrorCode(http(400, body))).toBe('MODEL_UNAVAILABLE');
-    expect(chatErrorCode(http(400, '{"code":"VALIDATION_FAILED","fields":{"message":"MESSAGE_TOO_LONG"}}'))).toBe(
-      'MESSAGE_TOO_LONG',
-    );
+    expect(
+      chatErrorCode(
+        http(400, '{"code":"VALIDATION_FAILED","fields":{"message":"MESSAGE_TOO_LONG"}}'),
+      ),
+    ).toBe('MESSAGE_TOO_LONG');
   });
 
   it('treats an unreadable HTTP failure as INTERNAL and a rejected fetch as NETWORK', () => {

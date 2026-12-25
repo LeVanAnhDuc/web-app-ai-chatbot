@@ -78,7 +78,9 @@ describe('Markdown', () => {
   });
 
   it('renders inline code, lists and GFM tables', () => {
-    const { container } = renderMd('Dùng `pnpm` nhé\n\n- một\n- hai\n\n| a | b |\n|---|---|\n| 1 | 2 |');
+    const { container } = renderMd(
+      'Dùng `pnpm` nhé\n\n- một\n- hai\n\n| a | b |\n|---|---|\n| 1 | 2 |',
+    );
     expect(container.querySelector('code')?.textContent).toBe('pnpm');
     expect(container.querySelectorAll('li')).toHaveLength(2);
     expect(container.querySelector('table')).not.toBeNull();

@@ -330,9 +330,7 @@ describe('ChatView: editing a sent message', () => {
     await screen.findByRole('alert');
     await u.type(composer(), 'khác{Enter}');
     await screen.findByText('mới-đáp');
-    expect(chatBodies().map((b) => b.removes)).toEqual(
-      Array(3).fill(['a2', 'u3', 'a3']),
-    );
+    expect(chatBodies().map((b) => b.removes)).toEqual(Array(3).fill(['a2', 'u3', 'a3']));
   });
 
   it('also names a message the server never confirmed', async () => {
@@ -362,11 +360,7 @@ describe('ChatView: editing a sent message', () => {
 
   it('sends a new message after all when the unconfirmed edit turns out to be stored', async () => {
     let stored: ChatMessage[] = [];
-    const answers = [
-      lost,
-      () => json({ code: 'NOT_FOUND' }, 404),
-      () => streamResponse('mới-đáp'),
-    ];
+    const answers = [lost, () => json({ code: 'NOT_FOUND' }, 404), () => streamResponse('mới-đáp')];
     fetchMock.mockImplementation(async (url: string) =>
       url.endsWith('/chat') ? answers.shift()!() : json({ messages: stored, olderCursor: null }),
     );
@@ -444,9 +438,7 @@ describe('ChatView: editing a sent message', () => {
     fetchMock.mockImplementationOnce(
       (_url: string, init: RequestInit) =>
         new Promise((_, reject) =>
-          init.signal!.addEventListener('abort', () =>
-            reject(new DOMException('x', 'AbortError')),
-          ),
+          init.signal!.addEventListener('abort', () => reject(new DOMException('x', 'AbortError'))),
         ),
     );
     const { user: u } = setup();
@@ -465,9 +457,7 @@ describe('ChatView: editing a sent message', () => {
     fetchMock.mockImplementationOnce(
       (_url: string, init: RequestInit) =>
         new Promise((_, reject) =>
-          init.signal!.addEventListener('abort', () =>
-            reject(new DOMException('x', 'AbortError')),
-          ),
+          init.signal!.addEventListener('abort', () => reject(new DOMException('x', 'AbortError'))),
         ),
     );
     const { user: u } = setup();
@@ -638,19 +628,22 @@ describe('ChatView: editing a sent message', () => {
       expect(within(row('mới')).queryByText('/dich')).toBeNull();
     });
 
-    it.each([true, false])('a refused edit opens again with the chip as it was (%s)', async (kept) => {
-      serveSkills(() => json({ code: 'CHAT_BUSY' }, 409));
-      const { user: u } = setup(null, WITH_SKILL);
-      await u.click(editButton('hỏi u3'));
-      if (!kept) await u.click(editChip()!);
-      await u.type(editBox(), '!{Enter}');
-      await waitFor(() => expect(toast.error).toHaveBeenCalled());
-      expect(editBox()).toHaveValue('hỏi u3!');
-      expect(editChip() !== null).toBe(kept);
-      // Cancelled: the message itself still has it.
-      await u.keyboard('{Escape}');
-      expect(within(row('hỏi u3')).getByText('/dich')).toBeInTheDocument();
-    });
+    it.each([true, false])(
+      'a refused edit opens again with the chip as it was (%s)',
+      async (kept) => {
+        serveSkills(() => json({ code: 'CHAT_BUSY' }, 409));
+        const { user: u } = setup(null, WITH_SKILL);
+        await u.click(editButton('hỏi u3'));
+        if (!kept) await u.click(editChip()!);
+        await u.type(editBox(), '!{Enter}');
+        await waitFor(() => expect(toast.error).toHaveBeenCalled());
+        expect(editBox()).toHaveValue('hỏi u3!');
+        expect(editChip() !== null).toBe(kept);
+        // Cancelled: the message itself still has it.
+        await u.keyboard('{Escape}');
+        expect(within(row('hỏi u3')).getByText('/dich')).toBeInTheDocument();
+      },
+    );
 
     it('a conflict opens the box again with the chip', async () => {
       serveSkills(conflict);
@@ -693,7 +686,8 @@ describe('ChatView: editing a sent message', () => {
           await u.type(composer(), 'việc khác');
         }
         await act(async () => list(json({ skills: [SKILL] })));
-        if (kept) expect(await screen.findByRole('button', { name: 'Bỏ skill /dich' })).toBeVisible();
+        if (kept)
+          expect(await screen.findByRole('button', { name: 'Bỏ skill /dich' })).toBeVisible();
         else expect(chip()).toBeNull();
       },
     );
@@ -723,9 +717,7 @@ describe('ChatView: editing a sent message', () => {
     fetchMock.mockImplementationOnce(
       (_url: string, init: RequestInit) =>
         new Promise((_, reject) =>
-          init.signal!.addEventListener('abort', () =>
-            reject(new DOMException('x', 'AbortError')),
-          ),
+          init.signal!.addEventListener('abort', () => reject(new DOMException('x', 'AbortError'))),
         ),
     );
     const { user: u } = setup();

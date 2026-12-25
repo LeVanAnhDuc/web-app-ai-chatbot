@@ -102,7 +102,8 @@ export function AuthPreview() {
       >
         {script.slice(0, shown).map((message, index) => {
           const isNewest = index === shown - 1;
-          const enter = 'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-300';
+          const enter =
+            'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-300';
 
           if (message.role === 'user') {
             return (

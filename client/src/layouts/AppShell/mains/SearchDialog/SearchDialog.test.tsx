@@ -1,5 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { useRef, useState } from 'react';
@@ -41,7 +49,13 @@ const MESSAGE = {
   snippet: '…chưa nhận file cấu hình…',
   matches: [[16, 19]] as [number, number][],
 };
-const REPLY = { ...MESSAGE, id: 'c3', title: 'Sửa lỗi CORS', messageId: 'msg-9', role: 'assistant' as const };
+const REPLY = {
+  ...MESSAGE,
+  id: 'c3',
+  title: 'Sửa lỗi CORS',
+  messageId: 'msg-9',
+  role: 'assistant' as const,
+};
 
 let recents: ReturnType<typeof conv>[];
 let onSearch: (qs: URLSearchParams) => Promise<SearchPage>;
@@ -101,7 +115,12 @@ function Host({ onNavigate }: { onNavigate?: () => void }) {
       <button ref={row} onClick={() => setOpen(true)}>
         mở
       </button>
-      <SearchDialog open={open} onOpenChange={setOpen} onNavigate={onNavigate} returnFocusRef={row} />
+      <SearchDialog
+        open={open}
+        onOpenChange={setOpen}
+        onNavigate={onNavigate}
+        returnFocusRef={row}
+      />
     </>
   );
 }
@@ -199,7 +218,11 @@ describe('SearchDialog', () => {
     const project = { id: 'p1', name: 'Luận văn' };
     onSearch = () =>
       Promise.resolve({
-        items: [{ ...TITLE, project }, { ...MESSAGE, project }, { ...MESSAGE, id: 'c9' }],
+        items: [
+          { ...TITLE, project },
+          { ...MESSAGE, project },
+          { ...MESSAGE, id: 'c9' },
+        ],
         nextCursor: null,
       });
     const { user, input } = await setup();

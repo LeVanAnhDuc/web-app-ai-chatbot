@@ -51,8 +51,7 @@ export function useLimitEdits(
     setChecked(rows);
     const settled = rows.filter(
       ({ modelId, dailyTokens }) =>
-        edited[modelId] === dailyTokens &&
-        !sending?.some((change) => change.modelId === modelId),
+        edited[modelId] === dailyTokens && !sending?.some((change) => change.modelId === modelId),
     );
     setEdited(without(edited, settled));
   }

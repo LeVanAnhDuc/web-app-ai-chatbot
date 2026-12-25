@@ -50,7 +50,9 @@ export function DeleteConversationDialog({
     <AlertDialog open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogTitle>{t('deleteTitle')}</AlertDialogTitle>
-        <AlertDialogDescription>{t('deleteBody', { title: conversation.title })}</AlertDialogDescription>
+        <AlertDialogDescription>
+          {t('deleteBody', { title: conversation.title })}
+        </AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{t('deleteCancel')}</AlertDialogCancel>
           <AlertDialogAction onClick={() => void confirm()} disabled={busy}>

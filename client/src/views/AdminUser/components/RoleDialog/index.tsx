@@ -18,13 +18,7 @@ import { isAccessLost, useSaveUserRole } from '@/hooks/useAdmin';
 import { apiErrorKey } from '@/libs/errorMessage';
 
 /** Asks before the admin role is given or taken away; on failure it stays and says why. */
-export function RoleDialog({
-  user,
-  onClose,
-}: {
-  user: AdminUserDetail['user'];
-  onClose(): void;
-}) {
+export function RoleDialog({ user, onClose }: { user: AdminUserDetail['user']; onClose(): void }) {
   const t = useTranslations('admin');
   const tAll = useTranslations();
   const save = useSaveUserRole(user.id);

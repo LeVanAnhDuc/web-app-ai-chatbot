@@ -15,7 +15,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const setup = (cursor: string | null = 'c1') => renderHook(() => useOlderMessages('conv', cursor)).result;
+const setup = (cursor: string | null = 'c1') =>
+  renderHook(() => useOlderMessages('conv', cursor)).result;
 const ids = (r: ReturnType<typeof setup>) => r.current.older.map((x) => x.id);
 
 describe('useOlderMessages', () => {

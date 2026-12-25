@@ -49,7 +49,12 @@ interface SearchDialogProps {
 }
 
 /** Finds a project by its name, a conversation by its name or by any message in it (FR-12). */
-export function SearchDialog({ open, onOpenChange, onNavigate, returnFocusRef }: SearchDialogProps) {
+export function SearchDialog({
+  open,
+  onOpenChange,
+  onNavigate,
+  returnFocusRef,
+}: SearchDialogProps) {
   const t = useTranslations('search');
   // The page moves focus to the message it opens; the closing dialog must not take it back.
   const openedMessage = useRef(false);

@@ -5,7 +5,10 @@ import type { Skill } from '@ai-chatbot/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
-vi.mock('@/libs/api', async (orig) => ({ ...(await orig<typeof import('@/libs/api')>()), apiFetch }));
+vi.mock('@/libs/api', async (orig) => ({
+  ...(await orig<typeof import('@/libs/api')>()),
+  apiFetch,
+}));
 
 import { ApiError } from '@/libs/api';
 import { matchSkills, slashQuery, useDeleteSkill, useSaveSkill, useSkills } from './useSkills';

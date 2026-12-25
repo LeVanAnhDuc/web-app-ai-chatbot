@@ -29,16 +29,16 @@ beforeEach(() => {
       : path.startsWith('/admin/users')
         ? { items: [], total: 0 }
         : {
-          limits: [
-            {
-              modelId: 'g',
-              label: 'Flash',
-              provider: 'gemini',
-              dailyTokens: null,
-            },
-          ],
-          customAccounts: 0,
-        },
+            limits: [
+              {
+                modelId: 'g',
+                label: 'Flash',
+                provider: 'gemini',
+                dailyTokens: null,
+              },
+            ],
+            customAccounts: 0,
+          },
   );
 });
 

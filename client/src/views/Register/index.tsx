@@ -5,12 +5,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
-import {
-  emailError,
-  normalizeEmail,
-  passwordError,
-  type FieldErrorCode,
-} from '@ai-chatbot/shared';
+import { emailError, normalizeEmail, passwordError, type FieldErrorCode } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/libs/api';
 import { postRegister } from '@/requests/auth';
@@ -48,7 +43,9 @@ export function RegisterForm({ next }: { next?: string }) {
 
   function focusFirstInvalid(found: FieldErrors) {
     const first = (['email', 'password', 'confirm'] as const).find((f) => found[f]);
-    const target = { email: emailRef, password: passwordRef, confirm: confirmRef }[first ?? 'email'];
+    const target = { email: emailRef, password: passwordRef, confirm: confirmRef }[
+      first ?? 'email'
+    ];
     if (first) target.current?.focus();
   }
 
@@ -102,7 +99,11 @@ export function RegisterForm({ next }: { next?: string }) {
         const taken: FieldErrors = { email: 'EMAIL_TAKEN' };
         setErrors(taken);
         focusFirstInvalid(taken);
-      } else if (err instanceof ApiError && err.body?.code === 'VALIDATION_FAILED' && err.body.fields) {
+      } else if (
+        err instanceof ApiError &&
+        err.body?.code === 'VALIDATION_FAILED' &&
+        err.body.fields
+      ) {
         const server: FieldErrors = {
           email: err.body.fields.email,
           password: err.body.fields.password,
@@ -173,7 +174,9 @@ export function RegisterForm({ next }: { next?: string }) {
           inputRef={confirmRef}
         />
         <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
-          {pending ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : null}
+          {pending ? (
+            <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+          ) : null}
           {pending ? t('auth.register.submitting') : t('auth.register.submit')}
         </Button>
       </form>

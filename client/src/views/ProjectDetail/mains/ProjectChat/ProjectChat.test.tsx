@@ -107,9 +107,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/projects/p1');
   path.value = '/projects/p1';
   project = detail({ defaultModelId: 'm2' });
-  conversations = [
-    { id: 'c1', title: 'Dàn ý chương 1', lastMessageAt: new Date().toISOString() },
-  ];
+  conversations = [{ id: 'c1', title: 'Dàn ý chương 1', lastMessageAt: new Date().toISOString() }];
   onPatch = async () => ({ project });
   router.replace.mockReset();
   apiFetch.mockReset();

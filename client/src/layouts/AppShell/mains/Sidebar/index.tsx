@@ -35,8 +35,7 @@ export function Sidebar({
   const pathname = usePathname();
   const onNewChat = pathname === '/';
   const inProjectChat = useOpenProject() !== null;
-  const inProjects =
-    inProjectChat || pathname === '/projects' || pathname.startsWith('/projects/');
+  const inProjects = inProjectChat || pathname === '/projects' || pathname.startsWith('/projects/');
   const [searching, setSearching] = useState(false);
   const searchRow = useRef<HTMLButtonElement>(null);
   return (

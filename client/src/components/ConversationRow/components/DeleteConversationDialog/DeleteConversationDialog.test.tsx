@@ -16,7 +16,10 @@ const { apiFetch, replace, pathname, toast } = vi.hoisted(() => ({
   toast: { error: vi.fn() },
 }));
 
-vi.mock('@/libs/api', async (orig) => ({ ...(await orig<typeof import('@/libs/api')>()), apiFetch }));
+vi.mock('@/libs/api', async (orig) => ({
+  ...(await orig<typeof import('@/libs/api')>()),
+  apiFetch,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace }),
   usePathname: () => pathname.value,

@@ -1,4 +1,9 @@
-import { ERROR_CODES, FIELD_ERROR_CODES, type ErrorCode, type FieldErrorCode } from '@ai-chatbot/shared';
+import {
+  ERROR_CODES,
+  FIELD_ERROR_CODES,
+  type ErrorCode,
+  type FieldErrorCode,
+} from '@ai-chatbot/shared';
 import { chatErrorStatus } from '@/libs/chatTransport';
 
 /** Everything the chat can show an error panel for; each has `errors.<code>` in vi.json. */
@@ -11,7 +16,8 @@ function asErrorCode(value: unknown): ErrorCode | null {
 }
 
 function fieldCode(fields: unknown, key: string): FieldErrorCode | null {
-  const value = typeof fields === 'object' && fields !== null ? (fields as Record<string, unknown>)[key] : null;
+  const value =
+    typeof fields === 'object' && fields !== null ? (fields as Record<string, unknown>)[key] : null;
   return typeof value === 'string' && (FIELD_ERROR_CODES as readonly string[]).includes(value)
     ? (value as FieldErrorCode)
     : null;

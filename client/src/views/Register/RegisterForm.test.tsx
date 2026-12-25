@@ -141,7 +141,10 @@ describe('RegisterForm', () => {
 
   it('on 400 VALIDATION_FAILED maps server field codes onto the inputs', async () => {
     apiFetch.mockRejectedValueOnce(
-      new ApiError(400, { code: 'VALIDATION_FAILED', fields: { password: 'PASSWORD_SAME_AS_EMAIL' } }),
+      new ApiError(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { password: 'PASSWORD_SAME_AS_EMAIL' },
+      }),
     );
     const user = setup();
     await fill(user);
@@ -160,7 +163,9 @@ describe('RegisterForm', () => {
   });
 
   it('on 429 shows the wait time', async () => {
-    apiFetch.mockRejectedValueOnce(new ApiError(429, { code: 'RATE_LIMITED', retryAfterSeconds: 42 }));
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(429, { code: 'RATE_LIMITED', retryAfterSeconds: 42 }),
+    );
     const user = setup();
     await fill(user);
     await user.click(submit());

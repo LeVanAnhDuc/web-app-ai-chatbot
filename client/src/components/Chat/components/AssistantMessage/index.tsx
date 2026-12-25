@@ -75,7 +75,10 @@ export function AssistantMessage({
   const shownFailure: { code: ChatErrorCode; provider: string; model?: string } | null =
     failure ??
     (status === 'error'
-      ? { code: message.metadata?.errorCode ?? 'PROVIDER_UNAVAILABLE', provider: providerLabel ?? modelLabel }
+      ? {
+          code: message.metadata?.errorCode ?? 'PROVIDER_UNAVAILABLE',
+          provider: providerLabel ?? modelLabel,
+        }
       : null);
   const wasStopped = status === 'stopped' || stopped === true;
   const CopyIcon_ = copied ? CheckIcon : CopyIcon;
@@ -88,11 +91,7 @@ export function AssistantMessage({
       className="relative rounded-sm pl-4"
     >
       <Rail provider={provider} streaming={streaming} />
-      {text ? (
-        <Markdown text={text} />
-      ) : streaming ? (
-        <ThinkingDots />
-      ) : null}
+      {text ? <Markdown text={text} /> : streaming ? <ThinkingDots /> : null}
 
       {streaming ? (
         <p className="text-muted-foreground mt-1 text-xs">

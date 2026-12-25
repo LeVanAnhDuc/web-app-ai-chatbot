@@ -11,12 +11,15 @@ function lookup(key: string): unknown {
 }
 
 describe('errorKey', () => {
-  it.each([...ERROR_CODES, ...FIELD_ERROR_CODES])('%s maps to a key that exists in vi.json', (code) => {
-    const key = errorKey(code);
-    expect(key.startsWith('errors.')).toBe(true);
-    expect(typeof lookup(key)).toBe('string');
-    expect((lookup(key) as string).length).toBeGreaterThan(0);
-  });
+  it.each([...ERROR_CODES, ...FIELD_ERROR_CODES])(
+    '%s maps to a key that exists in vi.json',
+    (code) => {
+      const key = errorKey(code);
+      expect(key.startsWith('errors.')).toBe(true);
+      expect(typeof lookup(key)).toBe('string');
+      expect((lookup(key) as string).length).toBeGreaterThan(0);
+    },
+  );
 });
 
 describe('errorBodies', () => {

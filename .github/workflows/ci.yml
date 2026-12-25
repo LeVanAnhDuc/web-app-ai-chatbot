@@ -1,0 +1,48 @@
+# Lint, type-check, unit tests and client build. The server's e2e tests need a database and
+# still run on a developer's machine only.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: 'verify: ${{ matrix.package }}'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: shared
+            checks: type-check test
+          - package: server
+            checks: lint type-check test
+          - package: client
+            # build first: it writes next-env.d.ts, which the type-check needs
+            checks: lint format:check build type-check test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from packageManager in package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:shared
+      - name: ${{ matrix.checks }}
+        run: |
+          for check in ${{ matrix.checks }}; do
+            echo "::group::$check"
+            pnpm --filter @ai-chatbot/${{ matrix.package }} "$check"
+            echo "::endgroup::"
+          done

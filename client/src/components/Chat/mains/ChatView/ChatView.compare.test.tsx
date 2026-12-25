@@ -50,8 +50,7 @@ const lost = () => Promise.reject(new TypeError('Failed to fetch'));
 function live() {
   let out!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) });
-  const encode = (e: CompareEvent) =>
-    new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`);
+  const encode = (e: CompareEvent) => new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`);
   return {
     respond: (init?: RequestInit) => {
       init?.signal?.addEventListener('abort', () =>
@@ -189,8 +188,7 @@ const calls = (path: string) =>
   fetchMock.mock.calls
     .filter((c) => String(c[0]).endsWith(path))
     .map((c) => JSON.parse((c[1] as RequestInit).body as string));
-const column = (id: string) =>
-  document.querySelector<HTMLElement>(`[data-message-id="${id}"]`)!;
+const column = (id: string) => document.querySelector<HTMLElement>(`[data-message-id="${id}"]`)!;
 const pickIn = (id: string) => within(column(id)).queryByRole('button', { name: t.pick });
 const status = () =>
   screen
@@ -383,7 +381,9 @@ describe('ChatView: comparing two models', () => {
       await u.click(pickIn('l')!);
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t.pickFailed));
       await u.click(pickIn('l')!);
-      expect(await screen.findByRole('button', { name: 'Xem câu của Model B' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('button', { name: 'Xem câu của Model B' }),
+      ).toBeInTheDocument();
     });
 
     it('picked in another tab: shows the stored choice', async () => {
@@ -391,7 +391,9 @@ describe('ChatView: comparing two models', () => {
       server.read = () => json({ messages: [user('u1'), ...pair('l')], olderCursor: null });
       const { user: u } = setup([user('u1'), ...pair()]);
       await u.click(pickIn('r')!);
-      expect(await screen.findByRole('button', { name: 'Xem câu của Model B' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('button', { name: 'Xem câu của Model B' }),
+      ).toBeInTheDocument();
       expect(screen.getByText('câu l')).toBeInTheDocument();
       expect(toast).toHaveBeenCalledWith(t.changedElsewhere);
       expect(box()).not.toHaveAttribute('readonly');
@@ -421,16 +423,19 @@ describe('ChatView: comparing two models', () => {
       expect(await screen.findByText(t.goneTitle)).toBeInTheDocument();
     });
 
-    it.each(['l', 'r'] as const)('regenerate on the picked answer (%s) replaces the pair', async (id) => {
-      server.chat.push(() => chatStream('câu mới'));
-      const { user: u } = setup([user('u1'), ...pair(id)]);
-      await u.click(button(t.regenerate));
-      expect(await screen.findByText('câu mới')).toBeInTheDocument();
-      expect(screen.queryByText('câu l')).toBeNull();
-      expect(screen.queryByText('câu r')).toBeNull();
-      expect(screen.queryByRole('button', { name: /Xem câu của/ })).toBeNull();
-      expect(calls('/chat')[0]).toMatchObject({ trigger: 'regenerate-message' });
-    });
+    it.each(['l', 'r'] as const)(
+      'regenerate on the picked answer (%s) replaces the pair',
+      async (id) => {
+        server.chat.push(() => chatStream('câu mới'));
+        const { user: u } = setup([user('u1'), ...pair(id)]);
+        await u.click(button(t.regenerate));
+        expect(await screen.findByText('câu mới')).toBeInTheDocument();
+        expect(screen.queryByText('câu l')).toBeNull();
+        expect(screen.queryByText('câu r')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Xem câu của/ })).toBeNull();
+        expect(calls('/chat')[0]).toMatchObject({ trigger: 'regenerate-message' });
+      },
+    );
   });
 
   describe('"Gửi bằng model khác" with compare on', () => {
@@ -730,9 +735,7 @@ describe('ChatView: comparing two models', () => {
     await screen.findByRole('option', { name: /dich/ });
     await u.type(box(), '{Enter}câu này{Enter}');
     expect(calls('/chat/compare')[0]).toMatchObject({ skillId: 's1' });
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(messages.errors.SKILL_NOT_FOUND),
-    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.errors.SKILL_NOT_FOUND));
     await waitFor(() => expect(box()).toHaveValue('câu này'));
     // Compare stays on: only the skill was the problem.
     expect(button(t.compareOff)).toBeInTheDocument();

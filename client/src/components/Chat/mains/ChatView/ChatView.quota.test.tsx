@@ -244,10 +244,9 @@ describe('ChatView: daily quota used up (FR-22)', () => {
     await u.type(editBox(), '!{Enter}');
 
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Bạn đã dùng hết hạn mức hôm nay của Model A',
-        { description: RESETS },
-      ),
+      expect(toast.error).toHaveBeenCalledWith('Bạn đã dùng hết hạn mức hôm nay của Model A', {
+        description: RESETS,
+      }),
     );
     expect(editBox()).toHaveValue('hỏi u1!');
     expect(button('Bỏ skill /dich')).toBeInTheDocument();
@@ -309,10 +308,9 @@ describe('ChatView: daily quota used up (FR-22)', () => {
       await u.type(screen.getByLabelText(t.composerLabel), '{Enter}câu này{Enter}');
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          'Bạn đã dùng hết hạn mức hôm nay của Model B',
-          { description: RESETS },
-        ),
+        expect(toast.error).toHaveBeenCalledWith('Bạn đã dùng hết hạn mức hôm nay của Model B', {
+          description: RESETS,
+        }),
       );
       await waitFor(() => expect(box()).toHaveValue('câu này'));
       expect(button('Bỏ skill /dich')).toBeInTheDocument();

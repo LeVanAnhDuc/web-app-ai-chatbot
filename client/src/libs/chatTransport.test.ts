@@ -116,7 +116,12 @@ describe('createChatTransport', () => {
   it('names the message a submit replaces, but not on regenerate', async () => {
     fetchMock.mockImplementation(async () => streamResponse());
     const transport = setup(false, { getEdit: () => ({ target: 'm-0', removes: ['m-1'] }) });
-    const common = { chatId: 'c-1', messages: history, messageId: undefined, abortSignal: undefined };
+    const common = {
+      chatId: 'c-1',
+      messages: history,
+      messageId: undefined,
+      abortSignal: undefined,
+    };
     await transport.sendMessages({ ...common, trigger: 'submit-message' });
     await transport.sendMessages({ ...common, trigger: 'regenerate-message' });
     expect(sentBody(0)).toMatchObject({ replaceFrom: 'm-0', removes: ['m-1'] });

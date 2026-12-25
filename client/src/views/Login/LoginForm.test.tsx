@@ -86,7 +86,9 @@ describe('LoginForm', () => {
   });
 
   it('on 429 shows the wait time', async () => {
-    apiFetch.mockRejectedValueOnce(new ApiError(429, { code: 'RATE_LIMITED', retryAfterSeconds: 42 }));
+    apiFetch.mockRejectedValueOnce(
+      new ApiError(429, { code: 'RATE_LIMITED', retryAfterSeconds: 42 }),
+    );
     const user = setup();
     await fillAndSubmit(user);
     expect(await screen.findByRole('alert')).toHaveTextContent('42');

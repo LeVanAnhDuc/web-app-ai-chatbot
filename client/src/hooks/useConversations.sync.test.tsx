@@ -4,7 +4,10 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
-vi.mock('@/libs/api', async (orig) => ({ ...(await orig<typeof import('@/libs/api')>()), apiFetch }));
+vi.mock('@/libs/api', async (orig) => ({
+  ...(await orig<typeof import('@/libs/api')>()),
+  apiFetch,
+}));
 
 import { useConversations, useConversationSync } from './useConversations';
 import { conversationsKey } from '@/constants/queryKeys';

@@ -14,7 +14,10 @@ export function Suggestions({ onPick }: { onPick(text: string): void }) {
   const items = t.raw('suggestions') as Suggestion[];
 
   return (
-    <ul aria-label={t('suggestionsLabel')} className="grid w-full max-w-[560px] gap-2 sm:grid-cols-2">
+    <ul
+      aria-label={t('suggestionsLabel')}
+      className="grid w-full max-w-[560px] gap-2 sm:grid-cols-2"
+    >
       {items.map((item) => (
         <li key={item.title}>
           <button

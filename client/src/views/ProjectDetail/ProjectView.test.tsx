@@ -180,9 +180,7 @@ describe('instructions card', () => {
 
 describe('documents card', () => {
   const open = async (user: ReturnType<typeof setup>['user']) => {
-    await user.click(
-      within(await card(t.documents)).getByRole('button', { name: t.addDocument }),
-    );
+    await user.click(within(await card(t.documents)).getByRole('button', { name: t.addDocument }));
     return screen.findByRole('dialog', { name: t.documentTitle });
   };
   const picker = (dialog: HTMLElement) => dialog.querySelector<HTMLInputElement>('[type=file]')!;
@@ -251,7 +249,9 @@ describe('default model card', () => {
   it('stores the picked model', async () => {
     const { user } = setup();
     const section = await card(t.defaultModel);
-    await user.click(await within(section).findByRole('button', { name: messages.chat.chooseModel }));
+    await user.click(
+      await within(section).findByRole('button', { name: messages.chat.chooseModel }),
+    );
     await user.click(await screen.findByRole('menuitemradio', { name: /Llama/ }));
     await waitFor(() => expect(section).toHaveTextContent('Llama'));
     expect(writes()).toEqual([['PATCH', '/projects/p1', { defaultModelId: 'm2' }]]);

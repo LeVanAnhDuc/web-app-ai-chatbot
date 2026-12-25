@@ -100,9 +100,10 @@ export function ConversationRow({
         open={deleting}
         onOpenChange={setDeleting}
         onDeleted={() => {
-          const next = li.current
-            ?.closest('nav, [data-conversations]')
-            ?.querySelector<HTMLElement>('a[data-new-chat], [data-after-delete]') ?? null;
+          const next =
+            li.current
+              ?.closest('nav, [data-conversations]')
+              ?.querySelector<HTMLElement>('a[data-new-chat], [data-after-delete]') ?? null;
           afterDelete.current = next;
           // The row unmounts with the cache update; do not rely on the dialog's close hook.
           setTimeout(() => next?.focus(), 0);

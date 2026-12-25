@@ -347,9 +347,7 @@ export function ChatView({
           const code = chatErrorCode(e);
           if (http === 404) setStaleEdit(e);
           const refused =
-            http === 400 ||
-            (http === 409 && code === 'CHAT_BUSY') ||
-            code === 'QUOTA_EXCEEDED';
+            http === 400 || (http === 409 && code === 'CHAT_BUSY') || code === 'QUOTA_EXCEEDED';
           live.failEdit(refused ? code : null, usedUp);
         }
       },
@@ -783,7 +781,9 @@ export function ChatView({
   }
 
   function toastUsedUp(modelIds: string[]) {
-    const labels = modelIds.map((modelId) => models.find((m) => m.id === modelId)?.label ?? modelId);
+    const labels = modelIds.map(
+      (modelId) => models.find((m) => m.id === modelId)?.label ?? modelId,
+    );
     toast.error(tErrors('QUOTA_EXCEEDED', { model: format.list(labels) }), {
       description: t('quotaResets', { time: quotaResetTime() }),
     });
@@ -1053,13 +1053,14 @@ export function ChatView({
   if (gone || goneElsewhere) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
-  const failure = error && !reloading && !skillGone && !notSent
-    ? {
-        code: chatErrorCode(error),
-        provider: failedModel ? tProviders(failedModel.provider) : '',
-        model: failedModel?.label ?? failedModelId ?? '',
-      }
-    : null;
+  const failure =
+    error && !reloading && !skillGone && !notSent
+      ? {
+          code: chatErrorCode(error),
+          provider: failedModel ? tProviders(failedModel.provider) : '',
+          model: failedModel?.label ?? failedModelId ?? '',
+        }
+      : null;
 
   const atHome = home !== undefined && all.length === 0;
 

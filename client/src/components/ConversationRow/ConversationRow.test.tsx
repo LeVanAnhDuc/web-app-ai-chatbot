@@ -17,7 +17,10 @@ const { apiFetch, toast, replace, pathname } = vi.hoisted(() => ({
   pathname: { value: '/' },
 }));
 
-vi.mock('@/libs/api', async (orig) => ({ ...(await orig<typeof import('@/libs/api')>()), apiFetch }));
+vi.mock('@/libs/api', async (orig) => ({
+  ...(await orig<typeof import('@/libs/api')>()),
+  apiFetch,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace }),
   usePathname: () => pathname.value,
@@ -46,7 +49,9 @@ function setup() {
     <QueryClientProvider client={qc}>
       <NextIntlClientProvider locale="vi" messages={messages}>
         <nav>
-          <Link href="/" data-new-chat="">Mới</Link>
+          <Link href="/" data-new-chat="">
+            Mới
+          </Link>
           <ul>
             <ConversationRow item={A} active={false} />
           </ul>
@@ -127,9 +132,7 @@ describe('ConversationRow rename', () => {
     const input = await startRename(u);
     await u.clear(input);
     await u.type(input, 'Quá dài{Enter}');
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(messages.errors.TITLE_TOO_LONG),
-    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.errors.TITLE_TOO_LONG));
     expect(titleInCache()).toBe('Tên cũ');
     expect(top.result.current[0]).toBe('Tên cũ');
     expect(screen.getByRole('link', { name: 'Tên cũ' })).toBeInTheDocument();

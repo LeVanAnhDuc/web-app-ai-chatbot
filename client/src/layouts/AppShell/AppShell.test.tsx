@@ -105,17 +105,12 @@ describe('AppShell', () => {
     setup();
     const open = await screen.findByRole('link', { name: 'Câu hỏi A' });
     expect(open).toHaveAttribute('aria-current', 'page');
-    expect(newChatRow()).not.toHaveAttribute(
-      'aria-current',
-    );
+    expect(newChatRow()).not.toHaveAttribute('aria-current');
   });
 
   it('marks "new chat" as the current page on /', async () => {
     setup();
-    expect(newChatRow()).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(newChatRow()).toHaveAttribute('aria-current', 'page');
     await screen.findByText(messages.app.emptyHistory);
   });
 
@@ -256,10 +251,11 @@ describe('AppShell', () => {
     await u.click(account());
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByText(user.email)).toBeInTheDocument();
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      messages.app.settings,
-      messages.app.logout,
-    ]);
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent),
+    ).toEqual([messages.app.settings, messages.app.logout]);
     expect(within(menu).getByRole('separator')).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: messages.app.settings })).toHaveAttribute(
       'href',

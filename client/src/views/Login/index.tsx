@@ -67,7 +67,11 @@ export function LoginForm({ next }: { next?: string }) {
         setCredentialsRejected(true);
         // Focus after the emptied value has rendered.
         queueMicrotask(() => passwordRef.current?.focus());
-      } else if (err instanceof ApiError && err.body?.code === 'VALIDATION_FAILED' && err.body.fields) {
+      } else if (
+        err instanceof ApiError &&
+        err.body?.code === 'VALIDATION_FAILED' &&
+        err.body.fields
+      ) {
         const server: FieldErrors = {
           email: err.body.fields.email,
           password: err.body.fields.password,
@@ -117,7 +121,9 @@ export function LoginForm({ next }: { next?: string }) {
           inputRef={passwordRef}
         />
         <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
-          {pending ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : null}
+          {pending ? (
+            <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+          ) : null}
           {pending ? t('auth.login.submitting') : t('auth.login.submit')}
         </Button>
       </form>

@@ -28,7 +28,13 @@ describe('Highlight', () => {
   });
 
   it('ignores ranges outside the text or out of order', () => {
-    expect(show('abc', [[1, 2], [0, 2], [2, 9]]).text).toBe('abc');
+    expect(
+      show('abc', [
+        [1, 2],
+        [0, 2],
+        [2, 9],
+      ]).text,
+    ).toBe('abc');
     expect(show('abc', []).marks).toEqual([]);
   });
 });

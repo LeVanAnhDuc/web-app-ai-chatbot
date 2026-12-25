@@ -77,11 +77,7 @@ export function Pager({
         {range}
       </span>
       <nav aria-label={t('pager')} className="flex shrink-0 items-center gap-0.5">
-        {arrow(
-          page - 1,
-          t('pagePrevious'),
-          <ChevronLeft aria-hidden="true" className="size-4" />,
-        )}
+        {arrow(page - 1, t('pagePrevious'), <ChevronLeft aria-hidden="true" className="size-4" />)}
         <span className="min-w-11 text-center tabular-nums min-[700px]:hidden">
           {pages === null
             ? formatCount(page)

@@ -1,6 +1,11 @@
 'use client';
 
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useCallback } from 'react';
 import type { AdminUserDetail, UserRole } from '@ai-chatbot/shared';
 import { accountKey, adminKey, limitsKey, providersKey, usersKey } from '@/constants/queryKeys';

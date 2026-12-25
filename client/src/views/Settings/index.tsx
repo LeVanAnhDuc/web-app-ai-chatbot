@@ -37,7 +37,10 @@ export function SettingsView() {
             replaceUrl(next === 'instructions' ? '/settings' : `/settings?tab=${next}`)
           }
         >
-          <Tabs.List aria-label={t('title')} className="border-border mt-4 mb-5 flex gap-1 border-b">
+          <Tabs.List
+            aria-label={t('title')}
+            className="border-border mt-4 mb-5 flex gap-1 border-b"
+          >
             <Tabs.Trigger value="instructions" className={tabClass}>
               {t('tabInstructions')}
             </Tabs.Trigger>
@@ -49,7 +52,12 @@ export function SettingsView() {
             </Tabs.Trigger>
           </Tabs.List>
           {/* Stays mounted, so an unsaved text survives a look at the skills. */}
-          <Tabs.Content value="instructions" forceMount hidden={tab !== 'instructions'} tabIndex={-1}>
+          <Tabs.Content
+            value="instructions"
+            forceMount
+            hidden={tab !== 'instructions'}
+            tabIndex={-1}
+          >
             <InstructionsForm />
           </Tabs.Content>
           <Tabs.Content value="skills" tabIndex={-1}>

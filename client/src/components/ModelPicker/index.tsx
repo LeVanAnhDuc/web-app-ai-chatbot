@@ -75,7 +75,10 @@ export function ModelPicker({
         ) : (
           <span>{t(empty ? 'chat.noModels' : 'chat.chooseModel')}</span>
         )}
-        <ChevronDownIcon aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground', label && '@max-[480px]:hidden')} />
+        <ChevronDownIcon
+          aria-hidden="true"
+          className={cn('size-4 shrink-0 text-muted-foreground', label && '@max-[480px]:hidden')}
+        />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
@@ -90,7 +93,8 @@ export function ModelPicker({
               <DropdownMenu.Group key={provider} aria-labelledby={`${baseId}-${provider}`}>
                 <DropdownMenu.Label
                   id={`${baseId}-${provider}`}
-                  className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                  className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground"
+                >
                   {t(`providers.${provider}`)}
                 </DropdownMenu.Label>
                 {group.map((m) => (
@@ -112,9 +116,7 @@ export function ModelPicker({
                           </span>
                         )}
                       </span>
-                      <span className="text-xs text-muted-foreground">
-                        {t(m.descriptionKey)}
-                      </span>
+                      <span className="text-xs text-muted-foreground">{t(m.descriptionKey)}</span>
                       <QuotaLine left={leftToday(m.id)} />
                     </span>
                     <DropdownMenu.ItemIndicator>
@@ -139,6 +141,8 @@ function QuotaLine({ left }: { left: number | null }) {
       {t('quotaUsedUp', { time: quotaResetTime() })}
     </span>
   ) : (
-    <span className="text-xs text-muted-foreground">{t('quotaLeft', { left: formatCount(left) })}</span>
+    <span className="text-xs text-muted-foreground">
+      {t('quotaLeft', { left: formatCount(left) })}
+    </span>
   );
 }

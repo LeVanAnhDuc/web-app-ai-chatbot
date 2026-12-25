@@ -31,8 +31,7 @@ function validate(draft: SkillDraft): Errors {
   const text = (value: string, max: number): FieldErrorCode | undefined =>
     value === '' ? 'REQUIRED' : codePointLength(value) > max ? 'TEXT_TOO_LONG' : undefined;
   return {
-    name:
-      draft.name === '' ? 'REQUIRED' : SKILL_NAME.test(draft.name) ? undefined : 'NAME_INVALID',
+    name: draft.name === '' ? 'REQUIRED' : SKILL_NAME.test(draft.name) ? undefined : 'NAME_INVALID',
     description: text(draft.description, SKILL_DESCRIPTION_MAX),
     instructions: text(draft.instructions, SKILL_INSTRUCTIONS_MAX),
   };
@@ -48,13 +47,7 @@ export interface SkillDialogProps {
   returnFocus?(): void;
 }
 
-export function SkillDialog({
-  open,
-  skill,
-  onOpenChange,
-  onSaved,
-  returnFocus,
-}: SkillDialogProps) {
+export function SkillDialog({ open, skill, onOpenChange, onSaved, returnFocus }: SkillDialogProps) {
   const t = useTranslations('skills');
   const [busy, setBusy] = useState(false);
   return (
@@ -201,9 +194,15 @@ function SkillForm({
       {field('description', (props) => (
         <Input {...props} className="h-12 px-3.5" />
       ))}
-      {field('instructions', (props) => <Textarea {...props} />, {
-        counter: `${formatCount(length)} / ${formatCount(SKILL_INSTRUCTIONS_MAX)}`,
-      })}
+      {field(
+        'instructions',
+        (props) => (
+          <Textarea {...props} />
+        ),
+        {
+          counter: `${formatCount(length)} / ${formatCount(SKILL_INSTRUCTIONS_MAX)}`,
+        },
+      )}
       {failure && (
         <p role="alert" className="text-destructive text-sm">
           {tAll(failure)}

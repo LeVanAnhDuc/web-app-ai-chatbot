@@ -85,8 +85,7 @@ export function UsersTable() {
     setCounted({ q: data.q, total: data.total });
   }
   // Another search's total says nothing about this one: null until its own has arrived.
-  const pages =
-    counted?.q === q.trim() ? Math.max(1, Math.ceil(counted.total / size)) : null;
+  const pages = counted?.q === q.trim() ? Math.max(1, Math.ceil(counted.total / size)) : null;
 
   const lastPage = data && !isPlaceholderData && pages !== null && page > pages ? pages : null;
   useEffect(() => {

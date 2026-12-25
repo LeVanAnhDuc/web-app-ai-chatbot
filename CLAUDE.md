@@ -65,7 +65,7 @@ Per package (`pnpm --filter <name> <script>`; `shared` must already be built):
 | `@ai-chatbot/server` | `prisma:migrate` | `prisma migrate dev` |
 | `@ai-chatbot/client` | `dev` | Next dev server on :3400 |
 | `@ai-chatbot/client` | `build` · `start` | production build · serve it on :3400 |
-| `@ai-chatbot/client` | `test` · `lint` · `type-check` | vitest (jsdom) · eslint · `tsc --noEmit` |
+| `@ai-chatbot/client` | `test` · `lint` · `format` · `type-check` | vitest (jsdom) · eslint · prettier · `tsc --noEmit` |
 
 Run everything locally, in three terminals (the `shared dev` watcher builds `dist` on start,
 so wait for its first build before starting the other two):
@@ -79,14 +79,16 @@ pnpm --filter @ai-chatbot/client dev
 ## Conventions
 
 - Never commit to `main`; work in a worktree under `.worktrees/<feature>/`. Conventional
-  Commits, English subject. Husky runs lint-staged on commit (`scripts/type-check-staged.mjs`:
-  type-checks every package, rebuilding `shared` only if `shared/dist` is missing or a
+  Commits, English subject. Husky runs lint-staged on commit (ESLint and
+  Prettier fixes on staged client files, then `scripts/type-check-staged.mjs`: type-checks every package, rebuilding `shared` only if `shared/dist` is missing or a
   non-test file under `shared/src` is newer than it) — do not bypass it. Committing is safe while the `shared dev` watcher runs.
 - Do not run two things that rebuild `shared` at the same time (`tsup --clean` empties
   `dist`). One way to work: build it once (`pnpm build:shared`, or let the root `build` /
   `test` / `type-check` do it) before any server/client command; no package script rebuilds
   it for you. While `shared dev` (watch) is running, do not run those root scripts — use the
   per-package ones (`pnpm --filter <name> test`) instead, or stop the watcher first.
-- Every user-visible string lives in `client/messages/vi.json` (NFR-I18N-01).
+- Every user-visible string lives in `client/src/locales/vi/`, one file per namespace (NFR-I18N-01).
+- Client code: one folder per screen in `client/src/views/`, imports go one way
+  (`app` > `views` > `layouts`, `components` > `contexts`, `hooks` > `requests` > `libs`), enforced by ESLint (ADR-0016).
 - Docs: read `docs/README.md` first; IDs (`US-`, `FR-`, `NFR-`, `ADR-`) are the traceability
   layer. Design tokens: `docs/design-system/ai-chatbot/MASTER.md`.

@@ -5,9 +5,7 @@ import type { Skill } from '@ai-chatbot/shared';
 import { cn } from '@/libs/utils';
 
 export type SkillMenuOption =
-  | { kind: 'skill'; skill: Skill }
-  | { kind: 'create' }
-  | { kind: 'retry' };
+  { kind: 'skill'; skill: Skill } | { kind: 'create' } | { kind: 'retry' };
 
 export const optionId = (listId: string, index: number) => `${listId}-${index}`;
 
@@ -35,9 +33,7 @@ export function SkillMenu({
   const t = useTranslations('skills');
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    list.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView?.({ block: 'nearest' });
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [active]);
 
   const content = (option: SkillMenuOption): ReactNode => {

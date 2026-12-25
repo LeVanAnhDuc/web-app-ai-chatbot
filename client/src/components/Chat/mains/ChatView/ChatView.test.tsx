@@ -98,7 +98,13 @@ function setup(props: Partial<React.ComponentProps<typeof ChatView>> = {}) {
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
-  return { id, container, onConversationActivity, onStreamEnd, user: userEvent.setup({ delay: null }) };
+  return {
+    id,
+    container,
+    onConversationActivity,
+    onStreamEnd,
+    user: userEvent.setup({ delay: null }),
+  };
 }
 
 async function sendText(user: ReturnType<typeof userEvent.setup>, text: string) {
@@ -224,7 +230,9 @@ describe('ChatView', () => {
       const body = new ReadableStream({
         start(controller) {
           controller.enqueue(enc.encode('data: {"type":"start"}\n\n'));
-          init.signal?.addEventListener('abort', () => controller.error(new DOMException('x', 'AbortError')));
+          init.signal?.addEventListener('abort', () =>
+            controller.error(new DOMException('x', 'AbortError')),
+          );
         },
       });
       return new Response(body, {
@@ -246,7 +254,9 @@ describe('ChatView', () => {
       const body = new ReadableStream({
         start(controller) {
           controller.enqueue(enc.encode('data: {"type":"start"}\n\n'));
-          init.signal?.addEventListener('abort', () => controller.error(new DOMException('x', 'AbortError')));
+          init.signal?.addEventListener('abort', () =>
+            controller.error(new DOMException('x', 'AbortError')),
+          );
         },
       });
       return new Response(body, {
@@ -304,10 +314,7 @@ describe('ChatView', () => {
   it('restores the old answer and shows the error panel under it when a regenerate is rate limited (Review Focus 5)', async () => {
     clearRateLimited();
     const errorStream = new Response(
-      [
-        { type: 'start' },
-        { type: 'error', errorText: 'PROVIDER_RATE_LIMITED' },
-      ]
+      [{ type: 'start' }, { type: 'error', errorText: 'PROVIDER_RATE_LIMITED' }]
         .map((c) => `data: ${JSON.stringify(c)}\n\n`)
         .join('') + 'data: [DONE]\n\n',
       {
@@ -552,7 +559,9 @@ describe('ChatView', () => {
 
       await openFromPanel(user);
       expect(fetchMock).not.toHaveBeenCalled();
-      await user.click(await screen.findByRole('menuitemradio', { name: new RegExp(MODEL_B.label) }));
+      await user.click(
+        await screen.findByRole('menuitemradio', { name: new RegExp(MODEL_B.label) }),
+      );
 
       expect(await screen.findByText('Đã trả lời')).toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -567,7 +576,9 @@ describe('ChatView', () => {
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menuitemradio')).toBeNull());
       await user.click(screen.getByRole('button', { name: new RegExp(MODEL.label) }));
-      await user.click(await screen.findByRole('menuitemradio', { name: new RegExp(MODEL_B.label) }));
+      await user.click(
+        await screen.findByRole('menuitemradio', { name: new RegExp(MODEL_B.label) }),
+      );
       await new Promise((r) => setTimeout(r, 30));
 
       expect(fetchMock).not.toHaveBeenCalled();
@@ -643,9 +654,7 @@ describe('ChatView', () => {
   });
 
   it('shows the "conversation gone" screen when POST /chat answers 404', async () => {
-    fetchMock.mockImplementation(
-      async () => new Response('{"code":"NOT_FOUND"}', { status: 404 }),
-    );
+    fetchMock.mockImplementation(async () => new Response('{"code":"NOT_FOUND"}', { status: 404 }));
     const { user } = setup({ isNew: false, initialTitle: 'Cũ' });
 
     await sendText(user, 'Alo');

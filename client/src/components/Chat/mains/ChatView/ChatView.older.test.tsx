@@ -87,7 +87,8 @@ function setup(cursor: string | null = 'c1', initial = [msg('q'), msg('r', 'assi
   );
   return { ...view, user: userEvent.setup({ delay: null }) };
 }
-const shown = () => screen.getAllByRole('article').map((a) => a.textContent?.match(/tin [a-z]/)?.[0]);
+const shown = () =>
+  screen.getAllByRole('article').map((a) => a.textContent?.match(/tin [a-z]/)?.[0]);
 const near = () => act(() => FakeObserver.near());
 
 describe('ChatView: older messages', () => {
@@ -109,9 +110,7 @@ describe('ChatView: older messages', () => {
   });
 
   it('keeps loading while the top stays in range (a page shorter than the screen)', async () => {
-    fetchMock
-      .mockResolvedValueOnce(page(['b'], 'c2'))
-      .mockResolvedValueOnce(page(['a'], null));
+    fetchMock.mockResolvedValueOnce(page(['b'], 'c2')).mockResolvedValueOnce(page(['a'], null));
     setup();
     near();
     await screen.findByText('tin b');
