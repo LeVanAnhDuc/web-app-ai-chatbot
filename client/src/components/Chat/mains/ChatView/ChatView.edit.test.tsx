@@ -22,6 +22,7 @@ vi.mock('sonner', () => ({ toast }));
 
 import { ChatView } from './index';
 import { withUsage } from '@/test/chat';
+import { notionInstalled } from '@/test/plugins';
 
 const fetchMock = vi.fn();
 const t = messages.chat;
@@ -711,6 +712,25 @@ describe('ChatView: editing a sent message', () => {
       await screen.findByText('mới-đáp');
       expect(chatBodies()[1].skillId).toBe(exists ? 'sk-1' : undefined);
     });
+  });
+
+  it('a text given back after a reload has the skill of its app again', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/plugins')
+        ? json({
+            plugins: [notionInstalled({ skills: [{ id: 'notion:tom-tat', description: 'd' }] })],
+          })
+        : url.endsWith('/chat')
+          ? json({ code: 'NOT_FOUND' }, 404)
+          : json({ messages: [user('u9'), reply('a9')], olderCursor: null }),
+    );
+    const skilled = { ...user('u3'), metadata: { skillName: 'notion:tom-tat' } };
+    const { user: u } = setup(null, [user('u2'), reply('a2'), skilled, reply('a3')]);
+    await edit(u, 'hỏi u3', 'mới');
+    await waitFor(() => expect(composer()).toHaveValue('mới'));
+    expect(
+      await screen.findByRole('button', { name: 'Bỏ skill /notion:tom-tat' }),
+    ).toBeInTheDocument();
   });
 
   it('"Tạo lại" after stopping an edit the server never confirmed sends the edit again', async () => {

@@ -71,6 +71,9 @@ function PluginRow({ plugin }: { plugin: InstalledPlugin }) {
           )}
         >
           {t(state)}
+          {state !== 'lost' &&
+            plugin.skills.length > 0 &&
+            ` · ${t('skillCount', { count: plugin.skills.length })}`}
         </span>
       </Link>
       {state === 'lost' ? (

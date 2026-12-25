@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useContext, useId, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { PluginToolInfo } from '@ai-chatbot/shared';
+import type { PluginSkillInfo, PluginToolInfo } from '@ai-chatbot/shared';
 import { LoadState } from '@/components/LoadState';
 import { PluginTile } from '@/components/PluginTile';
 import { buttonVariants } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { TopBarSlotContext } from '@/contexts/TopBarSlot';
 
 const ACCESS = { read: 'readOnly', write: 'canWrite', delete: 'canDelete' } as const;
 
-/** The page of one app, before and after it is installed: its frame, name, tools and states. */
+/** The page of one app, before and after it is installed: its frame, name, skills, tools and states. */
 export function PluginPage<T extends PluginToolInfo>({
   backHref,
   plugin,
@@ -28,7 +28,7 @@ export function PluginPage<T extends PluginToolInfo>({
 }: {
   backHref: string;
   /** Undefined until loaded. */
-  plugin?: { name: string; host: string; about: string; tools: T[] };
+  plugin?: { name: string; host: string; about: string; skills: PluginSkillInfo[]; tools: T[] };
   gone: boolean;
   failed: boolean;
   onRetry(): void;
@@ -38,13 +38,14 @@ export function PluginPage<T extends PluginToolInfo>({
   toolsTitle?: string;
   /** At the right of a tool. */
   toolControl?(tool: T): ReactNode;
-  /** Between the description and the tools. */
+  /** Between the description and the skills. */
   children?: ReactNode;
   /** Below everything else. */
   footer?: ReactNode;
 }) {
   const t = useTranslations('plugins');
   const topBarSlot = useContext(TopBarSlotContext);
+  const skillsId = useId();
   const toolsId = useId();
 
   return (
@@ -90,6 +91,26 @@ export function PluginPage<T extends PluginToolInfo>({
               </div>
               {plugin.about && <p className="mt-4 break-words">{plugin.about}</p>}
               {children}
+              {plugin.skills.length > 0 && (
+                <section aria-labelledby={skillsId} className="mt-7">
+                  <h2 id={skillsId} className="mb-2.5 font-semibold">
+                    {t('skills')}
+                  </h2>
+                  <ul className="border-border bg-surface divide-border divide-y rounded-md border">
+                    {plugin.skills.map((skill) => (
+                      <li
+                        key={skill.id}
+                        className="flex min-h-[60px] flex-col justify-center px-4 py-2"
+                      >
+                        <p className="font-medium wrap-anywhere">/{skill.id}</p>
+                        <p className="text-muted-foreground text-xs break-words">
+                          {skill.description}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {plugin.tools.length > 0 && (
                 <section aria-labelledby={toolsId} className="mt-7">
                   <h2 id={toolsId} className="mb-2.5 font-semibold">

@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
-import type { Skill } from '@ai-chatbot/shared';
+import { createRef, type ComponentProps } from 'react';
+import type { InstalledPlugin, Skill } from '@ai-chatbot/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/locales/vi';
 
@@ -12,7 +13,8 @@ vi.mock('@/libs/api', async (orig) => ({
   apiFetch,
 }));
 
-import { Composer } from './index';
+import { installedOf } from '@/test/plugins';
+import { Composer, type ComposerHandle } from './index';
 
 const make = (name: string): Skill => ({
   id: `id-${name}`,
@@ -23,20 +25,26 @@ const make = (name: string): Skill => ({
 const ALL = ['dich', 'email', 'review', 'tomtat'].map(make);
 
 let skills: Skill[];
+let plugins: InstalledPlugin[];
 beforeEach(() => {
   skills = ALL;
+  plugins = [];
   apiFetch.mockReset();
-  apiFetch.mockImplementation(async (_path: string, init?: RequestInit) =>
-    init?.method === 'POST' ? { skill: make('moi') } : { skills },
+  apiFetch.mockImplementation(async (path: string, init?: RequestInit) =>
+    path === '/plugins'
+      ? { plugins }
+      : init?.method === 'POST'
+        ? { skill: make('moi') }
+        : { skills },
   );
 });
 
 type User = ReturnType<typeof userEvent.setup>;
 
-function setup() {
+function setup(props: Partial<ComponentProps<typeof Composer>> = {}) {
   const onSend = vi.fn();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const view = (more: Partial<ComponentProps<typeof Composer>> = {}) => (
     <NextIntlClientProvider locale="vi" messages={messages}>
       <QueryClientProvider client={qc}>
         <Composer
@@ -46,13 +54,21 @@ function setup() {
           disabled={false}
           belowSlot={null}
           menuItems={[]}
+          {...props}
+          {...more}
         />
       </QueryClientProvider>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
+  const { rerender } = render(view());
   // The role turns into combobox while the menu is open, so find the element once.
   const box = screen.getByLabelText<HTMLTextAreaElement>(messages.chat.composerLabel);
-  return { onSend, box, user: userEvent.setup({ delay: null }) };
+  return {
+    onSend,
+    box,
+    user: userEvent.setup({ delay: null }),
+    change: (more: Partial<ComponentProps<typeof Composer>>) => rerender(view(more)),
+  };
 }
 
 const options = () => screen.queryAllByRole('option').map((o) => o.textContent);
@@ -73,7 +89,7 @@ describe('Composer slash menu', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
     await user.clear(box);
     await open(user, box);
-    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(['/skills', '/plugins']);
   });
 
   it('lists every skill plus "create", and is wired as a combobox', async () => {
@@ -176,11 +192,17 @@ describe('Composer slash menu', () => {
 
   it('does not send a half-typed command while the skills are still loading', async () => {
     let answer!: (value: unknown) => void;
-    apiFetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    apiFetch.mockImplementation((path: string) =>
+      path === '/skills'
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.reject(new Error('down')),
+    );
     const { box, user, onSend } = setup();
     await user.type(box, '/dich{Enter}');
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByText(messages.skills.loading)).toBeInTheDocument();
+    // The apps failed meanwhile: that is said once there is something to retry.
+    expect(screen.queryByRole('alert')).toBeNull();
     answer({ skills });
     expect(await screen.findByRole('option', { name: /\/dich/ })).toBeInTheDocument();
   });
@@ -375,5 +397,158 @@ describe('Composer "Dùng skill"', () => {
     await user.keyboard('{Enter}');
     expect(chip('review')).toBeInTheDocument();
     expect(box).toHaveValue('');
+  });
+});
+
+describe('Composer skills of apps', () => {
+  const app = (id: string, names: string[], over: Partial<InstalledPlugin> = {}) =>
+    installedOf({
+      id: `i-${id}`,
+      catalogId: id,
+      name: id,
+      skills: names.map((name) => ({ id: `${id}:${name}`, description: `Mô tả ${id} ${name}` })),
+      ...over,
+    });
+  const TOM_TAT = { id: 'notion:tom-tat', name: 'notion:tom-tat' };
+  const failApps = () =>
+    apiFetch.mockImplementation(async (path: string) => {
+      if (path === '/plugins') throw new Error('down');
+      return { skills };
+    });
+  const names = () => options().map((o) => /^\/\S+/.exec(o!)?.[0] ?? o);
+  const appOption = () => screen.findByRole('option', { name: /\/notion:tom-tat/ });
+
+  beforeEach(() => {
+    skills = [make('dich'), make('tomtat')];
+    plugins = [app('linear', ['tao'], { enabled: false }), app('notion', ['tom-tat', 'tim'])];
+  });
+
+  it('lists them after the own ones, without those of an app that is off', async () => {
+    const { box, user } = setup();
+    await user.type(box, '/');
+    expect(await appOption()).toHaveTextContent('Mô tả notion tom-tat');
+    expect(names()).toEqual([
+      '/dich',
+      '/tomtat',
+      '/notion:tom-tat',
+      '/notion:tim',
+      messages.skills.createNew,
+    ]);
+  });
+
+  it.each([
+    ['/tom', ['/tomtat', '/notion:tom-tat']],
+    ['/not', ['/notion:tom-tat', '/notion:tim']],
+    ['/notion:ti', ['/notion:tim']],
+  ])('%s finds %j', async (typed, expected) => {
+    const { box, user } = setup();
+    await user.type(box, typed);
+    await screen.findAllByRole('option', { name: /notion/ });
+    expect(names()).toEqual([...expected, messages.skills.createNew]);
+  });
+
+  it('is used with the keyboard like one list, and goes with the message', async () => {
+    const { box, user, onSend } = setup();
+    await user.type(box, '/');
+    await appOption();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(active()).toHaveTextContent('/notion:tom-tat');
+    expect(box).toHaveAttribute('aria-activedescendant', active().id);
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(active()).toHaveTextContent('/dich');
+    await user.keyboard('{ArrowUp}{ArrowUp}{Enter}');
+    expect(chip('notion:tim')).toBeInTheDocument();
+    expect(box).toHaveValue('');
+    await user.type(box, '/notion:tom');
+    await user.keyboard('{Enter}');
+    expect(chip('notion:tom-tat')).toBeInTheDocument();
+    await user.keyboard('lưu lại{Enter}');
+    expect(onSend).toHaveBeenCalledWith('lưu lại', TOM_TAT);
+  });
+
+  it('shows the own ones while the apps load; the active row stays the same one', async () => {
+    let answer!: (value: unknown) => void;
+    apiFetch.mockImplementation((path: string) =>
+      path === '/plugins'
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve({ skills }),
+    );
+    const { box, user } = setup();
+    await open(user, box);
+    await user.keyboard('{ArrowUp}');
+    expect(active()).toHaveTextContent(messages.skills.createNew);
+    await act(async () => answer({ plugins }));
+    await appOption();
+    expect(active()).toHaveTextContent(messages.skills.createNew);
+    expect(box).toHaveAttribute('aria-activedescendant', active().id);
+  });
+
+  it('Enter on a command that may be one of an app waits for the apps', async () => {
+    let answer!: (value: unknown) => void;
+    apiFetch.mockImplementation((path: string) =>
+      path === '/plugins'
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve({ skills }),
+    );
+    const { box, user, onSend } = setup();
+    await open(user, box);
+    await user.keyboard('notion:tom{Enter}');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(messages.skills.loading)).toBeInTheDocument();
+    await act(async () => answer({ plugins }));
+    await appOption();
+    await user.keyboard('{Enter}');
+    expect(chip('notion:tom-tat')).toBeInTheDocument();
+  });
+
+  it('keeps the own ones and offers a retry when the apps cannot be loaded', async () => {
+    failApps();
+    const { box, user } = setup();
+    await user.type(box, '/');
+    const retry = await screen.findByRole('option', { name: messages.skills.retry });
+    expect(names()).toEqual(['/dich', '/tomtat', messages.skills.retry, messages.skills.createNew]);
+    expect(screen.getByRole('alert')).toHaveTextContent(messages.skills.appsLoadFailed);
+    apiFetch.mockClear();
+    apiFetch.mockImplementation(async () => ({ plugins }));
+    await user.click(retry);
+    expect(await appOption()).toBeInTheDocument();
+    expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(['/plugins']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('while comparing: neither offered nor asked for', async () => {
+    const { box, user } = setup({ comparing: true });
+    await open(user, box);
+    expect(names()).toEqual(['/dich', '/tomtat', messages.skills.createNew]);
+    expect(apiFetch).not.toHaveBeenCalledWith('/plugins');
+  });
+
+  it('switching comparing on takes off one of an app, and keeps the text and an own one', async () => {
+    const { box, user, change } = setup();
+    await user.type(box, '/notion:tom');
+    await appOption();
+    await user.keyboard('{Enter}xin chao');
+    change({ comparing: true });
+    expect(chip('notion:tom-tat')).toBeNull();
+    expect(box).toHaveValue('xin chao');
+    change({ comparing: false });
+    expect(chip('notion:tom-tat')).toBeNull();
+
+    await user.clear(box);
+    await open(user, box, '/di');
+    await user.keyboard('{Enter}');
+    change({ comparing: true });
+    expect(chip('dich')).toBeInTheDocument();
+  });
+
+  it('a text put back while comparing comes without the skill of an app', async () => {
+    const ref = createRef<ComposerHandle>();
+    const { box } = setup({ comparing: true, ref });
+    act(() => ref.current!.putBack('câu cũ', TOM_TAT));
+    expect(box).toHaveValue('câu cũ');
+    expect(chip('notion:tom-tat')).toBeNull();
+    act(() => ref.current!.addSkill('câu cũ', TOM_TAT));
+    expect(chip('notion:tom-tat')).toBeNull();
   });
 });

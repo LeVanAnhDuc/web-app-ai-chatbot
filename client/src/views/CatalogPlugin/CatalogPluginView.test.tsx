@@ -50,6 +50,22 @@ describe('CatalogPluginView', () => {
     expect(screen.getByRole('link', { name: t.title })).toHaveAttribute('href', '/plugins');
   });
 
+  it('lists the skills it brings, above the tools; nothing when there are none', async () => {
+    server.store.packages[0].skills = [
+      { id: 'context7:tra-tai-lieu', description: 'Tra tài liệu rồi trả lời' },
+    ];
+    const { unmount } = renderPage(<CatalogPluginView id="context7" />);
+    const skills = await screen.findByRole('region', { name: 'Skill trong gói' });
+    expect(skills).toHaveTextContent('/context7:tra-tai-lieu');
+    expect(skills).toHaveTextContent('Tra tài liệu rồi trả lời');
+    const tools = screen.getByRole('region', { name: t.tools });
+    expect(skills.compareDocumentPosition(tools)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    unmount();
+    renderPage(<CatalogPluginView id="deepwiki" />);
+    await screen.findByRole('region', { name: t.tools });
+    expect(screen.queryByRole('region', { name: 'Skill trong gói' })).toBeNull();
+  });
+
   it('installs, then leads to the installed app', async () => {
     const { user } = renderPage(<CatalogPluginView id="context7" />);
     await user.click(await screen.findByRole('button', { name: 'Cài Context7' }));

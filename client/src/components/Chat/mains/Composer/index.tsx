@@ -12,21 +12,24 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { MESSAGE_MAX, type Skill } from '@ai-chatbot/shared';
+import { MESSAGE_MAX } from '@ai-chatbot/shared';
 import { SkillDialog } from '@/components/SkillDialog';
 import { Button } from '@/components/ui/button';
 import { formatCount } from '@/libs/formatCount';
-import { matchSkills, slashQuery, useSkills } from '@/hooks/useSkills';
+import {
+  isAppSkill,
+  matchSkills,
+  slashQuery,
+  useCallableSkills,
+  type SkillRef,
+} from '@/hooks/useSkills';
 import { ComposerMenu, type ComposerMenuItem } from '../../components/ComposerMenu';
 import { SkillChipButton } from '../../components/SkillChip';
-import { optionId, SkillMenu, type SkillMenuOption } from '../../components/SkillMenu';
+import { optionId, optionKey, SkillMenu, type SkillMenuOption } from '../../components/SkillMenu';
 
 // 8 lines of the 26px message line height plus the 9px paddings (MASTER "Composer"), then
 // the box scrolls.
 const MAX_HEIGHT_PX = 8 * 26 + 2 * 9;
-
-/** The skill called for one message. */
-export type SkillRef = Pick<Skill, 'id' | 'name'>;
 
 export interface ComposerHandle {
   focus(): void;
@@ -46,6 +49,8 @@ export interface ComposerProps {
   streaming: boolean;
   /** No usable model: sending is off (stopping a running reply is not). */
   disabled: boolean;
+  /** The next message goes to two models, which cannot use apps: no skill of an app either. */
+  comparing?: boolean;
   /** Why nothing can be typed for now, shown in the box. A draft is kept and comes back. */
   locked?: string | null;
   /** What sending would do besides, said above the box. */
@@ -66,6 +71,7 @@ export function Composer({
   onStop,
   streaming,
   disabled,
+  comparing = false,
   locked = null,
   note = null,
   belowSlot,
@@ -87,7 +93,8 @@ export function Composer({
   const [menuForced, setMenuForced] = useState(false);
   // Closed with Escape; stays so until the command is gone.
   const [menuDismissed, setMenuDismissed] = useState(false);
-  const [active, setActive] = useState(0);
+  // By key: the skills of apps may join the list while it is open. Null is the first option.
+  const [active, setActive] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const textarea = useRef<HTMLTextAreaElement | null>(null);
 
@@ -110,6 +117,8 @@ export function Composer({
     setOffered(null);
     if (skill === null && draft.startsWith(offered.text)) setSkill(offered.skill);
   }
+  // However it got here: picked before comparing was switched on, or put back with its text.
+  if (comparing && skill !== null && isAppSkill(skill)) setSkill(null);
 
   useLayoutEffect(() => {
     const el = textarea.current;
@@ -126,17 +135,23 @@ export function Composer({
 
   const query = menuForced ? '' : command === null ? null : slashQuery(command);
   const menuWanted = focused && locked === null && !menuDismissed && query !== null;
-  const skills = useSkills(menuWanted);
-  const found = matchSkills(skills.data ?? [], query ?? '');
-  const loadingSkills = skills.data === undefined && skills.isFetching;
+  const { skills, loading, failed, retry } = useCallableSkills({
+    enabled: menuWanted,
+    withApps: !comparing,
+  });
+  const found = matchSkills(skills, query ?? '');
   // Nothing matches: it is ordinary text (a path, a command of something else).
-  const menuOpen = menuWanted && !(skills.data && query !== '' && found.length === 0);
-  const options: SkillMenuOption[] = skills.data
-    ? [...found.map((s) => ({ kind: 'skill' as const, skill: s })), { kind: 'create' }]
-    : skills.isError && !loadingSkills
-      ? [{ kind: 'retry' }]
-      : [];
-  const activeIndex = Math.min(active, options.length - 1);
+  const menuOpen = menuWanted && (query === '' || found.length > 0 || loading || failed !== null);
+  const options: SkillMenuOption[] = found.map((s) => ({ kind: 'skill', skill: s }));
+  // With nothing found yet, Enter must not land on an option that a skill then takes over.
+  if (found.length > 0 || !loading) {
+    if (failed) options.push({ kind: 'retry' });
+    if (failed !== 'own') options.push({ kind: 'create' });
+  }
+  const activeIndex = Math.max(
+    0,
+    options.findIndex((o) => optionKey(o) === active),
+  );
   const listId = useId();
 
   /**
@@ -156,7 +171,7 @@ export function Composer({
     const nextCommand = commandIn(next, caret);
     setDraft(next);
     setCommand(nextCommand);
-    setActive(0);
+    setActive(null);
     setMenuForced(false);
     if (nextCommand === null) setMenuDismissed(false);
   }
@@ -172,7 +187,7 @@ export function Composer({
 
   function pick(option: SkillMenuOption) {
     if (option.kind === 'skill') putSkill(option.skill);
-    else if (option.kind === 'retry') void skills.refetch();
+    else if (option.kind === 'retry') retry();
     else {
       setMenuForced(false);
       // Cancelling the dialog returns to the text, not to a menu that opens again.
@@ -182,7 +197,7 @@ export function Composer({
   }
 
   function openMenu() {
-    setActive(0);
+    setActive(null);
     setMenuDismissed(false);
     // An empty box starts a command, so that typing filters the list. Any other text stays as
     // it is, also one that looks like a command.
@@ -210,9 +225,9 @@ export function Composer({
       setMenuForced(false);
       setMenuDismissed(true);
     } else if (e.key === 'ArrowDown' && count > 0) {
-      setActive((activeIndex + 1) % count);
+      setActive(optionKey(options[(activeIndex + 1) % count]));
     } else if (e.key === 'ArrowUp' && count > 0) {
-      setActive((activeIndex - 1 + count) % count);
+      setActive(optionKey(options[(activeIndex - 1 + count) % count]));
     } else if ((e.key === 'Enter' || (e.key === 'Tab' && count > 0)) && !e.shiftKey) {
       // Still loading: Enter does nothing rather than send a half-typed command.
       if (count > 0) pick(options[activeIndex]);
@@ -267,9 +282,10 @@ export function Composer({
             id={listId}
             options={options}
             active={activeIndex}
-            loading={loadingSkills}
+            loading={loading}
+            failed={failed}
             below={menuBelow}
-            onActive={setActive}
+            onActive={(option) => setActive(optionKey(option))}
             onPick={pick}
           />
         )}

@@ -70,25 +70,32 @@ describe('tabs', () => {
 
 describe('the marketplace', () => {
   it('shows what an app is and links to the right page', async () => {
+    server.store.packages[0].skills = [{ id: 'context7:tra-tai-lieu', description: 'd' }];
     renderPage(<PluginsView />);
     const context7 = await card('Context7');
-    expect(context7).toHaveTextContent('2 công cụ · không cần đăng nhập');
+    expect(within(context7).getByText('1 skill · không cần đăng nhập')).toBeInTheDocument();
     expect(context7).toHaveTextContent('Tra tài liệu mới nhất');
     expect(within(context7).getByRole('link', { name: 'Chi tiết Context7' })).toHaveAttribute(
       'href',
       '/plugins/catalog/context7',
     );
     const deepwiki = await card('DeepWiki');
+    expect(within(deepwiki).getByText('Không cần đăng nhập')).toBeInTheDocument();
     expect(deepwiki).toHaveTextContent(t.installed);
     expect(within(deepwiki).queryByRole('button')).not.toBeInTheDocument();
     expect(within(deepwiki).getByRole('link')).toHaveAttribute('href', '/plugins/i-deepwiki');
   });
 
   it('an app that needs a login is not installed from here: its page comes first', async () => {
-    server.store.packages = [notionPackage()];
+    const skills = ['a', 'b'].map((name) => ({ id: `notion:${name}`, description: 'd' }));
+    server.store.packages = [
+      { ...notionPackage(), skills },
+      { ...notionPackage(), id: 'linear', name: 'Linear' },
+    ];
     renderPage(<PluginsView />);
     const notion = await card('Notion');
-    expect(notion).toHaveTextContent('2 công cụ · cần đăng nhập');
+    expect(within(notion).getByText('2 skill · cần đăng nhập')).toBeInTheDocument();
+    expect(within(await card('Linear')).getByText('Cần đăng nhập')).toBeInTheDocument();
     expect(within(notion).getByRole('link', { name: 'Cài Notion' })).toHaveAttribute(
       'href',
       '/plugins/catalog/notion',
@@ -219,6 +226,20 @@ describe('the installed apps', () => {
     expect(await screen.findByRole('link', { name: /Notion/ })).toHaveTextContent(t.connectedOn);
     expect(screen.getByRole('link', { name: /Linear/ })).toHaveTextContent(t.connectedOff);
     expect(screen.queryByRole('button', { name: /Kết nối lại/ })).not.toBeInTheDocument();
+  });
+
+  it('says how many skills an app brings, unless it lost its connection', async () => {
+    const skills = [{ id: 'notion:tom-tat', description: 'd' }];
+    server.store.installed = [
+      installedOf({ skills }),
+      notionInstalled({ skills }),
+      { ...notionLost(), id: 'i-lost', name: 'Linear', skills },
+    ];
+    renderPage(<PluginsView />);
+    const row = async (name: RegExp) => screen.findByRole('link', { name });
+    expect(await row(/DeepWiki/)).toHaveTextContent('Đang bật · 1 skill');
+    expect(await row(/Notion/)).toHaveTextContent('Đã kết nối · Đang bật · 1 skill');
+    expect(await row(/Linear/)).not.toHaveTextContent('skill');
   });
 
   it('a lost app says so and is connected again from its row', async () => {

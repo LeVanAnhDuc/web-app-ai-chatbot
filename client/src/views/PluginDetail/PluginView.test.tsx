@@ -43,6 +43,16 @@ describe('PluginView', () => {
     );
   });
 
+  it('lists the skills it brings', async () => {
+    server.store.installed = [
+      installedOf({ skills: [{ id: 'deepwiki:hoi-repo', description: 'Hỏi về một repo' }] }),
+    ];
+    renderPage(<PluginView id="i-deepwiki" />);
+    const skills = await screen.findByRole('region', { name: 'Skill trong gói' });
+    expect(skills).toHaveTextContent('/deepwiki:hoi-repo');
+    expect(skills).toHaveTextContent('Hỏi về một repo');
+  });
+
   it('switches at once, and comes back when that fails', async () => {
     const error = vi.spyOn(toast, 'error');
     const { user } = renderPage(<PluginView id="i-deepwiki" />);

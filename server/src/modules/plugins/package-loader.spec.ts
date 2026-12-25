@@ -244,6 +244,25 @@ describe('loadPackages', () => {
     ]);
   });
 
+  it('loads the skills of the packages of this repo', () => {
+    const skills = loadPackages(MARKETPLACE_DIR).flatMap((p) =>
+      p.skills.map((s) => ({ ...s, id: `${p.id}:${s.name}`, tools: p.tools })),
+    );
+
+    expect(skills.map((s) => s.id)).toEqual([
+      'context7:tra-tai-lieu',
+      'deepwiki:hoi-repo',
+      'linear:tao-cong-viec',
+      'linear:tom-tat-cong-viec',
+      'notion:tim-tai-lieu',
+      'notion:tom-tat',
+    ]);
+    // Tools are named by what they do: the model knows them by other names.
+    for (const { instructions, tools } of skills) {
+      for (const { name } of tools) expect(instructions).not.toContain(name);
+    }
+  });
+
   // A write listed as a read would run without a question (ADR-0017).
   it('asks before whatever the apps with a login can change', () => {
     const rights = loadPackages(MARKETPLACE_DIR)

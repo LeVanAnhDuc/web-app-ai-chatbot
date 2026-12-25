@@ -5,6 +5,7 @@
   "createNew": "Tạo skill mới",
   "loading": "Đang tải skill…",
   "loadFailed": "Không tải được danh sách skill.",
+  "appsLoadFailed": "Không tải được skill của ứng dụng.",
   "retry": "Thử lại",
   "remove": "Bỏ skill /{name}",
   "createTitle": "Tạo skill",

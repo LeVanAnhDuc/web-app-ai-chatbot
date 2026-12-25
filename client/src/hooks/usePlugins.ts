@@ -184,12 +184,16 @@ export function useCatalog() {
   });
 }
 
+export const installedQuery = {
+  queryKey: installedKey,
+  queryFn: async () => (await getInstalledPlugins()).map(withSwitch),
+};
+
 /** The account's apps by name. `enabled` lets a menu wait until it opens. */
 export function useInstalledPlugins(enabled = true) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: installedKey,
-    queryFn: async () => (await getInstalledPlugins()).map(withSwitch),
+    ...installedQuery,
     enabled: enabled && !isSigningOut(qc),
   });
 }

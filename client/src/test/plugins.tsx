@@ -102,7 +102,9 @@ export function fakePlugins() {
     }
     if (init?.method === 'POST') {
       const { catalogId } = JSON.parse(String(init.body)) as { catalogId: string };
-      const { name, description, host, auth } = store.packages.find((p) => p.id === catalogId)!;
+      const { name, description, host, auth, skills } = store.packages.find(
+        (p) => p.id === catalogId,
+      )!;
       const authorizationUrl = auth === 'oauth' ? store.authorizationUrl : undefined;
       const status = authorizationUrl ? 'needs_auth' : 'ready';
       const plugin = installedOf({
@@ -113,6 +115,7 @@ export function fakePlugins() {
         host,
         auth,
         status,
+        skills,
       });
       store.installed = [plugin, ...store.installed]; // by name, as the server does
       return { plugin, authorizationUrl };

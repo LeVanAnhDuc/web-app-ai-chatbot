@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { StrictMode } from 'react';
-import type { CompareEvent, ModelInfo } from '@ai-chatbot/shared';
+import type { CompareEvent, InstalledPlugin, ModelInfo } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/locales/vi';
 import { stopChat } from '@/libs/chatStops';
@@ -40,6 +40,7 @@ vi.mock('sonner', () => ({ toast }));
 
 import { ChatView } from './index';
 import { withUsage } from '@/test/chat';
+import { notionInstalled } from '@/test/plugins';
 
 const t = messages.chat;
 const fetchMock = vi.fn();
@@ -104,6 +105,7 @@ function chatStream(text: string): Response {
 }
 
 type Answer = (init?: RequestInit) => Response | Promise<Response>;
+let plugins: InstalledPlugin[] = [];
 /** What each endpoint answers; a list is used up in turn. */
 let server: { compare: Answer[]; chat: Answer[]; pick: Answer[]; read: Answer };
 
@@ -132,6 +134,7 @@ const pair = (picked: 'l' | 'r' | null = null): ChatMessage[] =>
 
 beforeEach(() => {
   modelsState.models = [A, B, C];
+  plugins = [];
   modelsState.retry.mockReset();
   toast.mockReset();
   toast.error.mockReset();
@@ -142,6 +145,7 @@ beforeEach(() => {
     if (url.endsWith('/chat')) return server.chat.shift()!(init);
     if (url.endsWith('/pick')) return server.pick.shift()!(init);
     if (url.endsWith('/skills')) return json({ skills: [] });
+    if (url.endsWith('/plugins')) return json({ plugins });
     return server.read(init);
   });
   vi.stubGlobal('fetch', withUsage(fetchMock));
@@ -737,6 +741,25 @@ describe('ChatView: comparing two models', () => {
     await waitFor(() => expect(box()).toHaveValue('câu này'));
     // Compare stays on: only the skill was the problem.
     expect(button(t.compareOff)).toBeInTheDocument();
+  });
+
+  it('takes a picked skill of an app off when it is turned on, and offers none', async () => {
+    plugins = [notionInstalled({ skills: [{ id: 'notion:tom-tat', description: 'd' }] })];
+    const { user: u } = setup();
+    await u.type(box(), '/tom');
+    await screen.findByRole('option', { name: /notion:tom-tat/ });
+    await u.type(box(), '{Enter}');
+    const chip = () => screen.queryByRole('button', { name: 'Bỏ skill /notion:tom-tat' });
+    expect(chip()).toBeInTheDocument();
+    await turnOn(u);
+    expect(chip()).toBeNull();
+    await u.type(box(), '/');
+    await screen.findByRole('option', { name: messages.skills.createNew });
+    expect(screen.queryByRole('option', { name: /notion/ })).toBeNull();
+    await u.clear(box());
+    server.compare.push(live().respond);
+    await u.type(box(), 'câu này{Enter}');
+    expect(calls('/chat/compare')[0]).not.toHaveProperty('skillId');
   });
 
   it('busy in another tab: can be asked again', async () => {
