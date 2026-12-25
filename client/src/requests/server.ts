@@ -14,6 +14,8 @@ export type ConversationResult =
       status: 'ok';
       conversation: ConversationSummary;
       project: ProjectRef | null;
+      /** Ids of the apps switched off in it. */
+      pluginsOff: string[];
     } & MessagePage)
   /** 404: absent, deleted or someone else's. The only case that means "gone". */
   | { status: 'gone' }
@@ -39,6 +41,7 @@ export async function getConversation(id: string): Promise<ConversationResult> {
   const data = (await res.json()) as {
     conversation: ConversationSummary;
     project: ProjectRef | null;
+    pluginsOff: string[];
   } & MessagePage;
   return {
     status: 'ok',
@@ -46,6 +49,7 @@ export async function getConversation(id: string): Promise<ConversationResult> {
     messages: data.messages,
     olderCursor: data.olderCursor,
     project: data.project,
+    pluginsOff: data.pluginsOff,
   };
 }
 

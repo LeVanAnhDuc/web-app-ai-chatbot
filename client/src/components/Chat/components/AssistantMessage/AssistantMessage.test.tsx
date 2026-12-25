@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import messages from '@/locales/vi';
 import type { ChatMessage } from '@/libs/chatTransport';
+import { toolPart } from '@/test/chat';
 import { AssistantMessage } from './index';
 
 function msg(
@@ -110,5 +111,57 @@ describe('AssistantMessage', () => {
     const { container } = setup(msg('x'), { provider: null, modelLabel: 'old-model' });
     expect(container.querySelector('[data-rail]')).not.toHaveAttribute('data-provider');
     expect(screen.getByText('old-model')).toBeInTheDocument();
+  });
+
+  describe('with app steps', () => {
+    const parts = (...list: ChatMessage['parts']): ChatMessage => ({ ...msg(''), parts: list });
+    const step = { type: 'step-start' } as const;
+    const say = (text: string) => ({ type: 'text', text }) as const;
+    const dots = (c: HTMLElement) => c.querySelector('[data-thinking-dots]');
+
+    it('shows text and steps in the order they came', () => {
+      const { container } = setup(
+        parts(step, say('Để mình xem.'), toolPart(), step, say('**Xong** rồi.')),
+      );
+      expect(container.querySelector('article')).toHaveTextContent(
+        /Để mình xem\..*DeepWiki · Hỏi về repo.*Xong rồi\./,
+      );
+      expect(container.querySelector('strong')).toHaveTextContent('Xong');
+    });
+
+    it('copies only the text', async () => {
+      const { user } = setup(parts(step, say('Trước'), toolPart(), step, say('Sau')));
+      const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+      await user.click(screen.getByRole('button', { name: messages.chat.copyReply }));
+      expect(writeText).toHaveBeenCalledWith('Trước\n\nSau');
+    });
+
+    it('shows the dots after a finished step, not while one runs or text is coming', () => {
+      const running = toolPart({ toolCallId: 'c2', state: 'input-available', output: undefined });
+      const done = setup(parts(step, say('Xem đã'), toolPart(), step), { streaming: true });
+      expect(dots(done.container)).not.toBeNull();
+      done.unmount();
+      const busy = setup(parts(step, toolPart(), running), { streaming: true });
+      expect(dots(busy.container)).toBeNull();
+      busy.unmount();
+      const writing = setup(parts(step, toolPart(), step, say('Đây')), { streaming: true });
+      expect(dots(writing.container)).toBeNull();
+    });
+
+    it('shows the steps and "Đã dừng" for a stopped answer without text', () => {
+      const { container } = setup({
+        ...parts(step, toolPart({ state: 'output-error', output: undefined, errorText: 'x' })),
+        metadata: { modelId: 'gemini-flash-lite', status: 'stopped' },
+      });
+      expect(screen.getByRole('button', { name: /DeepWiki.*không chạy được/ })).toBeVisible();
+      expect(screen.getByText(messages.chat.stopped)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: messages.chat.copyReply })).toBeNull();
+      expect(dots(container)).toBeNull();
+    });
+
+    it('announces no step by itself', () => {
+      const { container } = setup(parts(step, toolPart()), { streaming: true });
+      expect(container.querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+    });
   });
 });

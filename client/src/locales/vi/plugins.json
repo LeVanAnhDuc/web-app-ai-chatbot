@@ -35,6 +35,12 @@
   "removeTitle": "Gỡ ứng dụng này?",
   "removeBody": "AI sẽ không dùng được {name} nữa. Các cuộc chat cũ không thay đổi.",
   "cancel": "Huỷ",
+  "inChat": "Ứng dụng trong cuộc chat này",
+  "onCount": "{count} đang bật",
+  "notWhileComparing": "Không dùng ứng dụng khi so sánh",
+  "noneUsable": "Các ứng dụng đã cài đang tắt hoặc chưa dùng được.",
+  "loading": "Đang tải…",
+  "add": "Thêm ứng dụng",
   "goneTitle": "Không có ứng dụng này",
   "goneBody": "Ứng dụng có thể đã bị gỡ, hoặc địa chỉ không đúng.",
   "goneAction": "Xem các ứng dụng"

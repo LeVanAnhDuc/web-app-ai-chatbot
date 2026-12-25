@@ -41,6 +41,8 @@ export function createChatTransport(opts: {
   isNew(): boolean;
   /** The project a new conversation is created in. */
   projectId?: string;
+  /** Apps switched off before the conversation exists; asked once per request that may create it. */
+  getPluginsOff?(): string[];
   /**
    * Something the answer depends on is still being saved: the request waits for it, and is
    * not made at all (`NotSentError`) when this resolves false.
@@ -71,6 +73,8 @@ export function createChatTransport(opts: {
         trigger,
       };
       if (body.isNew && opts.projectId) body.projectId = opts.projectId;
+      const pluginsOff = body.isNew ? opts.getPluginsOff?.() : undefined;
+      if (pluginsOff?.length) body.pluginsOff = pluginsOff;
       const last = messages[messages.length - 1];
       if (trigger === 'submit-message' && last?.role === 'user') {
         body.message = {

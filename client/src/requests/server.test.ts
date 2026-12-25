@@ -28,6 +28,7 @@ describe('getConversation', () => {
       messages: [{ id: 'a', role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
       olderCursor: 'c1',
       project: { id: 'p1', name: 'Luận văn' },
+      pluginsOff: ['i1'],
     };
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
 

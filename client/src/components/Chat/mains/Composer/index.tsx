@@ -52,6 +52,7 @@ export interface ComposerProps {
   belowSlot: ReactNode;
   /** Entries of the "+" menu above "Dùng skill", which the composer adds itself. */
   menuItems: ComposerMenuItem[];
+  onMenuOpenChange?(open: boolean): void;
   placeholder?: string;
   /** The box is near the top of the page: the "+" menu and the skill list open under it. */
   menuBelow?: boolean;
@@ -66,6 +67,7 @@ export function Composer({
   locked = null,
   belowSlot,
   menuItems,
+  onMenuOpenChange,
   placeholder,
   menuBelow = false,
 }: ComposerProps) {
@@ -273,6 +275,7 @@ export function Composer({
           ]}
           disabled={locked !== null}
           below={menuBelow}
+          onOpenChange={onMenuOpenChange}
           onPicked={() => textarea.current?.focus()}
         />
         {/* On a phone a chip beside the text would leave it a very narrow column. */}

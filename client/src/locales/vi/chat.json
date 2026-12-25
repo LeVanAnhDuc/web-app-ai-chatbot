@@ -6,6 +6,7 @@
   "composerLabel": "Tin nhắn",
   "composerPlaceholder": "Nhắn tin cho AI…",
   "add": "Thêm",
+  "menuBack": "Quay lại.",
   "send": "Gửi",
   "stop": "Dừng",
   "tooLong": "Tin nhắn quá dài, tối đa {max} ký tự. Hãy rút gọn trước khi gửi.",
@@ -24,6 +25,15 @@
   "usingModel": "Đang dùng {model}",
   "messages": "Cuộc trò chuyện",
   "unanswered": "Chưa có câu trả lời",
+  "step": {
+    "app": "Ứng dụng",
+    "running": "đang chạy",
+    "failed": "không chạy được",
+    "sent": "Đã gửi",
+    "received": "Đã nhận",
+    "nothing": "Không có dữ liệu",
+    "noResult": "Ứng dụng không trả về kết quả."
+  },
   "compare": "So sánh 2 model",
   "compareHint": "Hỏi một lần, nhận hai câu trả lời",
   "compareIsOn": "Đang bật. Chọn hai model ở dưới ô chat.",

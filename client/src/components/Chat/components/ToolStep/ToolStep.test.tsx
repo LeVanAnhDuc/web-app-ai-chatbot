@@ -1,0 +1,90 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { DynamicToolUIPart } from 'ai';
+import { NextIntlClientProvider } from 'next-intl';
+import { describe, expect, it } from 'vitest';
+import messages from '@/locales/vi';
+import { toolPart } from '@/test/chat';
+import { ToolStep } from './index';
+
+function setup(part: DynamicToolUIPart, streaming = false) {
+  const { container } = render(
+    <NextIntlClientProvider locale="vi" messages={messages}>
+      <ToolStep part={part} streaming={streaming} />
+    </NextIntlClientProvider>,
+  );
+  return { container, row: screen.getByRole('button'), user: userEvent.setup({ delay: null }) };
+}
+
+describe('ToolStep', () => {
+  it('names the app and the tool, and nothing more once it is done', () => {
+    const { row } = setup(toolPart());
+    expect(row).toHaveTextContent(/^DeepWiki · Hỏi về repo$/);
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Đã gửi')).toBeNull();
+  });
+
+  it.each(['input-streaming', 'input-available'] as const)('says that it runs (%s)', (state) => {
+    const { row } = setup(toolPart({ state, output: undefined }), true);
+    expect(row).toHaveTextContent(/^DeepWiki · Hỏi về repo · đang chạy$/);
+  });
+
+  it('says that it failed, and never shows the text meant for the model', async () => {
+    const { row, user, container } = setup(
+      toolPart({ state: 'output-error', output: undefined, errorText: 'Stopped before it' }),
+    );
+    expect(row).toHaveTextContent(/^DeepWiki · Hỏi về repo · không chạy được$/);
+    await user.click(row);
+    expect(container).toHaveTextContent('Ứng dụng không trả về kết quả.');
+    expect(container).not.toHaveTextContent('Stopped');
+  });
+
+  it('counts as failed when the answer ended while it was running', () => {
+    const { row } = setup(toolPart({ state: 'input-available', output: undefined }), false);
+    expect(row).toHaveTextContent(/không chạy được$/);
+  });
+
+  it('opens to what was sent and received, and closes again', async () => {
+    const { row, user } = setup(
+      toolPart({ input: { repoName: 'vercel/ai', options: { deep: true }, limit: 3 } }),
+    );
+    await user.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Đã gửi')).toBeInTheDocument();
+    expect(screen.getByText('repoName: vercel/ai')).toBeInTheDocument();
+    expect(screen.getByText('options: {"deep":true}')).toBeInTheDocument();
+    expect(screen.getByText('limit: 3')).toBeInTheDocument();
+    // A long result scrolls inside, also by keyboard.
+    const received = screen.getByRole('group', { name: 'Đã nhận' });
+    expect(received).toHaveTextContent('Câu trả lời của repo');
+    expect(received).toHaveAttribute('tabindex', '0');
+    await user.click(row);
+    expect(screen.queryByText('Đã gửi')).toBeNull();
+  });
+
+  it('keeps markdown and HTML as plain text', async () => {
+    const { container, row, user } = setup(
+      toolPart({ input: { q: '**a** <img src=x>' }, output: '# Tiêu đề\n<b>đậm</b>' }),
+    );
+    await user.click(row);
+    expect(container).toHaveTextContent('q: **a** <img src=x>');
+    expect(container).toHaveTextContent('# Tiêu đề <b>đậm</b>');
+    expect(container.querySelector('img, h1, h2, b')).toBeNull();
+  });
+
+  it('still says something without the names or the input', async () => {
+    const { row, user } = setup(
+      toolPart({
+        state: 'input-streaming',
+        toolMetadata: undefined,
+        input: undefined,
+        output: undefined,
+      }),
+      true,
+    );
+    expect(row).toHaveTextContent(/^Ứng dụng · đang chạy$/);
+    await user.click(row);
+    expect(screen.getByText('Không có dữ liệu')).toBeInTheDocument();
+    expect(screen.queryByText('Đã nhận')).toBeNull();
+  });
+});

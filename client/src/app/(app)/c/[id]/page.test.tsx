@@ -47,6 +47,7 @@ describe('/c/[id] page', () => {
       messages,
       olderCursor: 'c1',
       project: { id: 'p1', name: 'Luận văn' },
+      pluginsOff: ['i1'],
     });
     const element = (await ConversationPage({ params })) as {
       type: unknown;
@@ -61,6 +62,7 @@ describe('/c/[id] page', () => {
       initialMessages: messages,
       initialOlderCursor: 'c1',
       project: { id: 'p1', name: 'Luận văn' },
+      initialPluginsOff: ['i1'],
       isNew: false,
     });
   });
