@@ -23,6 +23,34 @@ export function isPickable(answer: { status: AssistantMetadata['status']; text: 
   return answer.status !== 'error' && answer.text.length > 0;
 }
 
+/** The `toolMetadata` of every tool part: what the user is shown about the tool. */
+export interface ToolStepInfo {
+  pluginId: string;
+  /** The name of the app. */
+  plugin: string;
+  label: string;
+  access: 'read' | 'write' | 'delete';
+}
+
+/**
+ * The text of a message: neighbouring text parts as they are, a blank line where a tool or a
+ * step separates them.
+ */
+export function partsText(parts: { type: string; text?: string }[]): string {
+  let out = '';
+  let apart = false;
+  for (const part of parts) {
+    if (part.type !== 'text') {
+      apart = true;
+    } else if (part.text) {
+      if (apart && out) out += '\n\n';
+      out += part.text;
+      apart = false;
+    }
+  }
+  return out;
+}
+
 /** A user message carries it only when a skill was used; its instructions never leave the server. */
 export interface UserMetadata {
   skillName?: string;

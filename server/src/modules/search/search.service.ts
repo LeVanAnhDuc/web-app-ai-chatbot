@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { partsText } from '@ai-chatbot/shared';
 import type { ProjectRef, SearchHit, SearchPage } from '@ai-chatbot/shared';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
@@ -219,7 +220,7 @@ function titleHit(row: TitleRow, terms: string[]): SearchHit {
 }
 
 function messageHit(row: MessageRow, terms: string[]): SearchHit {
-  const text = row.parts.map((p) => p.text ?? '').join('');
+  const text = partsText(row.parts);
   const snippet = makeSnippet(text, terms);
   return {
     kind: 'message',

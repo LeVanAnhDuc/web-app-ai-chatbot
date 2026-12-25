@@ -17,14 +17,14 @@ import { isUuid } from '../../common/validation/uuid.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { nextUtcMidnight, pacificDay, utcDay } from './days.js';
 
-/** What one model call used. */
+/** What one answer used, in one model call or in several. */
 export interface CallUsage {
   inputTokens: number;
   outputTokens: number;
   /** Goes to the user's counter. */
   charged: boolean;
-  /** Counts as a request to the provider. */
-  requested: boolean;
+  /** Requests the provider counts: one for each step of an answer with tools. */
+  requests: number;
 }
 
 export interface UsageEntry {
@@ -284,15 +284,15 @@ export class UsageService {
   }
 
   /**
-   * Adds one model call to the counters. Never throws: a count that is lost must
+   * Adds one answer, all its model calls together, to the counters. Never throws: a count that is lost must
    * not break an answer. The two counters fail apart, so the key's usage is kept
    * even when the account was deleted meanwhile.
    */
   async record(entry: UsageEntry): Promise<void> {
-    const { charged, requested } = entry.usage;
+    const { charged, requests } = entry.usage;
     await Promise.all([
       charged && this.counting(this.addToUser(entry)),
-      requested && this.counting(this.addToProvider(entry)),
+      requests > 0 && this.counting(this.addToProvider(entry)),
     ]);
   }
 
@@ -327,7 +327,7 @@ export class UsageService {
       provider === 'gemini' ? pacificDay(startedAt) : utcDay(startedAt);
     await this.prisma.$executeRaw`
       INSERT INTO "ProviderUsageDaily" AS t ("modelId", day, requests, tokens)
-      VALUES (${modelId}, ${day}::date, 1,
+      VALUES (${modelId}, ${day}::date, ${usage.requests}::int,
         ${usage.inputTokens + usage.outputTokens}::bigint)
       ON CONFLICT ("modelId", day) DO UPDATE SET
         requests = t.requests + EXCLUDED.requests,

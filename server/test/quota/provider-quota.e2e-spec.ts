@@ -42,7 +42,7 @@ describe.skipIf(!hasDb)('provider quotas (DB)', () => {
         inputTokens: 5,
         outputTokens: 7,
         charged: false,
-        requested: true,
+        requests: 1,
       },
     });
     const read = async (now: Date) =>

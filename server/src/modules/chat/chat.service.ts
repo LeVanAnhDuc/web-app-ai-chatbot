@@ -80,8 +80,8 @@ export class ChatService {
   ) {}
 
   /** Test-only: shorten the provider timeouts; no argument restores the defaults. */
-  setTimeoutsForTests(timeouts?: ChatTimeouts): void {
-    this.timeouts = timeouts ?? DEFAULT_TIMEOUTS;
+  setTimeoutsForTests(timeouts?: Partial<ChatTimeouts>): void {
+    this.timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
   }
 
   /**
@@ -441,6 +441,8 @@ export class ChatService {
           part.type === 'start' ? { modelId: turn.modelId } : undefined,
         // Only the code leaves the server: no provider text, no key.
         onError: (error) => mapProviderError(error),
+        // Those of a tool are the text the model was given, as it is stored.
+        redactToolErrors: false,
       }),
     }).catch(() => undefined);
 

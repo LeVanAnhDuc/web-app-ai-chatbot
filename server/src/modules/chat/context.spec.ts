@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UIMessage } from 'ai';
+import type { AnswerPart } from './answer-parts.js';
 import { buildContext } from './context.js';
 
 function msg(
@@ -90,5 +91,65 @@ describe('buildContext', () => {
 
   it('returns an empty array for an empty history', () => {
     expect(buildContext([], 100)).toEqual([]);
+  });
+
+  describe('with tool activity', () => {
+    const look = (output: string, input: unknown = {}): AnswerPart => ({
+      type: 'dynamic-tool',
+      toolName: 'look',
+      toolCallId: 'c1',
+      state: 'output-available',
+      input,
+      output,
+    });
+    const withTool = (
+      id: string,
+      part: AnswerPart,
+      status: 'complete' | 'stopped' | 'error' = 'complete',
+    ): UIMessage => ({
+      ...msg(id, 'assistant', '', status),
+      parts: [{ type: 'step-start' }, part],
+    });
+
+    it.each(['complete', 'stopped', 'error'] as const)(
+      'keeps a %s answer without text',
+      (status) => {
+        const history = [
+          msg('1', 'user', 'question'),
+          withTool('2', look('found'), status),
+          msg('3', 'user', 'follow up'),
+        ];
+        expect(buildContext(history, 1_000).map((m) => m.id)).toEqual([
+          '1',
+          '2',
+          '3',
+        ]);
+      },
+    );
+
+    it('cuts each result to 2 000 characters and counts what is left', () => {
+      const history = [
+        msg('1', 'user', 'q'),
+        withTool('2', look('r'.repeat(16_000))),
+        msg('3', 'user', 'f'),
+      ];
+      // 1 + 1 + the arguments '{}' + the cut result.
+      const context = buildContext(history, 2_004);
+      expect(context).toHaveLength(3);
+      const { output } = context[1]!.parts[1] as { output: string };
+      expect(output).toHaveLength(2_000);
+      expect(buildContext(history, 2_003).map((m) => m.id)).toEqual(['3']);
+      // The history itself is not touched.
+      expect(JSON.stringify(history[1])).toContain('r'.repeat(16_000));
+    });
+
+    it('counts the arguments', () => {
+      const history = [
+        msg('1', 'user', 'q'),
+        withTool('2', look('', { q: 'a'.repeat(500) })),
+        msg('3', 'user', 'f'),
+      ];
+      expect(buildContext(history, 500).map((m) => m.id)).toEqual(['3']);
+    });
   });
 });

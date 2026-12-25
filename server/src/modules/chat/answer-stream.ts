@@ -1,7 +1,13 @@
 import type { Logger } from '@nestjs/common';
-import { streamText } from 'ai';
-import type { ModelMessage, TextStreamPart, ToolSet } from 'ai';
+import { isStepCount, streamText } from 'ai';
+import type {
+  LanguageModelUsage,
+  ModelMessage,
+  TextStreamPart,
+  ToolSet,
+} from 'ai';
 import type { Response } from 'express';
+import { partsText } from '@ai-chatbot/shared';
 import type { ErrorCode } from '@ai-chatbot/shared';
 import {
   mapProviderError,
@@ -10,18 +16,35 @@ import {
 import type { StoredAssistant } from '../conversations/conversations.service.js';
 import { estimateTokens } from '../usage/estimate.js';
 import type { CallUsage } from '../usage/usage.service.js';
+import {
+  recordTool,
+  settleTools,
+  toStreamPart,
+  valueText,
+} from './answer-parts.js';
+import type { AnswerPart } from './answer-parts.js';
+import { fitResults, resultText } from './context.js';
 
 export interface ChatTimeouts {
-  /** No text this long after the call started -> PROVIDER_TIMEOUT (NFR-REL-01). */
+  /**
+   * No text and no tool call this long after a model call started ->
+   * PROVIDER_TIMEOUT (NFR-REL-01).
+   */
   firstTextMs: number;
   /** The whole answer may not take longer than this -> PROVIDER_TIMEOUT. */
   totalMs: number;
+  /** The same for an answer that may use tools. */
+  totalWithToolsMs: number;
 }
 
 export const DEFAULT_TIMEOUTS: ChatTimeouts = {
   firstTextMs: 30_000,
   totalMs: 120_000,
+  totalWithToolsMs: 240_000,
 };
+
+/** Steps that may use tools; the call after them has to conclude. */
+const TOOL_STEPS = 8;
 
 /** Abort reason of a client hang-up: a stop, never an error. */
 export const CLIENT_STOP = 'stopped';
@@ -29,73 +52,96 @@ const ABORTED = Symbol('aborted');
 
 export type Part = TextStreamPart<ToolSet>;
 
-/** One call of one model. */
+/** One answer of one model: a single call, or several when it has tools. */
 export interface ModelCall {
   modelId: string;
   model: Parameters<typeof streamText>[0]['model'];
   messages: ModelMessage[];
   /** The system prompt; undefined sends none. */
   instructions: string | undefined;
+  /**
+   * Only `dynamicTool`s; undefined runs one plain call. What `execute` throws is
+   * told to the model and shown to the user as it is: throw nothing but safe text.
+   */
+  tools?: ToolSet;
 }
 
 /** How an answer ended, ready to be stored. */
-export type AnswerEnd = Pick<StoredAssistant, 'text' | 'status' | 'errorCode'>;
+export type AnswerEnd = Pick<
+  StoredAssistant,
+  'text' | 'status' | 'errorCode'
+> & { parts: AnswerPart[] };
 
 /** The client already hung up: 'close' has fired and will not fire again. */
 export function hungUp(res: Response): boolean {
   return res.destroyed || res.writableEnded;
 }
 
-type FinishPart = Extract<Part, { type: 'finish' }>;
+/** One request to the provider. */
+interface Step {
+  messages: ModelMessage[];
+  /** The text and tool arguments that came back. */
+  output: string;
+  /** What the provider reported, if it got that far. */
+  usage?: Pick<LanguageModelUsage, 'inputTokens' | 'outputTokens'>;
+}
 
-/** The text a call sends to the model: the system prompt and every message. */
-function inputText({ instructions = '', messages }: ModelCall): string {
-  const texts = messages.map(({ content }) =>
-    typeof content === 'string'
-      ? content
-      : content.map((p) => (p.type === 'text' ? p.text : '')).join(''),
-  );
-  return instructions + texts.join('');
+/** jsonb rejects U+0000 and lone surrogates: without this the answer is lost. */
+const storableText = (text: string) =>
+  text.replaceAll('\u0000', '').toWellFormed();
+
+/** Everything of the messages that a model reads. */
+function inputText(messages: ModelMessage[]): string {
+  return messages
+    .map(({ content }) =>
+      typeof content === 'string'
+        ? content
+        : content
+            .map((p) => {
+              if (p.type === 'text') return p.text;
+              if (p.type === 'tool-call') return valueText(p.input);
+              return p.type === 'tool-result' ? resultText(p) : '';
+            })
+            .join(''),
+    )
+    .join('');
 }
 
 /**
- * What a call counts for (design usage §3): the provider's own numbers when it
- * gave any, else an estimate - except that a failure without text costs the user
- * nothing, and a 429 without text did not even use up a request.
+ * What an answer counts for (design usage §3): of each step the provider's own
+ * numbers when it gave any, else an estimate - except that a failure without
+ * output costs the user nothing, and a first call refused with 429 did not even
+ * use up a request.
  */
 function usageOf(
-  call: ModelCall,
-  end: AnswerEnd,
-  finish: FinishPart | undefined,
+  instructions = '',
+  steps: Step[],
+  end: Pick<AnswerEnd, 'status' | 'errorCode'>,
 ): CallUsage {
   const reported = (n: number | undefined) =>
     n !== undefined && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
-  const input = reported(finish?.totalUsage.inputTokens);
-  const output = reported(finish?.totalUsage.outputTokens);
-  if (
-    end.status === 'error' &&
-    end.text === '' &&
-    input === undefined &&
-    output === undefined
-  ) {
-    return {
-      inputTokens: 0,
-      outputTokens: 0,
-      charged: false,
-      requested: end.errorCode !== 'PROVIDER_RATE_LIMITED',
-    };
+  const sum = { inputTokens: 0, outputTokens: 0, charged: false };
+  for (const step of steps) {
+    const input = reported(step.usage?.inputTokens);
+    const output = reported(step.usage?.outputTokens);
+    const text = storableText(step.output);
+    const failed = end.status === 'error' && step === steps.at(-1);
+    if (failed && !text && input === undefined && output === undefined) {
+      continue;
+    }
+    sum.inputTokens +=
+      input ?? estimateTokens(instructions + inputText(step.messages));
+    sum.outputTokens += output ?? estimateTokens(text);
+    sum.charged = true;
   }
-  return {
-    inputTokens: input ?? estimateTokens(inputText(call)),
-    outputTokens: output ?? estimateTokens(end.text),
-    charged: true,
-    requested: true,
-  };
+  const refused = !sum.charged && end.errorCode === 'PROVIDER_RATE_LIMITED';
+  return { ...sum, requests: refused ? 0 : steps.length };
 }
 
 /**
- * Runs one model call to its end and never throws: a failure, a timeout and a
- * stop (`abort` with CLIENT_STOP) are all ways to end. Every part goes to `emit`
+ * Runs one answer to its end and never throws: a failure, a timeout and a stop
+ * (`abort` with CLIENT_STOP) are all ways to end. A failed tool is not: the model
+ * is told and goes on. Every part goes to `emit`
  * as it arrives, except the one that tells the client how it ended: `last`, a
  * `finish` or an `error`, is handed back, for a caller that sends it only once the
  * answer is stored and counted (invariant 23). A stop has none.
@@ -116,16 +162,28 @@ export async function runAnswer(
   // user would pay for an answer nobody asked for any more.
   if (signal.aborted) {
     return {
+      parts: [],
       text: '',
       status: 'stopped',
       usage: {
         inputTokens: 0,
         outputTokens: 0,
         charged: false,
-        requested: false,
+        requests: 0,
       },
     };
   }
+
+  const { tools } = call;
+  // A plain call is its only step; with tools each one is added as it starts.
+  const steps: Step[] = tools ? [] : [{ messages: call.messages, output: '' }];
+
+  const timeoutAbort = () => abort.abort(PROVIDER_TIMEOUT_REASON);
+  let firstTextTimer: NodeJS.Timeout | undefined;
+  const awaitFirstText = () => {
+    clearTimeout(firstTextTimer);
+    firstTextTimer = setTimeout(timeoutAbort, opts.timeouts.firstTextMs);
+  };
 
   const result = streamText({
     model: call.model,
@@ -137,37 +195,107 @@ export async function runAnswer(
     maxRetries: 0,
     // The default handler prints the raw provider error (NFR-SEC-02).
     onError: () => undefined,
+    ...(tools && {
+      tools,
+      stopWhen: [
+        isStepCount(TOOL_STEPS + 1),
+        // Else a call that failed after a broken tool call would be followed up.
+        ({ steps: done }) => done.at(-1)?.finishReason === 'error',
+      ],
+      prepareStep: ({ stepNumber, messages, initialMessages }) => {
+        // The user left while the last tool ran: no call nobody waits for.
+        signal.throwIfAborted();
+        const sent = fitResults(messages, initialMessages.length);
+        steps.push({ messages: sent, output: '' });
+        awaitFirstText();
+        return {
+          messages: sent,
+          // The tools stay listed: some providers refuse a history of tool calls
+          // without them.
+          ...(stepNumber >= TOOL_STEPS ? { toolChoice: 'none' as const } : {}),
+        };
+      },
+      // Known before the tools run, so a stop during one counts the real numbers.
+      onLanguageModelCallEnd: ({ usage }) => {
+        steps.at(-1)!.usage = usage;
+      },
+    }),
   });
 
-  const timeoutAbort = () => abort.abort(PROVIDER_TIMEOUT_REASON);
-  const firstTextTimer = setTimeout(timeoutAbort, opts.timeouts.firstTextMs);
-  const totalTimer = setTimeout(timeoutAbort, opts.timeouts.totalMs);
+  awaitFirstText();
+  const totalTimer = setTimeout(
+    timeoutAbort,
+    tools ? opts.timeouts.totalWithToolsMs : opts.timeouts.totalMs,
+  );
 
   const aborted = new Promise<typeof ABORTED>((resolve) => {
     signal.addEventListener('abort', () => resolve(ABORTED), { once: true });
   });
 
-  let text = '';
+  const parts: AnswerPart[] = [];
+  /** The step being read; the SDK may already be at the next one. */
+  let reading = 0;
+  const received = (output: string) => {
+    const step = steps[reading];
+    if (step) step.output += output;
+    if (reading === steps.length - 1) clearTimeout(firstTextTimer);
+  };
   let failure: { error: unknown } | undefined;
-  let finish: FinishPart | undefined;
+  let finish: Part | undefined;
   const reader = result.stream.getReader();
   try {
     for (;;) {
       const next = await Promise.race([reader.read(), aborted]);
       if (next === ABORTED || next.done) break;
       const part = next.value;
-      if (part.type === 'text-delta') {
-        if (part.text.length > 0) {
-          text += part.text;
-          clearTimeout(firstTextTimer);
+      switch (part.type) {
+        case 'start-step':
+          parts.push({ type: 'step-start' });
+          emit(part);
+          break;
+        case 'text-delta':
+          if (part.text.length > 0) {
+            received(part.text);
+            const open = parts.at(-1);
+            if (open?.type === 'text') open.text += part.text;
+            else parts.push({ type: 'text', text: part.text });
+          }
+          emit(part);
+          break;
+        // The browser hears of a tool once its arguments are complete.
+        case 'tool-input-start':
+          if (tools) received('');
+          break;
+        case 'tool-input-delta':
+        case 'tool-input-end':
+          break;
+        case 'tool-call':
+        case 'tool-result':
+        case 'tool-error': {
+          // Without tools a call is the model's invention, not activity.
+          if (!tools) break;
+          if (part.type === 'tool-call') received(valueText(part.input));
+          if (part.type === 'tool-result' && part.preliminary) break;
+          const tool = recordTool(parts, part);
+          if (tool) emit(toStreamPart(tool));
+          break;
         }
-        emit(part);
-      } else if (part.type === 'error') {
-        failure = { error: part.error };
-      } else if (part.type === 'finish') {
-        finish = part;
-      } else if (part.type !== 'abort') {
-        emit(part);
+        case 'finish-step': {
+          const step = steps[reading++];
+          if (step) step.usage = part.usage;
+          emit(part);
+          break;
+        }
+        case 'error':
+          failure = { error: part.error };
+          break;
+        case 'finish':
+          finish = part;
+          break;
+        case 'abort':
+          break;
+        default:
+          emit(part);
       }
     }
   } catch (error) {
@@ -177,6 +305,11 @@ export async function runAnswer(
   }
   clearTimeout(firstTextTimer);
   clearTimeout(totalTimer);
+
+  for (const tool of settleTools(parts)) emit(toStreamPart(tool));
+  for (const part of parts) {
+    if (part.type === 'text') part.text = storableText(part.text);
+  }
 
   let status: StoredAssistant['status'];
   let errorCode: ErrorCode | undefined;
@@ -204,14 +337,14 @@ export async function runAnswer(
   }
 
   const end: AnswerEnd = {
-    // jsonb rejects U+0000 and lone surrogates: without this the answer is lost.
-    text: text.replaceAll('\u0000', '').toWellFormed(),
+    parts,
+    text: partsText(parts),
     status,
     ...(errorCode ? { errorCode } : {}),
   };
   return {
     ...end,
-    usage: usageOf(call, end, finish),
+    usage: usageOf(call.instructions, steps, end),
     ...(last ? { last } : {}),
   };
 }

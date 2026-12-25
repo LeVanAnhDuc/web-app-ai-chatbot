@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEARCH_QUERY_MAX, TITLE_MAX, cleanSearchQuery, isPickable, makeTitle } from './chat';
+import { SEARCH_QUERY_MAX, TITLE_MAX, cleanSearchQuery, isPickable, makeTitle, partsText } from './chat';
 
 describe('makeTitle', () => {
   it('trims and collapses whitespace', () => {
@@ -55,5 +55,36 @@ describe('isPickable', () => {
     expect(isPickable({ status: 'error', text: 'a' })).toBe(false);
     expect(isPickable({ status: 'complete', text: '' })).toBe(false);
     expect(isPickable({ status: 'stopped', text: '' })).toBe(false);
+  });
+});
+
+describe('partsText', () => {
+  const text = (t: string) => ({ type: 'text', text: t });
+
+  it('joins neighbouring texts as they are', () => {
+    expect(partsText([text('a'), text('b')])).toBe('ab');
+  });
+
+  it('puts a blank line between texts that a tool or a step separates', () => {
+    expect(
+      partsText([
+        { type: 'step-start' },
+        text('a'),
+        { type: 'dynamic-tool' },
+        { type: 'step-start' },
+        text('b'),
+      ]),
+    ).toBe('a\n\nb');
+  });
+
+  it('puts none before the first or after the last text, nor around an empty one', () => {
+    const tool = { type: 'dynamic-tool' };
+    expect(partsText([tool, text('a'), tool, text(''), tool])).toBe('a');
+    expect(partsText([tool])).toBe('');
+    expect(partsText([])).toBe('');
+  });
+
+  it('reads no other part, even one that has a text', () => {
+    expect(partsText([{ type: 'reasoning', text: 'x' }, text('a')])).toBe('a');
   });
 });
