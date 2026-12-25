@@ -2,7 +2,7 @@
 
 > **Trả lời:** Sửa gì thì hệ thống sai **âm thầm** — test vẫn xanh mà kết quả vẫn sai?
 > **Trạng thái:** 🟡 mặc định đề xuất, chưa rà theo dự án
-> **Cập nhật:** 2026-12-24 · commit —
+> **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** phát hiện một bất biến mới — thường là ngay sau khi ai đó vừa phá nó
 
 <!-- CÁCH ĐIỀN
@@ -48,3 +48,6 @@ KHÔNG chứa: quy ước format/naming (-> lint config), kiến trúc (-> archi
 | 24 | Kiểm trần (`assertWithinQuota`) chạy **trước mọi lệnh ghi** của lượt, với cùng `startedAt` mà `record` dùng | Hết trần mà tin đang sửa đã bị xoá, hoặc để lại cuộc chat không có câu trả lời; kiểm một ngày mà tính vào ngày khác quanh 00:00 UTC |
 | 25 | Mọi route dưới `/admin` có **cả hai** guard theo thứ tự `AccessGuard`, `AdminGuard`. Guard gắn trên từng controller, không phải toàn cục (ADR-0013) | Controller admin mới quên một guard thì người dùng thường đọc và đổi được dữ liệu của mọi tài khoản — test của các route cũ vẫn xanh |
 | 26 | `ProviderUsageDaily.day` là ngày theo **múi giờ của nhà cung cấp** (Gemini: giờ Pacific, còn lại UTC), lúc ghi (`UsageService.record`) và lúc đọc (adapter) phải cùng một cách tính (ADR-0014) | Số "còn lại" sai vài giờ mỗi ngày — ngoài khung giờ lệch thì vẫn đúng nên test không bắt được |
+| 27 | Đọc hay ghi của một công cụ lấy từ **`plugin.json` của gói**, không từ `annotations` mà server MCP tự khai (ADR-0017) | Ứng dụng tự khai "chỉ đọc" cho công cụ ghi thì chạy không ai hỏi — câu trả lời vẫn đúng nên không ai thấy lỗi |
+| 28 | Mọi request tới ứng dụng ngoài đi qua `McpClientService`, và mỗi lần chạy công cụ gửi `tools/call` **đúng một lần**, không tự thử lại | Mất chặn địa chỉ nội bộ và giới hạn dung lượng; hoặc một việc ghi ở ứng dụng ngoài bị làm nhiều lần |
+| 29 | Tham số và kết quả công cụ chỉ nằm trong `Message.parts`: không vào `searchText` (dùng `partsText`), không vào log, không hiện lỗi thô của ứng dụng cho người dùng | Dữ liệu lấy từ ứng dụng ngoài lọt vào tìm kiếm hoặc log |

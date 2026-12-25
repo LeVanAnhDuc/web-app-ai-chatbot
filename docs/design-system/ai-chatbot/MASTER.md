@@ -131,7 +131,7 @@ This is the one bold thing. Everything around it stays neutral.
 ### Composer
 White surface, `--radius-xl`, `--shadow-float`, 1px `--color-input-border`. One row, 58px min height, 6px padding: a round 44px "+" button, the textarea, the action button — both buttons stay at the bottom while the textarea grows to 8 lines, then it scrolls.
 - **Action button:** only there when there is text to send, or while a reply streams (then it is stop, even with an empty box).
-- **"+" menu:** opens upward, 280px, items are icon + label + a small muted hint. Holds everything that is about the next message and is not text.
+- **"+" menu:** opens upward, 280px, items are icon + label + a small muted hint. Holds everything that is about the next message and is not text. "Ứng dụng" opens a second step inside the same menu: a back row with the title, one switch per app, then "Thêm ứng dụng"; a switch does not close it.
 - **Model picker:** exactly one (two while comparing, see below), below the box, right-aligned, at every width. The top bar holds the conversation title; below 1024px also a 44px new-chat icon button at its right end.
 
 - **Locked:** while two answers run or wait for a pick the box is read-only and its placeholder says "Chọn một câu trả lời để chat tiếp"; "+" is disabled. The draft is hidden, not lost.
@@ -154,6 +154,12 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 - Assistant: no bubble, full column width, provider rail on the left, actions (copy, regenerate) under the reply in muted icon buttons.
 - Code block: `#F5F6F8` bg, `--radius-md`, JetBrains Mono 14/22, header row with language + copy button.
 
+### App tile, card and tool step
+- **Tile:** 40px square, `--radius-sm`, 1px border, `--color-background`, the first letter of the app in 600. No logos.
+- **Card** (marketplace): white, 1px border, `--radius-md`; tile, name 16/600, one `--text-xs` muted line, description, then ghost "Chi tiết" at the left and "Cài" or "Đã cài" with a check at the right. Two columns where the list is wide enough, one on phones.
+- **Installed row:** tile, name, state in words ("Đang bật" / "Đang tắt"), switch, chevron. The whole row is the link; the switch sits above it.
+- **Tool step** (in an answer, where it happened): a 44px muted row that is a button, with the app, what it does and its state in words; it opens to what was sent and what came back. Never the app's raw error.
+
 ### Error panel (inline, under the failed reply)
 `--color-destructive-tint` bg, 1px `--color-destructive` left border, destructive text for the title, foreground for the body, ghost "Thử lại" button. States what happened and what to do — no apology.
 
@@ -165,6 +171,7 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 "Cuộc chat mới" is a row, not a button: no background, no border; hover and selected (on an empty new chat) use the same states as history rows.
 "Tìm kiếm" is the row under it, same style; it opens the search dialog and is never selected.
 "Project" (folder icon) is the row under that, same style; selected on the project pages and in every chat of a project.
+"Ứng dụng" (grid icon) is the row under that, same style; selected on every `/plugins` page.
 
 ### Scrollbar
 Lists in the sidebar, drawer and dialogs use the class `scrollbar-edge`: 6px, `--color-scrollbar` thumb, no track, at the very edge of the container. The list has 8px left padding and 2px right padding, so rows keep equal 8px gutters and the scrollbar never covers one. Do not use Tailwind's `scrollbar-thin` for this: it sets `scrollbar-width`, which makes Chrome ignore the 6px rules.

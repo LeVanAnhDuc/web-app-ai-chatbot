@@ -17,6 +17,7 @@ chat, and conversation history — are done.
 - Long conversations open on the newest messages and load older ones as you scroll up; a link can open one at a given message.
 - Edit a sent message and ask again: everything after it is replaced by the new answer.
 - Daily token limits per model: everyone sees their own usage; admins set limits, manage roles and watch what is left of the provider keys.
+- Install apps from a built-in marketplace (Context7, DeepWiki) and let the AI look things up in them while it answers, step by step.
 
 ## Setup
 

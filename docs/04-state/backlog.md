@@ -2,7 +2,7 @@
 
 > **Trả lời:** Đang làm gì, tiếp theo làm gì, và đang nợ những gì?
 > **Trạng thái:** 🟡 một phần
-> **Cập nhật:** 2026-12-24 · commit —
+> **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** bắt đầu/kết thúc một việc · brainstorm ra việc mới · cố ý đi đường tắt
 
 <!-- CÁCH ĐIỀN
@@ -18,32 +18,13 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-**Mức dùng và quản trị** (nhánh `feat/usage`, `docs/specs/usage/design.md`, FR-21…25): code xong, đã review cả nhánh
-và không còn điểm bắt buộc sửa. **Còn lại: merge vào `main`.** Làm tiếp ở máy khác:
+**Ứng dụng** (`docs/specs/plugins/design.md`, FR-26…32), ba phần, mỗi phần một kế hoạch và một Pull Request:
 
-*Trước khi merge*
+- [x] Phần 1: chợ, gói không cần đăng nhập (Context7, DeepWiki), công cụ đọc trong chat, bật tắt theo cuộc chat (FR-26, 28, 31).
+- [ ] Phần 2: đăng nhập (Notion, Linear), mã hoá token, quyền và khung duyệt, công cụ ghi (FR-27, 29).
+- [ ] Phần 3: skill đi kèm gói, địa chỉ MCP riêng (FR-30, 32).
 
-- [ ] `git fetch origin && git switch feat/usage && git pull`; nếu `main` đã có commit mới thì `git merge origin/main`.
-- [ ] Node ≥ 22.19 (test client không chạy được với bản thấp hơn), rồi `pnpm install --frozen-lockfile`.
-- [ ] Tạo `server/.env` và `client/.env.local` từ file `.env.example` cùng thư mục. File thật không có trên git: tự điền
-      `DATABASE_URL`, `DATABASE_URL_TEST` (database riêng, test sẽ xoá dữ liệu trong đó), hai JWT secret, và
-      `GEMINI_API_KEY` / `OPENROUTER_API_KEY`.
-- [ ] `pnpm build:shared`, rồi `pnpm --filter @ai-chatbot/server prisma:migrate` (migration `add_usage` chỉ thêm bảng và cột).
-- [ ] `pnpm type-check`, `pnpm lint`, `pnpm test` lần lượt, rồi `pnpm --filter @ai-chatbot/server test:e2e`. Thiếu
-      `DATABASE_URL_TEST` thì e2e bị bỏ qua chứ không báo lỗi.
-- [ ] Chọn: có thêm lệnh `admin:grant` và câu "usage đã xong" vào `CLAUDE.md` không (chưa làm, chờ chủ dự án đồng ý).
-- [ ] Tạo Pull Request `feat/usage` → `main` rồi merge trên GitHub. Không commit thẳng vào `main`.
-
-*Sau khi merge, ở mỗi môi trường*
-
-- [ ] Chạy migration trước khi khởi động server mới (production: `prisma migrate deploy`).
-- [ ] Tạo admin đầu tiên từ một tài khoản đã đăng ký: `pnpm --filter @ai-chatbot/server admin:grant <email>`.
-- [ ] Đăng nhập admin, đặt trần ở tab Trần. Chưa đặt thì không ai bị giới hạn. Trần của Nemotron nên cao hơn Gemini
-      nhiều: nó tính cả token suy luận ẩn.
-- [ ] Xoá mục này khỏi "Đang làm".
-
-**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20) đã xong cả năm nhóm A–E. Key dev Gemini + OpenRouter chép tạm từ Match CV
-`server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
+Khi lên bản mới: chạy migration trước khi khởi động server (production: `prisma migrate deploy`).
 
 ## Việc tiếp theo
 
@@ -102,3 +83,7 @@ và không còn điểm bắt buộc sửa. **Còn lại: merge vào `main`.** L
 | Client — "hỏi lại cả hai" bị từ chối vì hết trần (FR-20, FR-22) | Bấm thử lại sau đó chỉ hỏi một model trong khi chế độ so sánh vẫn bật | Câu hỏi có thể đã được lưu nên phải giữ lại | Khi có người gặp |
 | Client — tải lại trang Quản trị khi đang có chốt "chưa lưu" | Dấu chốt còn sót trong lịch sử trình duyệt: bấm Back có thể về tab Trần thay vì trang người dùng | Cần đúng chuỗi thao tác tải lại rồi Back | Khi có người gặp |
 | Client — đăng xuất | Query project, chỉ dẫn, skill có thể tải lại một lần trong lúc đang đăng xuất | Chỉ thừa một request, không hiện gì sai | Khi dọn luồng đăng xuất |
+| `McpClientService.listTools` (FR-26) | Chỉ đọc trang đầu của `tools/list`; công cụ của gói nằm ở trang sau thì coi như không có, và một lần làm mới có thể bỏ mất công cụ đang chạy tốt | Hai gói hiện có trả hết trong một trang | Khi thêm gói có nhiều công cụ, hoặc khi làm địa chỉ riêng (FR-32) |
+| Client — gỡ ứng dụng khi lần bật tắt trước chưa xong (FR-26) | Có thể hiện một thông báo lỗi cho ứng dụng vừa gỡ; `PATCH` bị treo thì các lần bật tắt sau của ứng dụng đó phải chờ | Dữ liệu đúng, cửa sổ hẹp | Khi có người gặp |
+| Client — tắt ứng dụng rồi rời trang ngay khi tin đầu tiên đang gửi (FR-31) | Lần tắt chỉ nằm trong bộ nhớ nên mất, ứng dụng đó vẫn bật ở cuộc chat mới | Cửa sổ rất ngắn, phải vừa gạt vừa rời trang | Khi có người gặp, hoặc khi có công cụ ghi (FR-29) |
+| Client — nút dừng khi đang chờ lưu lần bật tắt ứng dụng (FR-31) | Chưa có tác dụng cho tới khi lưu xong; sau đó không gửi gì đi — như dòng cài đặt project | Chỉ xảy ra khi vừa gạt vừa gửi, và mạng chậm | Cùng lúc với dòng cài đặt project |
