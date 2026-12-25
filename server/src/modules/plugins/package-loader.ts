@@ -1,6 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  cleanText,
+  codePointLength,
+  SKILL_DESCRIPTION_MAX,
+  SKILL_INSTRUCTIONS_MAX,
+  SKILL_NAME,
+} from '@ai-chatbot/shared';
 import { z } from 'zod';
 
 export type ToolAccess = 'read' | 'write' | 'delete';
@@ -14,6 +21,14 @@ export interface PluginPackage {
   auth: 'none' | 'oauth';
   authOrigins: string[];
   tools: { name: string; label: string; access: ToolAccess }[];
+  skills: PluginSkill[];
+}
+
+/** One file `skills/<name>.md` of a package. */
+export interface PluginSkill {
+  name: string;
+  description: string;
+  instructions: string;
 }
 
 /** `server/marketplace`, the same number of levels up from `src/` and `dist/` (ADR-0017). */
@@ -48,7 +63,11 @@ const schema = z.strictObject({
     ),
 });
 
-export function parsePackage(folder: string, raw: unknown): PluginPackage {
+/** What `plugin.json` says; the skills are files of their own. */
+export function parsePackage(
+  folder: string,
+  raw: unknown,
+): Omit<PluginPackage, 'skills'> {
   const result = schema
     .refine((pkg) => pkg.id === folder, {
       path: ['id'],
@@ -68,6 +87,57 @@ export function parsePackage(folder: string, raw: unknown): PluginPackage {
   return result.data;
 }
 
+const FRONTMATTER = /^---\n(.*?)\n---(?:\n|$)(.*)$/s;
+const DESCRIPTION = 'description:';
+
+function parseSkill(
+  folder: string,
+  file: string,
+  content: string,
+): PluginSkill {
+  const refuse = (problem: string) =>
+    new Error(`Invalid package "${folder}": skills/${file}: ${problem}`);
+  const name = file.slice(0, -extname(file).length);
+  if (extname(file) !== '.md' || !SKILL_NAME.test(name)) {
+    throw refuse(`the file must be <name>.md, the name ${SKILL_NAME.source}`);
+  }
+  const parts = FRONTMATTER.exec(content.replaceAll('\r\n', '\n'));
+  if (!parts) throw refuse('no frontmatter');
+  const [, head, body] = parts as unknown as [string, string, string];
+  const [line, ...others] = head.split('\n').filter((l) => l.trim() !== '');
+  if (!line?.startsWith(DESCRIPTION) || others.length > 0) {
+    throw refuse('the frontmatter takes one line, `description: ...`');
+  }
+  const checked = (what: string, raw: string, max: number) => {
+    const text = cleanText(raw);
+    const length = codePointLength(text);
+    if (length === 0 || length > max) {
+      throw refuse(`${what} must have 1 to ${max} characters`);
+    }
+    return text;
+  };
+  return {
+    name,
+    description: checked(
+      'the description',
+      line.slice(DESCRIPTION.length),
+      SKILL_DESCRIPTION_MAX,
+    ),
+    instructions: checked('the body', body, SKILL_INSTRUCTIONS_MAX),
+  };
+}
+
+/** By name; none when the package has no `skills` folder. */
+function loadSkills(dir: string, folder: string): PluginSkill[] {
+  const skills = join(dir, folder, 'skills');
+  if (!existsSync(skills)) return [];
+  return readdirSync(skills)
+    .sort()
+    .map((file) =>
+      parseSkill(folder, file, readFileSync(join(skills, file), 'utf8')),
+    );
+}
+
 export function loadPackages(dir: string): PluginPackage[] {
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -82,7 +152,10 @@ export function loadPackages(dir: string): PluginPackage[] {
           cause,
         });
       }
-      return parsePackage(entry.name, raw);
+      return {
+        ...parsePackage(entry.name, raw),
+        skills: loadSkills(dir, entry.name),
+      };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }

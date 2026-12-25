@@ -3,6 +3,15 @@ export const PLUGINS_MAX = 20;
 /** Tools of all apps together that one turn may offer to the model. */
 export const TURN_TOOLS_MAX = 64;
 
+/** A skill of a package: the package id, `:`, the skill's name. An own skill has no `:`. */
+export const PLUGIN_SKILL_ID = /^[a-z][a-z0-9-]{0,19}:[a-z0-9-]{1,32}$/;
+
+export interface PluginSkillInfo {
+  /** `notion:tom-tat`: what `skillId` and the stored `skillName` hold. */
+  id: string;
+  description: string;
+}
+
 /** What happens when the model calls the tool: it runs, the user is asked, or it does not run. */
 export type ToolRule = 'auto' | 'ask' | 'block';
 
@@ -21,6 +30,7 @@ export interface CatalogPlugin {
   host: string;
   auth: 'none' | 'oauth';
   tools: PluginToolInfo[];
+  skills: PluginSkillInfo[];
   /** The id of the user's installed app, null when not installed. */
   installedId: string | null;
 }
@@ -39,6 +49,8 @@ export interface InstalledPlugin {
   /** ISO 8601; null when nobody is logged in to the app. */
   connectedAt: string | null;
   createdAt: string;
+  /** Those of its package; empty when the package is gone. */
+  skills: PluginSkillInfo[];
 }
 
 export interface InstalledPluginDetail extends InstalledPlugin {

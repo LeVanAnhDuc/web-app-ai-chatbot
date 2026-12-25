@@ -145,7 +145,10 @@ export interface ChatRequestBody {
    * created; after that `PUT /conversations/:id/plugins/:pluginId` switches them.
    */
   pluginsOff?: string[];
-  /** The skill called for this message (submit only). */
+  /**
+   * The skill called for this message (submit only): the id of an own skill, or
+   * `<package>:<name>` for one of an installed app, which a comparison refuses.
+   */
   skillId?: string;
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
   replaceFrom?: string;

@@ -26,6 +26,6 @@ import { SecretBox } from './secret-box.js';
         new SecretBox(Buffer.from(env.CREDENTIALS_KEY, 'base64')),
     },
   ],
-  exports: [PluginToolsService],
+  exports: [PluginsService, PluginToolsService],
 })
 export class PluginsModule {}

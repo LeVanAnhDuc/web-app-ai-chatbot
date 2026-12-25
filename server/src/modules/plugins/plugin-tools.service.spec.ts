@@ -28,6 +28,7 @@ const pkg = (
   url: `https://${id}.example/mcp`,
   auth: 'none',
   authOrigins: [],
+  skills: [],
   tools: tools.map((name) => ({ name, label: `Nhãn ${name}`, access })),
 });
 const definition = (name: string) => ({

@@ -50,6 +50,7 @@ const pkg = (
   url,
   auth: 'none',
   authOrigins: [],
+  skills: [],
   tools: [
     { name: 'search', label: 'Tìm', access: 'read' },
     { name: 'open', label: 'Mở', access: 'read' },
@@ -178,6 +179,7 @@ describe.skipIf(!hasDb)('/api/plugins (e2e)', () => {
           { name: 'search', label: 'Tìm', access: 'read' },
           { name: 'open', label: 'Mở', access: 'read' },
         ],
+        skills: [],
         installedId: plugin.id,
       },
       expect.objectContaining({ id: 'beta', installedId: null }),
@@ -202,6 +204,7 @@ describe.skipIf(!hasDb)('/api/plugins (e2e)', () => {
       auth: 'none',
       connectedAt: null,
       createdAt: expect.any(String),
+      skills: [],
     });
     const [row] = await rows();
     expect(row!.url).toBeNull();

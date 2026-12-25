@@ -16,6 +16,7 @@ import type {
   NewUserMessage,
   SkillCopy,
 } from '../conversations/conversations.service.js';
+import { PluginsService } from '../plugins/plugins.service.js';
 import { PluginToolsService } from '../plugins/plugin-tools.service.js';
 import type { TurnTools } from '../plugins/plugin-tools.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
@@ -53,6 +54,13 @@ function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === 'P2002';
 }
 
+export function skillNotFound(): ApiException {
+  return new ApiException(400, {
+    code: 'VALIDATION_FAILED',
+    fields: { skillId: 'SKILL_NOT_FOUND' },
+  });
+}
+
 /** The conversation vanished mid-request (deleted concurrently): FK (P2003) or missing row (P2025). */
 function isConversationGone(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
@@ -70,6 +78,7 @@ export class ChatService {
     private readonly skills: SkillsService,
     private readonly projects: ProjectsService,
     private readonly usage: UsageService,
+    private readonly plugins: PluginsService,
     private readonly pluginTools: PluginToolsService,
     private readonly answers: AnswerService,
   ) {}
@@ -311,7 +320,8 @@ export class ChatService {
   }
 
   /**
-   * The copy to store with a new message that calls a skill. A retry of a
+   * The copy to store with a new message that calls a skill, the user's own or
+   * `<package>:<name>` of an installed app. A retry of a
    * message that is already stored keeps the copy it was stored with, so there
    * the skill may be gone by now.
    */
@@ -322,7 +332,9 @@ export class ChatService {
     skillId: string | undefined,
   ): Promise<SkillCopy | undefined> {
     if (skillId === undefined) return undefined;
-    const skill = await this.skills.findOwned(userId, skillId);
+    const skill = skillId.includes(':')
+      ? await this.plugins.skillFor(userId, skillId)
+      : await this.skills.findOwned(userId, skillId);
     if (skill) return { name: skill.name, instructions: skill.instructions };
     // Ownership first: findMessage alone would tell whether an id exists in
     // someone else's conversation.
@@ -330,10 +342,7 @@ export class ChatService {
       (await this.conversations.findOwned(userId, conversationId)) &&
       (await this.conversations.findMessage(conversationId, messageId));
     if (stored) return undefined;
-    throw new ApiException(400, {
-      code: 'VALIDATION_FAILED',
-      fields: { skillId: 'SKILL_NOT_FOUND' },
-    });
+    throw skillNotFound();
   }
 
   /**

@@ -105,6 +105,7 @@ const pkg = (
   url,
   auth: 'none',
   authOrigins: [],
+  skills: [],
   tools: tools.map((name) => ({ name, label: `Nhãn ${name}`, access: 'read' })),
 });
 

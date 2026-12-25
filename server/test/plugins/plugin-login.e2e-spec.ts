@@ -65,6 +65,7 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
     url: mcp.url,
     auth: 'oauth',
     authOrigins: [auth.url],
+    skills: [],
     tools: [
       { name: 'search', label: 'Tìm', access: 'read' },
       { name: 'open', label: 'Mở', access: 'read' },

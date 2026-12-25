@@ -118,6 +118,7 @@ describe.skipIf(!hasDb)('rights of tools (e2e)', () => {
         url: fake.url,
         auth: 'none',
         authOrigins: [],
+        skills: [],
         tools: [...TOOLS],
       },
     ]);

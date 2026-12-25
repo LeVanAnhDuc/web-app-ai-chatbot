@@ -21,6 +21,7 @@ export const packageOf = (over: Partial<CatalogPlugin> = {}): CatalogPlugin => (
   host: 'mcp.context7.com',
   auth: 'none',
   tools: TOOLS,
+  skills: [],
   installedId: null,
   ...over,
 });
@@ -37,6 +38,7 @@ export const installedOf = (over: Partial<InstalledPlugin> = {}): InstalledPlugi
   auth: 'none',
   connectedAt: null,
   createdAt: '2026-12-25T04:00:00.000Z',
+  skills: [],
   ...over,
 });
 

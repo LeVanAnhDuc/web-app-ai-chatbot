@@ -110,6 +110,7 @@ beforeEach(async () => {
     url: mcp.url,
     auth: 'oauth',
     authOrigins: [auth.url],
+    skills: [],
     tools: [{ name: 'search', label: 'Tìm', access: 'read' }],
   };
 });

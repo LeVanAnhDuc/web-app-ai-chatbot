@@ -15,7 +15,7 @@ import {
 } from './answer-stream.js';
 import type { ModelCall } from './answer-stream.js';
 import type { OpenTurn } from './answer.service.js';
-import { ChatService } from './chat.service.js';
+import { ChatService, skillNotFound } from './chat.service.js';
 import type { CompareRequestDto } from './dto/compare-request.dto.js';
 
 type Pair<T> = [T, T];
@@ -41,6 +41,8 @@ export class CompareService {
     const [a, b] = body.modelIds;
     const first = this.chat.resolveModel(a, 'modelIds');
     const second = this.chat.resolveModel(b, 'modelIds');
+    // The skills of apps come with the apps, and a comparison has none (design 6).
+    if (body.skillId?.includes(':')) throw skillNotFound();
     // Before anything is stored (invariant 24).
     await this.usage.assertWithinQuota(userId, [a, b], startedAt);
     // Both answer the very same history, so the smaller budget counts.

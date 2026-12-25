@@ -4,6 +4,7 @@ import type {
   InstalledPlugin,
   InstalledPluginDetail,
   InstallResult,
+  PluginSkillInfo,
   PluginToolInfo,
   ToolRule,
 } from '@ai-chatbot/shared';
@@ -33,6 +34,15 @@ const LOGIN = { credential: { select: { connectedAt: true } } } as const;
 
 function hostOf(pkg: PluginPackage): string {
   return new URL(pkg.url).hostname;
+}
+
+const skillId = (pkg: PluginPackage, name: string) => `${pkg.id}:${name}`;
+
+function skillsOf(pkg: PluginPackage): PluginSkillInfo[] {
+  return pkg.skills.map(({ name, description }) => ({
+    id: skillId(pkg, name),
+    description,
+  }));
 }
 
 type StoredApp = Omit<UserPlugin, 'tools'> & {
@@ -75,8 +85,29 @@ export class PluginsService {
       host: hostOf(pkg),
       auth: pkg.auth,
       tools: pkg.tools,
+      skills: skillsOf(pkg),
       installedId: installed.get(pkg.id) ?? null,
     }));
+  }
+
+  /**
+   * A skill of a package, `<package>:<name>`, as it is copied into a message; its
+   * name there is the whole id. Null unless the user has the app switched on.
+   */
+  async skillFor(
+    userId: string,
+    id: string,
+  ): Promise<{ name: string; instructions: string } | null> {
+    const [catalogId = '', name] = id.split(':');
+    const skill = this.packages
+      .find(catalogId)
+      ?.skills.find((s) => s.name === name);
+    if (!skill) return null;
+    const app = await this.prisma.userPlugin.findFirst({
+      where: { userId, catalogId, enabled: true },
+      select: { id: true },
+    });
+    return app && { name: id, instructions: skill.instructions };
   }
 
   /** All of them, by name: PLUGINS_MAX bounds the list, so it is not paged. */
@@ -358,6 +389,7 @@ export class PluginsService {
           ? (row.credential?.connectedAt.toISOString() ?? null)
           : null,
       createdAt: row.createdAt.toISOString(),
+      skills: pkg ? skillsOf(pkg) : [],
     };
   }
 }

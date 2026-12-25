@@ -21,6 +21,7 @@ const pkg: PluginPackage = {
     label: name,
     access: 'read',
   })),
+  skills: [{ name: 'sum', description: 'd', instructions: 'SUM' }],
 };
 
 /** A definition whose schema is `chars` characters long as JSON. */
@@ -219,4 +220,41 @@ describe('PluginsService.read', () => {
     });
     expect(t.listTools).not.toHaveBeenCalled();
   });
+});
+
+describe('PluginsService.skillFor', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('gives the instructions under the full id, of an app that is on', async () => {
+    const t = setup();
+    t.findFirst.mockResolvedValue({ id: 'row' });
+
+    await expect(t.service.skillFor('u', 'wiki:sum')).resolves.toEqual({
+      name: 'wiki:sum',
+      instructions: 'SUM',
+    });
+    expect(t.findFirst).toHaveBeenCalledWith({
+      where: { userId: 'u', catalogId: 'wiki', enabled: true },
+      select: { id: true },
+    });
+  });
+
+  it('gives nothing without such an app', async () => {
+    const t = setup();
+    t.findFirst.mockResolvedValue(null);
+
+    await expect(t.service.skillFor('u', 'wiki:sum')).resolves.toBeNull();
+  });
+
+  it.each(['wiki:other', 'gone:sum'])(
+    'gives nothing for %s, without looking for an app',
+    async (id) => {
+      const t = setup();
+
+      await expect(t.service.skillFor('u', id)).resolves.toBeNull();
+      expect(t.findFirst).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -142,6 +142,7 @@ export async function startChatWithApps() {
           url: fake.url,
           auth: 'none',
           authOrigins: [],
+          skills: [],
           tools,
         },
       ]);
