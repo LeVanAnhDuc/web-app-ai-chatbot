@@ -89,7 +89,7 @@ function setup() {
       result: 'connected',
     });
   };
-  return { service, store, login };
+  return { service, store, db, login };
 }
 
 beforeEach(async () => {
@@ -232,5 +232,24 @@ describe('PluginAuthService.accessToken', () => {
       code: 'NEEDS_AUTH',
     });
     expect(t.store.status).toBe('needs_auth');
+  });
+});
+
+describe('PluginAuthService.disconnect', () => {
+  it('cancels a login that is finished while it runs', async () => {
+    const t = setup();
+    const { authorizationUrl } = await t.service.begin(pkg, { id: ID });
+    const params = await auth.visit(authorizationUrl);
+    let finishing!: Promise<unknown>;
+    // It takes its flow just before that is deleted.
+    vi.spyOn(t.db.pluginAuthFlow, 'deleteMany').mockImplementationOnce(
+      async () => {
+        finishing = t.service.finish('user', params);
+        return { count: 0 };
+      },
+    );
+    await t.service.disconnect(ID, pkg);
+    expect(await finishing).toEqual({ pluginId: ID, result: 'failed' });
+    expect(t.store).toMatchObject({ status: 'needs_auth', secret: null });
   });
 });

@@ -178,9 +178,11 @@ export class PluginAuthService {
   async disconnect(pluginId: string, pkg: PluginPackage): Promise<void> {
     const secret = await this.prisma.$transaction(async (tx) => {
       await lockApp(tx, pluginId);
-      // With the lock held, so a login is either stored by now or not at all.
-      for (const disconnected of this.finishing) disconnected.add(pluginId);
       await tx.pluginAuthFlow.deleteMany({ where: { pluginId } });
+      // After the flows are gone: a login that took its flow before that is running
+      // by now, and none can start later. With the lock held, so it is either
+      // stored already or not at all.
+      for (const disconnected of this.finishing) disconnected.add(pluginId);
       await tx.userPlugin.updateMany({
         where: { id: pluginId },
         data: { status: 'needs_auth' },
