@@ -24,6 +24,9 @@
 | [ADR-0014](0014-provider-quota-adapters.md) | Đọc hạn mức nhà cung cấp qua một lớp adapter, mỗi con số mang theo nguồn của nó | 2026-12-24 | accepted |
 | [ADR-0015](0015-server-folders-by-responsibility.md) | Chia `server/src` thành `modules`, `common`, `infrastructure`, `config` | 2026-12-25 | accepted |
 | [ADR-0016](0016-client-folders-by-view.md) | Chia `client/src` theo màn hình và theo tầng dùng chung, ESLint chặn import ngược | 2026-12-25 | accepted |
+| [ADR-0017](0017-plugins-as-folders-in-repo.md) | Gói ứng dụng là thư mục trong repo | 2026-12-25 | accepted |
+| [ADR-0018](0018-user-credentials-encrypted-in-db.md) | Token ứng dụng của người dùng mã hoá trong PostgreSQL | 2026-12-25 | accepted |
+| [ADR-0019](0019-tool-approval-state-on-server.md) | Trạng thái duyệt công cụ nằm ở server, câu trả lời chạy tiếp vào cùng tin nhắn | 2026-12-25 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`

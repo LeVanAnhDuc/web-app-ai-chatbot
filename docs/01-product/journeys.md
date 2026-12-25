@@ -2,7 +2,7 @@
 
 > **Trả lời:** Người dùng đi qua những luồng nào từ đầu đến cuối?
 > **Trạng thái:** 🟢 đủ cho bản đầu
-> **Cập nhật:** 2026-12-23 · commit —
+> **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** có luồng người dùng mới · một luồng cũ đổi bản chất
 
 <!-- CÁCH ĐIỀN
@@ -168,3 +168,29 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Muốn gỡ quyền của chính mình → không được, phải nhờ admin khác.
 
 **Chức năng liên quan:** FR-23 · FR-24 · FR-25
+
+---
+
+## US-08 · Nhờ AI làm việc với ứng dụng khác
+
+**Bối cảnh:** Người dùng có ghi chú, công việc ở ứng dụng khác và muốn AI tra cứu hoặc làm giúp mà không phải rời ô chat.
+
+**Các bước:**
+1. Mở Ứng dụng ở thanh bên, chọn một ứng dụng trong chợ, đọc nó làm được gì và dữ liệu đi đâu, rồi bấm cài.
+2. Đăng nhập ở trang của ứng dụng đó, được đưa trở lại.
+3. Nhờ AI trong cuộc chat bất kỳ; thấy AI đang dùng ứng dụng nào để làm gì.
+4. Khi AI muốn thay đổi dữ liệu, xem nó định làm gì rồi cho phép hoặc từ chối.
+5. Cần thì tắt ứng dụng trong một cuộc chat, đổi quyền từng công cụ, hoặc thêm ứng dụng bằng địa chỉ riêng.
+
+**Kết quả mong đợi:** Việc được làm đúng một lần, và không thay đổi nào ở ứng dụng ngoài xảy ra mà người dùng không biết.
+
+**Điều gì có thể sai:**
+- Huỷ giữa chừng khi đăng nhập → quay lại trang ứng dụng, nói chưa kết nối, thử lại được.
+- Kết nối hết hiệu lực → AI nói rõ và cho kết nối lại, chữ đang gõ không mất.
+- Bấm cho phép hai lần, hoặc ở hai tab → chỉ làm một lần.
+- Đóng trang khi đang chờ duyệt → mở lại vẫn duyệt được.
+- Mất mạng hoặc bấm dừng khi ứng dụng đang ghi → nói không rõ đã xong chưa, không tự làm lại.
+- Công cụ bị chặn hoặc bị từ chối → AI nói lý do, không hỏi lại liên tục.
+- Địa chỉ tự dán sai hoặc không phải MCP → nói rõ, không lưu.
+
+**Chức năng liên quan:** FR-26 · FR-27 · FR-28 · FR-29 · FR-30 · FR-31 · FR-32
