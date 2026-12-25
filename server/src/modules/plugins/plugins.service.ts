@@ -23,12 +23,16 @@ function unreachable(): ApiException {
 
 /** The tool definitions can be large and no view of an app shows them. */
 const NO_TOOLS = { tools: true } as const;
+/** When the app was connected, for its view. The secret is not read. */
+const LOGIN = { credential: { select: { connectedAt: true } } } as const;
 
 function hostOf(pkg: PluginPackage): string {
   return new URL(pkg.url).hostname;
 }
 
-type StoredApp = Omit<UserPlugin, 'tools'>;
+type StoredApp = Omit<UserPlugin, 'tools'> & {
+  credential: { connectedAt: Date } | null;
+};
 
 /** Why an app gave no tools. */
 type FetchFailure = PluginCallError['code'] | 'NO_TOOLS' | 'TOOLS_TOO_LARGE';
@@ -84,6 +88,7 @@ export class PluginsService {
     const rows = await this.prisma.userPlugin.findMany({
       where: { userId },
       omit: NO_TOOLS,
+      include: LOGIN,
     });
     return rows
       .map((row) => this.view(row))
@@ -100,6 +105,7 @@ export class PluginsService {
   ): Promise<InstalledPluginDetail | null> {
     const row = await this.prisma.userPlugin.findFirst({
       where: { id, userId },
+      include: LOGIN,
     });
     if (!row) return null;
     const pkg = this.packageOf(row);
@@ -112,7 +118,11 @@ export class PluginsService {
     return {
       ...this.view(row),
       about: pkg?.about ?? '',
-      tools: pkg?.tools.filter((tool) => stored.has(tool.name)) ?? [],
+      // No rights are worked out yet, so none is claimed.
+      tools:
+        pkg?.tools
+          .filter((tool) => stored.has(tool.name))
+          .map((tool) => ({ ...tool, rule: null })) ?? [],
     };
   }
 
@@ -128,6 +138,7 @@ export class PluginsService {
     const existing = await this.prisma.userPlugin.findFirst({
       where,
       omit: NO_TOOLS,
+      include: LOGIN,
     });
     if (existing) return { plugin: this.view(existing), created: false };
 
@@ -142,7 +153,11 @@ export class PluginsService {
       // Serialises this user's installs, so neither the limit nor the package
       // can be taken twice. NO KEY: a new chat of the user is not blocked.
       await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
-      const raced = await tx.userPlugin.findFirst({ where, omit: NO_TOOLS });
+      const raced = await tx.userPlugin.findFirst({
+        where,
+        omit: NO_TOOLS,
+        include: LOGIN,
+      });
       if (raced) return { plugin: this.view(raced), created: false };
       if ((await tx.userPlugin.count({ where: { userId } })) >= PLUGINS_MAX) {
         throw new ApiException(409, { code: 'LIMIT_REACHED' });
@@ -155,6 +170,7 @@ export class PluginsService {
           toolsAt: new Date(),
         },
         omit: NO_TOOLS,
+        include: LOGIN,
       });
       return { plugin: this.view(row), created: true };
     });
@@ -174,6 +190,7 @@ export class PluginsService {
     const row = await this.prisma.userPlugin.findFirst({
       where: { id, userId },
       omit: NO_TOOLS,
+      include: LOGIN,
     });
     return row && this.view(row);
   }
@@ -274,6 +291,8 @@ export class PluginsService {
       enabled: row.enabled,
       status: row.status,
       supported: pkg !== null,
+      auth: pkg?.auth ?? 'none',
+      connectedAt: row.credential?.connectedAt.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
     };
   }

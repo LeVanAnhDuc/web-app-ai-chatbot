@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { SEARCH_QUERY_MAX, TITLE_MAX, cleanSearchQuery, isPickable, makeTitle, partsText } from './chat';
+import {
+  SEARCH_QUERY_MAX,
+  TITLE_MAX,
+  cleanSearchQuery,
+  canContinue,
+  hasWrites,
+  isPickable,
+  keptParts,
+  makeTitle,
+  partsText,
+} from './chat';
 
 describe('makeTitle', () => {
   it('trims and collapses whitespace', () => {
@@ -86,5 +96,74 @@ describe('partsText', () => {
 
   it('reads no other part, even one that has a text', () => {
     expect(partsText([{ type: 'reasoning', text: 'x' }, text('a')])).toBe('a');
+  });
+});
+
+const toolText = { type: 'text', text: 'a' };
+const call = (access: string, state: string, outcome?: string) => ({
+  type: 'dynamic-tool',
+  state,
+  toolMetadata: { access, ...(outcome ? { outcome } : {}) },
+});
+const done = call('read', 'output-available');
+const waiting = call('write', 'input-available', 'waiting');
+
+describe('canContinue', () => {
+  it('needs an answer that failed or was stopped', () => {
+    expect(canContinue({ status: 'error', parts: [done] })).toBe(true);
+    expect(canContinue({ status: 'stopped', parts: [done] })).toBe(true);
+    expect(canContinue({ status: 'complete', parts: [done] })).toBe(false);
+    expect(canContinue({ status: 'waiting', parts: [done] })).toBe(false);
+  });
+
+  it('needs a tool call that is settled', () => {
+    expect(canContinue({ status: 'error', parts: [toolText] })).toBe(false);
+    expect(canContinue({ status: 'error', parts: [waiting] })).toBe(false);
+    expect(canContinue({ status: 'stopped', parts: [call('write', 'output-error', 'unknown')] })).toBe(
+      true,
+    );
+  });
+});
+
+describe('keptParts', () => {
+  const start = { type: 'step-start' };
+
+  it('cuts the text after the last tool call and keeps what is before it', () => {
+    expect(keptParts([start, toolText, done, start, toolText, done, start, toolText])).toEqual([
+      start,
+      toolText,
+      done,
+      start,
+      toolText,
+      done,
+    ]);
+  });
+
+  it('keeps nothing of an answer without a tool call', () => {
+    expect(keptParts([start, toolText])).toEqual([]);
+  });
+});
+
+describe('hasWrites', () => {
+  it('counts a write or delete that has a result, or that nobody knows about', () => {
+    expect(hasWrites([call('write', 'output-available')])).toBe(true);
+    expect(hasWrites([call('delete', 'output-available')])).toBe(true);
+    expect(hasWrites([toolText, call('write', 'output-error', 'unknown')])).toBe(true);
+  });
+
+  it('counts no call that did not run, that the app refused, or that only reads', () => {
+    expect(
+      hasWrites([
+        call('write', 'output-error', 'denied'),
+        call('write', 'output-error', 'blocked'),
+        call('write', 'output-error', 'needs_auth'),
+        call('write', 'output-error'),
+        waiting,
+        done,
+        call('read', 'output-error', 'unknown'),
+        { type: 'dynamic-tool', state: 'output-available' },
+        toolText,
+      ]),
+    ).toBe(false);
   });
 });

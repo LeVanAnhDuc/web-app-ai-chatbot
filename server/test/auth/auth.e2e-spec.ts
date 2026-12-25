@@ -20,6 +20,7 @@ const env = hasDb
       ...process.env,
       NODE_ENV: 'test',
       DATABASE_URL: process.env.DATABASE_URL_TEST,
+      CREDENTIALS_KEY: Buffer.alloc(32, 1).toString('base64'),
     })
   : undefined;
 const jwt = new JwtService();

@@ -19,6 +19,8 @@ export async function createTestApp(
     GEMINI_API_KEY: undefined,
     OPENROUTER_API_KEY: undefined,
     GROQ_API_KEY: undefined,
+    // Fixed, so that what one app of a test sealed the next one can read.
+    CREDENTIALS_KEY: Buffer.alloc(32, 1).toString('base64'),
     ...envOverrides,
     NODE_ENV: 'test',
     DATABASE_URL: process.env.DATABASE_URL_TEST,

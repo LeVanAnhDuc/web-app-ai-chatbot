@@ -32,6 +32,8 @@ export const installedOf = (over: Partial<InstalledPlugin> = {}): InstalledPlugi
   enabled: true,
   status: 'ready',
   supported: true,
+  auth: 'none',
+  connectedAt: null,
   createdAt: '2026-12-25T04:00:00.000Z',
   ...over,
 });
@@ -85,7 +87,7 @@ export function fakePlugins() {
     const detail: InstalledPluginDetail = {
       ...plugin,
       about: plugin.supported ? 'AI đọc mục lục của một repo.' : '',
-      tools: plugin.supported ? TOOLS : [],
+      tools: plugin.supported ? TOOLS.map((tool) => ({ ...tool, rule: null })) : [],
     };
     return { plugin: detail };
   }

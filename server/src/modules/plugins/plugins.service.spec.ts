@@ -207,6 +207,7 @@ describe('PluginsService.read', () => {
     expect(await t.service.read('user', 'row')).toBeNull();
     expect(t.findFirst).toHaveBeenCalledWith({
       where: { id: 'row', userId: 'user' },
+      include: { credential: { select: { connectedAt: true } } },
     });
     expect(t.listTools).not.toHaveBeenCalled();
   });

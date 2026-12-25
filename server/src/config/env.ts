@@ -5,6 +5,8 @@ export interface Env {
   CLIENT_ORIGIN: string;
   JWT_ACCESS_SECRET: string;
   JWT_REFRESH_SECRET: string;
+  /** 32 bytes in base64: encrypts what logins to apps leave in the database. */
+  CREDENTIALS_KEY: string;
   COOKIE_DOMAIN?: string;
   /** Optional: a provider whose key is unset is simply absent from the catalog. */
   GEMINI_API_KEY?: string;
@@ -14,6 +16,8 @@ export interface Env {
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
 const MIN_SECRET_LENGTH = 32;
+/** Exactly 32 bytes in base64. */
+const KEY_OF_32_BYTES = /^[A-Za-z0-9+/]{43}=?$/;
 
 /**
  * Validates the environment once at boot. Throws a single Error that lists
@@ -46,6 +50,7 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   const clientOrigin = required('CLIENT_ORIGIN');
   const access = required('JWT_ACCESS_SECRET');
   const refresh = required('JWT_REFRESH_SECRET');
+  const credentialsKey = required('CREDENTIALS_KEY');
 
   if (access && access.length < MIN_SECRET_LENGTH) {
     problems.push(
@@ -59,6 +64,10 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
   }
   if (access && refresh && access === refresh) {
     problems.push('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
+  }
+
+  if (credentialsKey && !KEY_OF_32_BYTES.test(credentialsKey)) {
+    problems.push('CREDENTIALS_KEY must be 32 bytes in base64');
   }
 
   if (problems.length > 0) {
@@ -80,6 +89,7 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     CLIENT_ORIGIN: clientOrigin,
     JWT_ACCESS_SECRET: access,
     JWT_REFRESH_SECRET: refresh,
+    CREDENTIALS_KEY: credentialsKey,
     ...(cookieDomain ? { COOKIE_DOMAIN: cookieDomain } : {}),
   };
 }

@@ -12,7 +12,8 @@ export interface ModelInfo {
 
 export interface AssistantMetadata {
   modelId: string;
-  status: 'complete' | 'stopped' | 'error';
+  /** `waiting`: a tool call of the answer waits for the user to allow it. */
+  status: 'complete' | 'stopped' | 'error' | 'waiting';
   errorCode?: ErrorCode;
   /** One of two answers to the same question; `picked` is null until the user has chosen. */
   compare?: { id: string; picked: boolean | null };
@@ -23,6 +24,12 @@ export function isPickable(answer: { status: AssistantMetadata['status']; text: 
   return answer.status !== 'error' && answer.text.length > 0;
 }
 
+/**
+ * Why a tool call has no result: it waits for the user, was refused by the user or by a rule,
+ * may or may not have run, or the app has lost its connection.
+ */
+export type ToolOutcome = 'waiting' | 'denied' | 'blocked' | 'unknown' | 'needs_auth';
+
 /** The `toolMetadata` of every tool part: what the user is shown about the tool. */
 export interface ToolStepInfo {
   pluginId: string;
@@ -30,6 +37,51 @@ export interface ToolStepInfo {
   plugin: string;
   label: string;
   access: 'read' | 'write' | 'delete';
+  /** Set by the server only; absent for a call that ran and for one that simply failed. */
+  outcome?: ToolOutcome;
+  /** The user allowed this call. */
+  approved?: true;
+}
+
+/** As much of a message part as says what happened to a tool call. */
+interface CallPart {
+  type: string;
+  state?: string;
+  toolMetadata?: unknown;
+}
+
+const isCall = (part: { type: string }) => part.type === 'dynamic-tool';
+
+/** It has a result or an error: it neither waits nor is still being written. */
+const isSettled = (part: CallPart) =>
+  part.state === 'output-available' || part.state === 'output-error';
+
+/** Whether "Thử lại" goes on with this answer: failed or stopped, with a tool call that is settled. */
+export function canContinue(answer: {
+  status: AssistantMetadata['status'];
+  parts: CallPart[];
+}): boolean {
+  return (
+    (answer.status === 'error' || answer.status === 'stopped') &&
+    answer.parts.some((part) => isCall(part) && isSettled(part))
+  );
+}
+
+/** The parts to go on from: everything up to the last tool call; text after it is written again. */
+export function keptParts<T extends { type: string }>(parts: T[]): T[] {
+  return parts.slice(0, parts.map(isCall).lastIndexOf(true) + 1);
+}
+
+/** A call that is not `read` has a result, or nobody knows. */
+export function hasWrites(parts: CallPart[]): boolean {
+  return parts.some((part) => {
+    const info = part.toolMetadata as Partial<ToolStepInfo> | undefined;
+    return (
+      isCall(part) &&
+      (info?.access === 'write' || info?.access === 'delete') &&
+      (part.state === 'output-available' || info.outcome === 'unknown')
+    );
+  });
 }
 
 /**
@@ -85,6 +137,10 @@ export interface ChatRequestBody {
   removes?: string[];
   /** With `replaceFrom`: the new message takes over the stored skill copy of the edited one. */
   keepSkill?: boolean;
+  /** Regenerate: id of the answer the client shows last. */
+  answerId?: string;
+  /** Regenerate: go on with that answer instead of starting again. */
+  continues?: boolean;
 }
 
 /** `POST /chat/compare`: the question of a submit, for two different models. */
