@@ -126,13 +126,21 @@ Chỗ chừa cho các tin cũ hơn tối đa một nửa ngân sách.
 
 **Chờ duyệt** (ADR-0019). Server là nơi giữ sự thật; client không bao giờ gửi tham số hay lịch sử.
 1. AI gọi công cụ cần hỏi: lưu câu trả lời với `waiting`, ghi token đã dùng, kết thúc stream. Đóng trang rồi mở lại vẫn duyệt được, không có hạn.
-2. `POST /chat/approvals` gửi `conversationId`, `messageId` và `{ toolCallId, approved }` cho **mọi** công cụ đang chờ. Nhiều khung thì client gom đủ rồi gửi một lần.
-3. Trong khoá cuộc chat, server kiểm hạn mức, kiểm lại quyền hiện tại (vừa bị chặn thì không chạy), rồi chuyển từ "chờ" sang "đang chạy" bằng một lệnh nguyên tử **trước khi** gọi ứng dụng. Yêu cầu thứ hai nhận `409 APPROVAL_GONE`.
+2. `POST /chat/approvals` gửi `conversationId`, `messageId`, `version` và `{ toolCallId, approved }` cho **mọi** công cụ đang chờ. Nhiều khung thì client gom đủ rồi gửi một lần.
+3. Server kiểm quyền sở hữu, model và hạn mức, rồi trong khoá cuộc chat kiểm câu trả lời còn chờ đúng phiên bản đó và chuyển từ "chờ" sang "đang chạy" bằng một lệnh nguyên tử **trước khi** gọi ứng dụng. Mỗi công cụ được cho phép chạy lần lượt, kiểm lại quyền lúc chạy (vừa bị chặn thì không chạy). Yêu cầu thứ hai nhận `409 APPROVAL_GONE`.
 4. Câu trả lời chạy tiếp vào **cùng tin nhắn**, cùng model đã viết nó. Model không còn thì `MODEL_UNAVAILABLE`; hết hạn mức thì `QUOTA_EXCEEDED`; cả hai giữ nguyên khung chờ duyệt.
 
 - Nhắn tin khác khi đang chờ: mọi công cụ đang chờ thành "từ chối", rồi tin mới chạy bình thường. Sửa tin cũ hoặc tạo lại cũng bỏ khung chờ.
 - Trước mỗi lần chạy công cụ không phải đọc, server lưu câu trả lời với công cụ ở trạng thái "đang chạy". Mất tiến trình, bấm dừng hoặc quá hạn khi chưa có kết quả thì hiện **"Không rõ đã chạy xong chưa"**; server không bao giờ tự chạy lại nó.
 - Không tự thử lại bất kỳ lệnh gọi công cụ nào.
+
+**Phiên bản của câu trả lời** (ADR-0020). Một câu trả lời đổi nội dung dưới cùng id, nên yêu cầu làm thay đổi nó nói rõ người dùng đã thấy trạng thái nào: `answerVersion` là số lệnh gọi công cụ (tính theo bước và id), thêm `?` khi còn lệnh chờ. Client và server tính bằng cùng một hàm trong `shared`.
+
+| Yêu cầu | Gửi kèm | Lệch hoặc thiếu |
+| --- | --- | --- |
+| Duyệt | `version` (bắt buộc) | `409 APPROVAL_GONE` |
+| Tạo lại, "Thử lại" (câu cuối có dùng công cụ) | `answerId`, `answerVersion` | `409 CONVERSATION_CHANGED` |
+| Sửa tin | `versions` (id → phiên bản, cho mọi câu có dùng công cụ trong `removes`) | `409 CONVERSATION_CHANGED` |
 
 **Thử lại và tạo lại** sau khi đã dùng công cụ. "Đã ghi" = có công cụ không phải đọc đã xong hoặc "không rõ".
 
@@ -143,6 +151,7 @@ Chỗ chừa cho các tin cũ hơn tối đa một nửa ngân sách.
 | Hoàn tất, đã ghi | Không có nút "Tạo lại", server trả `409 ANSWER_HAS_WRITES`. Muốn làm khác thì nhắn tin mới |
 
 - Câu lỗi hoặc bị dừng mà có dùng công cụ vẫn nằm trong ngữ cảnh, để AI biết việc nào đã làm.
+- "Thử lại" chạy tiếp gửi `continues` và cũng hỏi mọi công cụ ghi và xoá; phần còn lại của một câu như vậy sau khi duyệt vẫn hỏi.
 - Sửa một tin đứng trước câu đã ghi vẫn được; ô sửa nói thêm "Việc đã làm ở ứng dụng khác không được hoàn tác".
 - Bất biến 19: ngoại lệ "một câu dở dang chưa thấy thì bỏ qua" chỉ còn áp cho câu **không** dùng công cụ. Tab cũ không xoá được một câu đang chờ duyệt hoặc đã ghi mà nó chưa thấy.
 
@@ -188,7 +197,8 @@ Mọi route sau `AccessGuard`; ứng dụng của người khác trả `404 NOT_
 | `PUT /conversations/:id/plugins/:pluginId` | Bật / tắt trong cuộc chat |
 | `POST /chat/approvals` | Duyệt và chạy tiếp (stream như `POST /chat`) |
 
-- `POST /chat` nhận thêm `pluginsOff` (chỉ đọc khi tạo cuộc chat).
+- `POST /chat` nhận thêm `pluginsOff` (chỉ đọc khi tạo cuộc chat), và `answerId`, `answerVersion`, `continues`, `versions` (§6).
+- `POST /chat/approvals` nhận `conversationId`, `messageId`, `version`, `decisions`; stream bắt đầu bằng id của tin nhắn đang có. Quyết định phải nêu đúng một lần mọi lệnh đang chờ, nếu không là `400`.
 - Cài lại gói đã cài trả về hàng cũ, không báo lỗi (NFR-REL-02).
 - `POST /plugins`, `connect` và `callback`: 10 request mỗi phút mỗi người dùng.
 - Lỗi khi thêm địa chỉ phân biệt được: địa chỉ không hợp lệ hoặc bị chặn · không kết nối được · không phải server MCP · kiểu đăng nhập chưa hỗ trợ · quá nhiều công cụ. Địa chỉ nội bộ và địa chỉ không kết nối được dùng **chung một câu**, để không dò được mạng của server.

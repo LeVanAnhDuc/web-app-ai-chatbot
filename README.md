@@ -18,6 +18,7 @@ chat, and conversation history — are done.
 - Edit a sent message and ask again: everything after it is replaced by the new answer.
 - Daily token limits per model: everyone sees their own usage; admins set limits, manage roles and watch what is left of the provider keys.
 - Install apps from a built-in marketplace (Context7, DeepWiki) and let the AI look things up in them while it answers, step by step.
+- Log in to Notion and Linear, choose per tool whether it runs, asks or is blocked, and allow or decline changes right in the chat.
 
 ## Setup
 
@@ -25,7 +26,7 @@ Requires Node >= 22, pnpm 10 and a local PostgreSQL.
 
 ```bash
 pnpm install --frozen-lockfile
-cp server/.env.example server/.env        # fill DATABASE_URL and the two JWT secrets
+cp server/.env.example server/.env        # fill DATABASE_URL, the two JWT secrets and CREDENTIALS_KEY
 cp client/.env.example client/.env.local
 pnpm build:shared
 pnpm --filter @ai-chatbot/server prisma:migrate
@@ -34,6 +35,11 @@ pnpm --filter @ai-chatbot/shared dev      # terminal 1
 pnpm --filter @ai-chatbot/server start:dev   # terminal 2, http://localhost:5400
 pnpm --filter @ai-chatbot/client dev         # terminal 3, http://localhost:3400
 ```
+
+`CREDENTIALS_KEY` encrypts the logins of the apps and the server does not start without it. It is 32
+bytes in base64; make one with
+`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. A new value disconnects
+every app.
 
 The first admin is made on the server, from an account that already exists:
 `pnpm --filter @ai-chatbot/server admin:grant <email>`.

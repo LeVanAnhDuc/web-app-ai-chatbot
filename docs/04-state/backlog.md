@@ -21,10 +21,11 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 **Ứng dụng** (`docs/specs/plugins/design.md`, FR-26…32), ba phần, mỗi phần một kế hoạch và một Pull Request:
 
 - [x] Phần 1: chợ, gói không cần đăng nhập (Context7, DeepWiki), công cụ đọc trong chat, bật tắt theo cuộc chat (FR-26, 28, 31).
-- [ ] Phần 2: đăng nhập (Notion, Linear), mã hoá token, quyền và khung duyệt, công cụ ghi (FR-27, 29).
+- [ ] Phần 2: đăng nhập (Notion, Linear), mã hoá token, quyền và khung duyệt, công cụ ghi (FR-27, 29). Code xong, mới thử với ứng dụng và máy chủ đăng nhập giả.
+  **Đang chờ:** người dùng đăng nhập thật lần đầu vào Notion và Linear; mỗi gói thử một câu đọc và một lệnh ghi đã duyệt bằng cả hai model, gói không đạt thì bỏ. Tên công cụ của Linear là tạm cho tới lần đó.
 - [ ] Phần 3: skill đi kèm gói, địa chỉ MCP riêng (FR-30, 32).
 
-Khi lên bản mới: chạy migration trước khi khởi động server (production: `prisma migrate deploy`).
+Khi lên bản mới: `server/.env` phải có `CREDENTIALS_KEY`, và chạy migration trước khi khởi động server (production: `prisma migrate deploy`).
 
 ## Việc tiếp theo
 
@@ -83,8 +84,14 @@ Khi lên bản mới: chạy migration trước khi khởi động server (produ
 | Client — "hỏi lại cả hai" bị từ chối vì hết trần (FR-20, FR-22) | Bấm thử lại sau đó chỉ hỏi một model trong khi chế độ so sánh vẫn bật | Câu hỏi có thể đã được lưu nên phải giữ lại | Khi có người gặp |
 | Client — tải lại trang Quản trị khi đang có chốt "chưa lưu" | Dấu chốt còn sót trong lịch sử trình duyệt: bấm Back có thể về tab Trần thay vì trang người dùng | Cần đúng chuỗi thao tác tải lại rồi Back | Khi có người gặp |
 | Client — đăng xuất | Query project, chỉ dẫn, skill có thể tải lại một lần trong lúc đang đăng xuất | Chỉ thừa một request, không hiện gì sai | Khi dọn luồng đăng xuất |
-| `McpClientService.listTools` (FR-26) | Chỉ đọc trang đầu của `tools/list`; công cụ của gói nằm ở trang sau thì coi như không có, và một lần làm mới có thể bỏ mất công cụ đang chạy tốt | Hai gói hiện có trả hết trong một trang | Khi thêm gói có nhiều công cụ, hoặc khi làm địa chỉ riêng (FR-32) |
+| `McpClientService.listTools` (FR-26) | Chỉ đọc trang đầu của `tools/list`; công cụ của gói nằm ở trang sau thì coi như không có, và một lần làm mới có thể bỏ mất công cụ đang chạy tốt | Context7 và DeepWiki trả hết trong một trang; Notion và Linear chưa kiểm | Khi thêm gói có nhiều công cụ, hoặc khi làm địa chỉ riêng (FR-32) |
 | Client — gỡ ứng dụng khi lần bật tắt trước chưa xong (FR-26) | Có thể hiện một thông báo lỗi cho ứng dụng vừa gỡ; `PATCH` bị treo thì các lần bật tắt sau của ứng dụng đó phải chờ; hai lần cùng gặp 404 thì trang chợ chậm cập nhật tới 30 giây | Dữ liệu đúng, cửa sổ hẹp | Khi có người gặp |
-| Client — tắt ứng dụng rồi rời trang ngay khi tin đầu tiên đang gửi (FR-31) | Lần tắt chỉ nằm trong bộ nhớ nên mất, ứng dụng đó vẫn bật ở cuộc chat mới | Cửa sổ rất ngắn, phải vừa gạt vừa rời trang | Khi có người gặp, hoặc khi có công cụ ghi (FR-29) |
 | Client — nút dừng khi đang chờ lưu lần bật tắt ứng dụng (FR-31) | Chưa có tác dụng cho tới khi lưu xong; sau đó không gửi gì đi — như dòng cài đặt project | Chỉ xảy ra khi vừa gạt vừa gửi, và mạng chậm | Cùng lúc với dòng cài đặt project |
 | `GET /conversations/:id` và trang tin cũ (FR-28) | Gửi đủ kết quả của mọi bước dù trên màn hình đang thu gọn: một câu trả lời nhiều bước có thể thêm hơn 100 000 ký tự | Chỉ câu dùng nhiều công cụ mới chạm tới | Khi mở cuộc chat thấy chậm: chỉ tải kết quả lúc mở bước |
+| `answerVersion` là số đếm (FR-29, ADR-0020) | Server chết hoặc lần lưu cuối hỏng thì bản đã lưu có thể ít lệnh hơn bản một tab đã thấy; tab khác làm thêm cho số đếm bằng lại thì tab cũ qua được kiểm tra. Chữ viết thêm cũng không đổi phiên bản, nên tab cũ tạo lại được đè lên nó | Không thêm cột; cần lỗi lưu cộng với hai tab | Khi có người gặp, hoặc khi thêm cột phiên bản vì lý do khác |
+| Làm mới token và huỷ đăng nhập đang dở (FR-27) | Hàng đợi làm mới và danh sách lần đăng nhập bị huỷ nằm trong bộ nhớ một tiến trình | Dev và bản đầu chạy một tiến trình | Cùng lúc với khoá một-stream, trước khi chạy > 1 instance |
+| `/plugins/callback` khi phiên đăng nhập đã hết hẳn (FR-27) | Địa chỉ kèm `code`, `state` được mang vào `/login?next=…` | Không giữ thì không hoàn tất đăng nhập được; giá trị dùng một lần, hết hạn sau 10 phút | Khi log địa chỉ của client được lưu lâu, hoặc khi review bảo mật trước deploy |
+| Next dev server in địa chỉ request (FR-27) | `code`, `state` của callback hiện trên terminal dev | Chỉ máy dev, giá trị dùng một lần | Khi bật log request ở production |
+| `/plugins/callback` — `history.state` (FR-27) | Ở màn huỷ hoặc lỗi, `history.state` còn giữ giá trị đăng nhập đã dùng | Đã dùng rồi, chỉ cùng origin đọc được | Khi review bảo mật trước deploy |
+| Client — trang gói khi không sang được trang đăng nhập (FR-27) | Server đã tạo ứng dụng nên trang hiện "Đã cài · Quản lý" dù chưa đăng nhập | Bấm "Quản lý" thấy "Mất kết nối" và nút "Kết nối lại" | Khi có người hiểu nhầm |
+| Client — dừng giữa nhiều lệnh ghi đã duyệt (FR-29) | Lệnh chưa bắt đầu cũng hiện "Không rõ đã chạy xong chưa" cho tới khi tải lại trang | Client không biết server đã tới lệnh nào; tải lại là đúng | Khi có người gặp |

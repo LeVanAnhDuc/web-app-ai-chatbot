@@ -1,7 +1,7 @@
 # Thuật ngữ
 
 > **Trả lời:** Khái niệm này gọi là gì trong code, và hiện ra sao trên UI?
-> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project, tài liệu và so sánh (đợt 2), mức dùng, trần, admin và hạn mức nhà cung cấp, ứng dụng
+> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project, tài liệu và so sánh (đợt 2), mức dùng, trần, admin và hạn mức nhà cung cấp, ứng dụng (kết nối, quyền, duyệt)
 > **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** xuất hiện một khái niệm nghiệp vụ mới trong code hoặc UI
 
@@ -38,5 +38,9 @@ KHÔNG chứa: giải thích nghiệp vụ dài (-> overview.md).
 | Ứng dụng | Một dịch vụ ngoài kết nối qua MCP, cài vào tài khoản để AI dùng ngay trong chat | `Plugin` · `UserPlugin` (đã cài), `CatalogPlugin` (trong chợ) · module `plugins` · `/plugins` | Ứng dụng | — (chưa có bản EN) |
 | Gói | Một thư mục trong `server/marketplace/` mô tả một ứng dụng của chợ (ADR-0017) | `plugin.json` · `catalogId` | Ứng dụng (tab "Khám phá") | — (chưa có bản EN) |
 | Công cụ | Một việc mà ứng dụng làm được, AI tự gọi khi trả lời | `PluginToolInfo` · `ToolStepInfo` (một lần dùng trong câu trả lời) · phần `dynamic-tool` trong `Message.parts` | Công cụ | — (chưa có bản EN) |
+| Kết nối | Đăng nhập của một tài khoản vào một ứng dụng; hết hiệu lực hoặc bị ngắt thì ứng dụng ở trạng thái cần đăng nhập | `PluginCredential` · `PluginAuthFlow` (một lần đăng nhập đang dở) · `PluginAuthService` · `UserPlugin.status` (`ready`, `needs_auth`) | Đã kết nối · Mất kết nối (nút "Kết nối lại", "Ngắt kết nối") | — (chưa có bản EN) |
+| Quyền của công cụ | AI gọi công cụ thì nó chạy, người dùng được hỏi, hay bị chặn | `ToolRule` (`auto`, `ask`, `block`) · bảng `PluginToolRule` | Quyền của công cụ ("Tự chạy", "Hỏi trước", "Chặn") | — (chưa có bản EN) |
+| Duyệt | Người dùng cho phép hoặc từ chối các lệnh gọi mà một câu trả lời đang chờ | `MessageStatus.waiting` · `ApprovalRequestBody` · `POST /chat/approvals` · `ApprovalBox` | Khung "<ứng dụng> muốn <việc>" ("Cho phép", "Từ chối") | — (chưa có bản EN) |
+| Phiên bản câu trả lời | Trạng thái của một câu trả lời mà người dùng đã thấy, để yêu cầu cũ không áp lên nội dung mới (ADR-0020) | `answerVersion` | — (không hiện) | — |
 
 **Tên bị cấm:** gọi `Plugin` là `Connector`, `Integration` hay `Extension`. Gọi `Conversation` là `Chat`, `Thread` hay `Session` (trong code, route, bảng và UI — `Session` còn dễ lẫn với phiên đăng nhập; "chat" chỉ dùng như động từ/tên tính năng, không làm tên thực thể). Gọi `Message` là `Msg`/`Turn` trong tên công khai. Dùng `Provider`, không dùng `Vendor`/`Company`; dùng `Model`, không dùng `Bot`/`Engine`.
