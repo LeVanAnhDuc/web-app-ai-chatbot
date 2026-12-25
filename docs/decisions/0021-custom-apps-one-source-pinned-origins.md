@@ -41,6 +41,6 @@ Chi tiết ở `docs/specs/plugins/design.md` §5.
 - Công cụ chỉ đọc cũng hỏi cho tới khi người dùng chọn "Tự chạy".
 - Máy chủ đăng nhập không nêu địa chỉ thu hồi thì token không được thu hồi, chỉ có một dòng log `NO_ENDPOINT`.
 - Ứng dụng có hơn 40 công cụ sau khi đăng nhập thì không dùng được: token vừa nhận bị bỏ và được thu hồi, ứng dụng vẫn `needs_auth`, và người dùng được biết lý do.
-- **Còn rủi ro nhầm máy chủ (mix-up).** Một ứng dụng xấu mà người dùng tự thêm rồi đồng ý đăng nhập có thể nêu trang đăng nhập của một dịch vụ thật nhưng giữ địa chỉ token của chính nó, và nhận được mã đăng nhập của dịch vụ đó. Thư viện chỉ nhận ra khi callback có `iss`. Giảm nhẹ: hộp báo hiện tên miền của trang đăng nhập, mọi địa chỉ tự thêm đều ghi là chưa kiểm duyệt, và trang đồng ý của dịch vụ thật nêu tên app của chúng ta. Chấp nhận, vì nhiều ứng dụng thật có trang đăng nhập khác origin với máy chủ đăng nhập.
+- **Còn rủi ro nhầm máy chủ (mix-up).** Một ứng dụng xấu mà người dùng tự thêm rồi đồng ý đăng nhập có thể nêu trang đăng nhập của một dịch vụ thật nhưng giữ địa chỉ token của chính nó, và nhận được mã đăng nhập của dịch vụ đó. Thư viện chỉ nhận ra khi callback có `iss`. Giảm nhẹ: hộp báo hiện tên miền của trang đăng nhập và mọi địa chỉ tự thêm đều ghi là chưa kiểm duyệt. Chấp nhận, vì nhiều ứng dụng thật có trang đăng nhập khác origin với máy chủ đăng nhập.
 
 **Điều kiện xem lại quyết định này:** khi cần loại ứng dụng thứ ba, hoặc đăng nhập cần API key hay header riêng.

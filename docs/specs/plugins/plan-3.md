@@ -1,6 +1,6 @@
 # Plugins, part 3: package skills and custom addresses - Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** A user calls a ready-made skill of an installed app with `/notion:tom-tat`, and adds an app the marketplace does not have by pasting its MCP address.
 
@@ -67,10 +67,10 @@ skillFor(userId: string, skillId: string): Promise<{ name: string; instructions:
 // name is the full id; null when the package, the skill or an app that is switched on is missing
 ```
 
-- [ ] **Step 1: Failing loader tests:** a package without `skills/` has none; `tom-tat.md` with frontmatter `description:` and a body gives name, description, trimmed body; each of these throws naming package and file: no frontmatter, unknown key, empty body, 121-character description, 4 001-character body, file name outside `SKILL_NAME`, another extension. CRLF files read the same.
-- [ ] **Step 2: Failing e2e:** a message with `skillId: 'notes:tom-tat'` reaches the model with the instructions and is stored with `skillName` = the full id; not installed, switched off, unknown skill, another user's app -> `400` with `fields.skillId: 'SKILL_NOT_FOUND'` and nothing stored; a retry of the same message after uninstalling keeps its copy, as with own skills; in a comparison -> the same 400; a malformed id -> 400; the longest possible id (20 + 1 + 32) is stored.
-- [ ] **Step 3: Implement.** The migration only widens `Message.skillName` to `VarChar(64)`. `ChatService.skillFor` asks `PluginsService` when the id contains `:`. No model call and no query is added for a message without a package skill.
-- [ ] **Step 4: Unit, e2e of `test/chat` and `test/plugins`, type-check, lint. Commit** `feat(plugins): run the skills of a package`
+- [x] **Step 1: Failing loader tests:** a package without `skills/` has none; `tom-tat.md` with frontmatter `description:` and a body gives name, description, trimmed body; each of these throws naming package and file: no frontmatter, unknown key, empty body, 121-character description, 4 001-character body, file name outside `SKILL_NAME`, another extension. CRLF files read the same.
+- [x] **Step 2: Failing e2e:** a message with `skillId: 'notes:tom-tat'` reaches the model with the instructions and is stored with `skillName` = the full id; not installed, switched off, unknown skill, another user's app -> `400` with `fields.skillId: 'SKILL_NOT_FOUND'` and nothing stored; a retry of the same message after uninstalling keeps its copy, as with own skills; in a comparison -> the same 400; a malformed id -> 400; the longest possible id (20 + 1 + 32) is stored.
+- [x] **Step 3: Implement.** The migration only widens `Message.skillName` to `VarChar(64)`. `ChatService.skillFor` asks `PluginsService` when the id contains `:`. No model call and no query is added for a message without a package skill.
+- [x] **Step 4: Unit, e2e of `test/chat` and `test/plugins`, type-check, lint. Commit** `feat(plugins): run the skills of a package`
 
 ### Task 2: Package skills in the client, and their content
 
@@ -85,9 +85,9 @@ skillFor(userId: string, skillId: string): Promise<{ name: string; instructions:
 - Pages as in mockup screens 1 to 4: cards read `{n} skill · cần đăng nhập` / `không cần đăng nhập` (without the skill part when there are none); a section "Skill trong gói" lists id and description on the app's page and before installing.
 - Skill texts are Vietnamese, name tools by what they do and never by technical names, and say what to do when the app is not connected.
 
-- [ ] **Step 1: Failing tests** for each line above, plus keyboard use of a mixed menu and `aria-activedescendant`.
-- [ ] **Step 2: Implement; write the six skill files.**
-- [ ] **Step 3: Client suite, loader test over the real marketplace, type-check, lint, build. Commit** `feat(client): offer the skills of installed apps`
+- [x] **Step 1: Failing tests** for each line above, plus keyboard use of a mixed menu and `aria-activedescendant`.
+- [x] **Step 2: Implement; write the six skill files.**
+- [x] **Step 3: Client suite, loader test over the real marketplace, type-check, lint, build. Commit** `feat(client): offer the skills of installed apps`
 
 ### Task 3: Custom apps on the server
 
@@ -128,11 +128,11 @@ interface PluginToolInfo { /* as is */ declaredReadOnly?: true }
 // Error codes: PLUGIN_NOT_MCP 502, PLUGIN_AUTH_UNSUPPORTED 502, PLUGIN_TOOLS_LIMIT 400; field codes URL_INVALID, NAME_INVALID
 ```
 
-- [ ] **Step 1: Failing unit tests:** `parseCustomUrl` (http, user info, fragment, no host, over 2 000 characters -> null; spaces around it trimmed; query kept); `sourceOf` for a package, a package that is gone, a custom app with and without login; pages of `tools/list` joined, the 11th not asked for; names outside visible ASCII skipped; `readOnly` read from the annotations and part of nothing else.
-- [ ] **Step 2: Failing e2e, install:** ready app without login: 201, tools all `access: 'write'`, `rule: 'ask'`, label = name, `declaredReadOnly` where claimed; host but no address in any response; same address again -> 200 and the same row, also when sent twice at once; 41 tools -> `PLUGIN_TOOLS_LIMIT` and no row; a web page and an app without tools -> `PLUGIN_NOT_MCP`; closed port, unknown host, 127.0.0.1, 10.0.0.1, 169.254.169.254, `[::1]`, a name that resolves to an internal address, and a redirect to one -> all exactly the same response `PLUGIN_UNREACHABLE` (these run with the loopback door closed); both or neither body form -> 400; the limits of 20 apps and 10 requests a minute hold; the log has no address and no name.
-- [ ] **Step 3: Failing e2e, chat:** its tools are offered under the prefix; a call waits even when the app claims it only reads; approved it runs once with the exact arguments; `auto` chosen by the user runs, and asks again after the app changes the description or schema; tools added later ask; a refresh to 41 tools keeps the old ones; switched off in the conversation, disabled and uninstalled behave as for packages; the approval of a box made before uninstalling and adding the same address again is refused.
-- [ ] **Step 4: Implement.** Replace `PluginPackage` by `AppSource` in the signatures of `plugins.service`, `plugin-auth.service` and `plugin-tools.service`; a custom app that needs a login answers `PLUGIN_AUTH_UNSUPPORTED` until Task 4. Behaviour of packages does not change: their specs pass without edits beyond types.
-- [ ] **Step 5: Unit, full e2e, type-check, lint. Commit** `feat(plugins): add an app by its MCP address`
+- [x] **Step 1: Failing unit tests:** `parseCustomUrl` (http, user info, fragment, no host, over 2 000 characters -> null; spaces around it trimmed; query kept); `sourceOf` for a package, a package that is gone, a custom app with and without login; pages of `tools/list` joined, the 11th not asked for; names outside visible ASCII skipped; `readOnly` read from the annotations and part of nothing else.
+- [x] **Step 2: Failing e2e, install:** ready app without login: 201, tools all `access: 'write'`, `rule: 'ask'`, label = name, `declaredReadOnly` where claimed; host but no address in any response; same address again -> 200 and the same row, also when sent twice at once; 41 tools -> `PLUGIN_TOOLS_LIMIT` and no row; a web page and an app without tools -> `PLUGIN_NOT_MCP`; closed port, unknown host, 127.0.0.1, 10.0.0.1, 169.254.169.254, `[::1]`, a name that resolves to an internal address, and a redirect to one -> all exactly the same response `PLUGIN_UNREACHABLE` (these run with the loopback door closed); both or neither body form -> 400; the limits of 20 apps and 10 requests a minute hold; the log has no address and no name.
+- [x] **Step 3: Failing e2e, chat:** its tools are offered under the prefix; a call waits even when the app claims it only reads; approved it runs once with the exact arguments; `auto` chosen by the user runs, and asks again after the app changes the description or schema; tools added later ask; a refresh to 41 tools keeps the old ones; switched off in the conversation, disabled and uninstalled behave as for packages; the approval of a box made before uninstalling and adding the same address again is refused.
+- [x] **Step 4: Implement.** Replace `PluginPackage` by `AppSource` in the signatures of `plugins.service`, `plugin-auth.service` and `plugin-tools.service`; a custom app that needs a login answers `PLUGIN_AUTH_UNSUPPORTED` until Task 4. Behaviour of packages does not change: their specs pass without edits beyond types.
+- [x] **Step 5: Unit, full e2e, type-check, lint. Commit** `feat(plugins): add an app by its MCP address`
 
 ### Task 4: Login of a custom app
 
@@ -142,8 +142,8 @@ interface PluginToolInfo { /* as is */ declaredReadOnly?: true }
 
 **Interfaces - Produces:** `PendingLogin` and `AppLogin` gain `origins?: string[]`, set for custom apps only; `PluginAuthService` uses `source.authOrigins ?? stored origins`.
 
-- [ ] **Step 1: Failing e2e:** add -> `needs_auth` row and an `authorizationUrl`; callback -> `ready` with tools; more than 40 tools after the login -> failed, still `needs_auth`; discovery that names an internal auth server or endpoint, or a plain http one -> the same `PLUGIN_UNREACHABLE` as a dead address, and nothing requested there; an app without OAuth metadata, without registration, or without S256 -> `PLUGIN_AUTH_UNSUPPORTED`, no row; after the login the app names another auth server: refresh and revoke send nothing there and the app becomes `needs_auth`; a credential stored by part 2 (no `origins`) still works for its package; an app added without a login that later answers 401 becomes `needs_auth` and can be connected; disconnect and uninstall revoke at the pinned server only.
-- [ ] **Step 2: Implement; Step 3: unit, full e2e, type-check, lint. Commit** `feat(plugins): log in to a custom app`
+- [x] **Step 1: Failing e2e:** add -> `needs_auth` row and an `authorizationUrl`; callback -> `ready` with tools; more than 40 tools after the login -> failed, still `needs_auth`; discovery that names an internal auth server or endpoint, or a plain http one -> the same `PLUGIN_UNREACHABLE` as a dead address, and nothing requested there; an app without OAuth metadata, without registration, or without S256 -> `PLUGIN_AUTH_UNSUPPORTED`, no row; after the login the app names another auth server: refresh and revoke send nothing there and the app becomes `needs_auth`; a credential stored by part 2 (no `origins`) still works for its package; an app added without a login that later answers 401 becomes `needs_auth` and can be connected; disconnect and uninstall revoke at the pinned server only.
+- [x] **Step 2: Implement; Step 3: unit, full e2e, type-check, lint. Commit** `feat(plugins): log in to a custom app`
 
 ### Task 5: Custom apps in the client
 
@@ -158,15 +158,16 @@ interface PluginToolInfo { /* as is */ declaredReadOnly?: true }
 - List and page mark it "Tự thêm". A tool reads its original name and "Ứng dụng khai là chỉ đọc" or "Có thể thay đổi dữ liệu". No skill section. The approval box says "{app} muốn chạy {tool}" and marks the app "Tự thêm".
 - Error sentences for `PLUGIN_UNREACHABLE`, `PLUGIN_NOT_MCP`, `PLUGIN_AUTH_UNSUPPORTED`, `PLUGIN_TOOLS_LIMIT`, `URL_INVALID`, each with what the user can do.
 
-- [ ] **Step 1: Failing tests** for each line, plus: Enter submits once, Escape and focus return, the address never in the page's URL or in a toast.
-- [ ] **Step 2: Implement; Step 3: client suite, lint, type-check, build. Commit** `feat(client): add an app by its address`
+- [x] **Step 1: Failing tests** for each line, plus: Enter submits once, Escape and focus return, the address never in the page's URL or in a toast.
+- [x] **Step 2: Implement; Step 3: client suite, lint, type-check, build. Commit** `feat(client): add an app by its address`
 
 ### Task 6: Documents
 
-- [ ] `scope.md` FR-30, FR-32 (and FR-31 if its text changes), `journeys.md` US-08, `glossary.md`, `architecture.md`, `invariants.md` (origins of a custom login are pinned; a claim of an app is never a right; one answer for internal and unreachable), `design.md` where the build differs, ADR-0021 "custom apps: source, pinned origins", `backlog.md` (remove the first-page row, part 3 done; new debt), `docs/README.md` rows, `README.md` features. **Commit** `docs(plugins): record skills and custom apps`
+- [x] `scope.md` FR-30, FR-32 (and FR-31 if its text changes), `journeys.md` US-08, `glossary.md`, `architecture.md`, `invariants.md` (origins of a custom login are pinned; a claim of an app is never a right; one answer for internal and unreachable), `design.md` where the build differs, ADR-0021 "custom apps: source, pinned origins", `backlog.md` (remove the first-page row, part 3 done; new debt), `docs/README.md` rows, `README.md` features. **Commit** `docs(plugins): record skills and custom apps`
 
 ### Before merging (controller)
 
-- [ ] Every page and state in the browser at 375, 768, 1024 and 1440, against the fake app and auth server
-- [ ] Full checks, final review, one fix wave
-- [ ] Really tried: Context7 and DeepWiki skills with both models; DeepWiki added by its address. Notion and Linear skills only with the user's login from part 2
+- [x] Every page and state in the browser at 375, 768, 1024 and 1440, against the fake app and auth server
+- [x] Full checks, final review, one fix wave
+- [x] Really tried: Context7 and DeepWiki skills with both models; DeepWiki added by its address
+- [ ] Notion and Linear skills, with the user's login from part 2
