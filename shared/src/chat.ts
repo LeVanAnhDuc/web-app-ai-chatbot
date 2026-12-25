@@ -143,6 +143,13 @@ export interface ChatRequestBody {
   continues?: boolean;
 }
 
+/** `POST /chat/approvals`: what the user decided about every call that waits in one answer. */
+export interface ApprovalRequestBody {
+  conversationId: string;
+  messageId: string;
+  decisions: { toolCallId: string; approved: boolean }[];
+}
+
 /** `POST /chat/compare`: the question of a submit, for two different models. */
 export type CompareRequestBody = Pick<
   ChatRequestBody,
