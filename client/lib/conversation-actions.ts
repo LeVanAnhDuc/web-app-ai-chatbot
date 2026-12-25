@@ -10,17 +10,15 @@ import {
   titleLength,
   type ConversationSummary,
 } from '@ai-chatbot/shared';
-import { ApiError, apiFetch } from './api';
+import { conversationsKey } from '@/constants/query-keys';
+import { deleteConversation, patchConversation } from '@/requests/conversations';
+import { ApiError } from './api';
 import { stopChat } from './chat-stops';
-import {
-  conversationsKey,
-  isSigningOut,
-  removeConversation,
-  renameInCache,
-} from './conversations';
+import { removeConversation, renameInCache } from './conversations';
 import { apiErrorKey, errorKey } from './error-message';
 import { openProjectPath } from './open-project';
 import { startNewChat } from './new-chat';
+import { isSigningOut } from './signing-out';
 import { useConversationTitle } from './use-conversation-title';
 
 /** The server also caps code points (VARCHAR(100)), a different count from graphemes. */
@@ -59,10 +57,7 @@ export function useRenameConversation(item: ConversationSummary): (raw: string) 
     renameInCache(qc, item.id, next);
     setTopBarTitle(next);
     try {
-      const res = await apiFetch<{ conversation: ConversationSummary }>(
-        `/conversations/${item.id}`,
-        { method: 'PATCH', body: JSON.stringify({ title: next }) },
-      );
+      const res = await patchConversation(item.id, next);
       // The server is the authority on the stored text; written again even when equal, in
       // case a refetch overwrote the optimistic title meanwhile.
       if (isLatest()) {
@@ -116,7 +111,7 @@ export function useDeleteConversation(): (item: ConversationSummary) => Promise<
       // late error can appear after the conversation is gone.
       if (isOpen) await stopChat(item.id).catch(() => undefined);
       try {
-        await apiFetch(`/conversations/${item.id}`, { method: 'DELETE' });
+        await deleteConversation(item.id);
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 404)) throw err;
       }

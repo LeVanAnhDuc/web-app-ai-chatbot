@@ -7,7 +7,7 @@ import type { ConversationPage } from '@ai-chatbot/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import { ApiError } from '@/lib/api';
-import { conversationsKey } from '@/lib/conversations';
+import { conversationsKey } from '@/constants/query-keys';
 import { useConversationTitle } from '@/lib/use-conversation-title';
 
 const { apiFetch, toast, replace, pathname } = vi.hoisted(() => ({

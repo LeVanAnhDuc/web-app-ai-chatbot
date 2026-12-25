@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { cookieGet } = vi.hoisted(() => ({ cookieGet: vi.fn() }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: cookieGet }) }));
 
-import { API_URL } from './api';
-import { getConversation } from './server-api';
+import { API_URL } from '@/lib/api';
+import { getConversation } from './server';
 
 const fetchMock = vi.fn();
 

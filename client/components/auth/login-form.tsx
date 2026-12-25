@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { normalizeEmail, PASSWORD_MAX, type FieldErrorCode } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError } from '@/lib/api';
+import { postLogin } from '@/requests/auth';
 import { apiErrorKey, errorKey, retryAfterSeconds } from '@/lib/error-message';
 import { safeNext } from '@/lib/safe-next';
 import { AuthField } from './auth-field';
@@ -50,10 +51,7 @@ export function LoginForm({ next }: { next?: string }) {
     submitting.current = true;
     setPending(true);
     try {
-      await apiFetch('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: normalizeEmail(email), password }),
-      });
+      await postLogin({ email: normalizeEmail(email), password });
       // Stay pending: the page is navigating away.
       router.replace(safeNext(next));
       router.refresh();

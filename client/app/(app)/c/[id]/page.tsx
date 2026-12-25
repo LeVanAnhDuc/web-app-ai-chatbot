@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { SessionGate } from '@/components/app/session-gate';
 import { SyncedChatView } from '@/components/chat/synced-chat-view';
-import { getConversation } from '@/lib/server-api';
+import { getConversation } from '@/requests/server';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('meta');

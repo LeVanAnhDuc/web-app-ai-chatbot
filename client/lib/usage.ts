@@ -2,12 +2,10 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import type { ModelUsage, UsageHistory, UsageToday } from '@ai-chatbot/shared';
-import { apiFetch } from './api';
-import { isSigningOut } from './conversations';
-
-export const usageTodayKey = ['usage', 'today'] as const;
-const usageHistoryKey = ['usage', 'history'] as const;
+import type { ModelUsage, UsageToday } from '@ai-chatbot/shared';
+import { usageHistoryKey, usageTodayKey } from '@/constants/query-keys';
+import { getUsageHistory, getUsageToday } from '@/requests/usage';
+import { isSigningOut } from './signing-out';
 
 /** Past the reset time and still the old day (clock skew, a failed fetch): ask again this often. */
 const RESET_RETRY_MS = 60_000;
@@ -36,7 +34,7 @@ export function useUsageToday() {
       const cached = qc.getQueryData<UsageToday>(usageTodayKey);
       // An interval armed before the logout still fires: answer it without a request.
       if (cached && isSigningOut(qc)) return cached;
-      const today = await apiFetch<UsageToday>('/usage/today');
+      const today = await getUsageToday();
       // A new day: the history has gained one too.
       if (cached && cached.resetsAt !== today.resetsAt) {
         void qc.invalidateQueries({ queryKey: usageHistoryKey });
@@ -61,7 +59,7 @@ export function useUsageHistory() {
   const qc = useQueryClient();
   return useQuery({
     queryKey: usageHistoryKey,
-    queryFn: () => apiFetch<UsageHistory>('/usage/history'),
+    queryFn: getUsageHistory,
     enabled: !isSigningOut(qc),
     refetchOnMount: 'always',
     // Asked at the time of the event: `enabled` is the last render's.

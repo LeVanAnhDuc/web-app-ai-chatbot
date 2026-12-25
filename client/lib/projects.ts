@@ -8,36 +8,27 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import type { ProjectDetail, ProjectDocumentInfo, ProjectPage } from '@ai-chatbot/shared';
+import { projectKey, projectsKey } from '@/constants/query-keys';
 import {
-  LIST_DEFAULT,
-  type ProjectDetail,
-  type ProjectDocumentInfo,
-  type ProjectPage,
-} from '@ai-chatbot/shared';
-import { ApiError, apiFetch } from './api';
-import { isSigningOut } from './conversations';
-
-/** The list. As a prefix it also matches every project below. */
-export const projectsKey = ['projects'] as const;
-export const projectKey = (id: string) => ['projects', id] as const;
-
-export type ProjectDraft = Pick<ProjectDetail, 'name' | 'description'>;
-export type ProjectPatch = Partial<
-  Pick<
-    ProjectDetail,
-    'name' | 'description' | 'instructions' | 'useAccountInstructions' | 'defaultModelId'
-  >
->;
+  deleteDocument,
+  deleteProject,
+  getProject,
+  getProjects,
+  patchProject,
+  postDocument,
+  postProject,
+  type ProjectDraft,
+  type ProjectPatch,
+} from '@/requests/projects';
+import { ApiError } from './api';
+import { isSigningOut } from './signing-out';
 
 export function useProjects() {
   const qc = useQueryClient();
   return useInfiniteQuery({
     queryKey: projectsKey,
-    queryFn: ({ pageParam }) => {
-      const qs = new URLSearchParams({ limit: String(LIST_DEFAULT) });
-      if (pageParam) qs.set('cursor', pageParam);
-      return apiFetch<ProjectPage>(`/projects?${qs.toString()}`);
-    },
+    queryFn: ({ pageParam }) => getProjects(pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     enabled: !isSigningOut(qc),
@@ -49,10 +40,7 @@ export function useProject(id: string | null) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: projectKey(id ?? ''),
-    queryFn: () =>
-      apiFetch<{ project: ProjectDetail }>(`/projects/${encodeURIComponent(id ?? '')}`).then(
-        (res) => res.project,
-      ),
+    queryFn: () => getProject(id ?? ''),
     enabled: id !== null && !isSigningOut(qc),
   });
 }
@@ -100,23 +88,14 @@ export function useProjectActions() {
 
     return {
       async create(draft: ProjectDraft): Promise<ProjectDetail> {
-        const { project } = await apiFetch<{ project: ProjectDetail }>('/projects', {
-          method: 'POST',
-          body: JSON.stringify(draft),
-        });
+        const { project } = await postProject(draft);
         qc.setQueryData(projectKey(project.id), project);
         refreshProjects(qc);
         return project;
       },
 
       async save(id: string, patch: ProjectPatch): Promise<void> {
-        const { project } = await track(
-          id,
-          apiFetch<{ project: ProjectDetail }>(`/projects/${id}`, {
-            method: 'PATCH',
-            body: JSON.stringify(patch),
-          }),
-        );
+        const { project } = await track(id, patchProject(id, patch));
         // Only what this change is about: answers of two changes may arrive in any order.
         const stored = Object.fromEntries(
           Object.keys(patch).map((key) => [key, project[key as keyof ProjectPatch]]),
@@ -130,7 +109,7 @@ export function useProjectActions() {
 
       /** Deletes the project with its documents and conversations; already gone counts too. */
       async remove(id: string): Promise<void> {
-        await ignoreGone(apiFetch(`/projects/${id}`, { method: 'DELETE' }));
+        await ignoreGone(deleteProject(id));
         await qc.cancelQueries({ queryKey: projectsKey });
         qc.setQueryData<InfiniteData<ProjectPage>>(
           projectsKey,
@@ -146,22 +125,13 @@ export function useProjectActions() {
       },
 
       async addDocument(id: string, draft: { name: string; content: string }): Promise<void> {
-        const { document } = await track(
-          id,
-          apiFetch<{ document: ProjectDocumentInfo }>(`/projects/${id}/documents`, {
-            method: 'POST',
-            body: JSON.stringify(draft),
-          }),
-        );
+        const { document } = await track(id, postDocument(id, draft));
         await update(id, (old) => withDocuments(old, [...old.documents, document]));
         refreshProjects(qc);
       },
 
       async removeDocument(id: string, documentId: string): Promise<void> {
-        await track(
-          id,
-          ignoreGone(apiFetch(`/projects/${id}/documents/${documentId}`, { method: 'DELETE' })),
-        );
+        await track(id, ignoreGone(deleteDocument(id, documentId)));
         await update(id, (old) =>
           withDocuments(
             old,

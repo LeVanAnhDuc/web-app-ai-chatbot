@@ -13,7 +13,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { limitErrorKey, type LimitChange } from '@/lib/admin';
+import { limitErrorKey } from '@/lib/admin';
+import type { LimitChange } from '@/requests/admin';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 import { isValidLimit } from './number-field';
 

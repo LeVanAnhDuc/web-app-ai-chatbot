@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isPickable, type CompareRequestBody } from '@ai-chatbot/shared';
-import { API_URL, apiFetch } from './api';
+import { pickAnswer, postCompare } from '@/requests/compare';
 import type { ChatErrorCode } from './chat-errors';
-import { fetchWithRefresh, NotSentError, type ChatMessage } from './chat-transport';
+import { NotSentError, type ChatMessage } from './chat-transport';
 import { readCompareStream } from './compare-stream';
 import { messageText } from './message-text';
 import { markRateLimited } from './rate-limited-models';
@@ -131,13 +131,7 @@ export function useCompare({
     try {
       if (!(await ready())) throw new NotSentError();
       controller.signal.throwIfAborted();
-      const res = await fetchWithRefresh(`${API_URL}/chat/compare`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
+      const res = await postCompare(body, controller.signal);
       if (!mounted.current) return true;
       if (res.ok) {
         on.onAccepted();
@@ -203,10 +197,7 @@ export function useCompare({
     if (picking !== null || !compareId) return;
     setPicking(answer.id);
     try {
-      await apiFetch(
-        `/conversations/${encodeURIComponent(conversationId)}/compare/${encodeURIComponent(compareId)}/pick`,
-        { method: 'POST', body: JSON.stringify({ messageId: answer.id }) },
-      );
+      await pickAnswer(conversationId, compareId, answer.id);
       if (mounted.current) onPicked(answer);
     } finally {
       setPicking(null);

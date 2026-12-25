@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ModelInfo } from '@ai-chatbot/shared';
-import { apiFetch } from '@/lib/api';
+import { getModels } from '@/requests/models';
 
 export const MODEL_STORAGE_KEY = 'ai-chatbot:model';
 
@@ -33,7 +33,7 @@ export function useModels(): {
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<{ models: ModelInfo[] }>('/models')
+    getModels()
       .then((res) => {
         if (cancelled) return;
         setModels(res.models);

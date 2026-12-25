@@ -7,44 +7,21 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { LIST_DEFAULT, type ConversationPage, type ConversationSummary } from '@ai-chatbot/shared';
-import { apiFetch } from './api';
-
-/** The sidebar list. As a prefix it also matches the list of every project. */
-export const conversationsKey = ['conversations'] as const;
-
-const listKey = (projectId: string | null) =>
-  projectId === null ? conversationsKey : ([...conversationsKey, projectId] as const);
+import type { ConversationPage, ConversationSummary } from '@ai-chatbot/shared';
+import { conversationListKey, conversationsKey, projectsKey } from '@/constants/query-keys';
+import { getConversations } from '@/requests/conversations';
+import { isSigningOut } from './signing-out';
 
 type ListData = InfiniteData<ConversationPage, string | null>;
-
-// Clients whose session ended (the logout POST succeeded). Keyed by client, not a global
-// flag: the next login mounts a fresh QueryClient and so starts with the flag off.
-const signingOut = new WeakSet<QueryClient>();
-
-/** After the logout POST succeeded: no more list refetches, they would carry a dead session. */
-export function markSigningOut(qc: QueryClient): void {
-  signingOut.add(qc);
-}
-
-/** True once this client's session ended; list refetches must stop. */
-export function isSigningOut(qc: QueryClient): boolean {
-  return signingOut.has(qc);
-}
 
 /** The conversations outside every project, or those of one. */
 export function useConversations(projectId: string | null = null) {
   const qc = useQueryClient();
   return useInfiniteQuery({
     // Coming back to the tab picks up changes made on another device (design.md).
-    refetchOnWindowFocus: () => !signingOut.has(qc),
-    queryKey: listKey(projectId),
-    queryFn: ({ pageParam }) => {
-      const qs = new URLSearchParams({ limit: String(LIST_DEFAULT) });
-      if (projectId !== null) qs.set('projectId', projectId);
-      if (pageParam) qs.set('cursor', pageParam);
-      return apiFetch<ConversationPage>(`/conversations?${qs.toString()}`);
-    },
+    refetchOnWindowFocus: () => !isSigningOut(qc),
+    queryKey: conversationListKey(projectId),
+    queryFn: ({ pageParam }) => getConversations(projectId, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -68,7 +45,7 @@ export function bumpConversation(
   now: Date = new Date(),
   projectId: string | null = null,
 ): void {
-  const key = listKey(projectId);
+  const key = conversationListKey(projectId);
   const known = qc
     .getQueryData<ListData>(key)
     ?.pages.flatMap((p) => p.items)
@@ -107,13 +84,13 @@ export function useConversationSync(projectId: string | null = null) {
   return useMemo(
     () => ({
       onConversationActivity: (e: { id: string; title: string }) => {
-        if (!signingOut.has(qc)) bumpConversation(qc, e, new Date(), projectId);
+        if (!isSigningOut(qc)) bumpConversation(qc, e, new Date(), projectId);
       },
       onStreamEnd: () => {
-        if (signingOut.has(qc)) return;
+        if (isSigningOut(qc)) return;
         void qc.invalidateQueries({ queryKey: conversationsKey });
         // Its project moved to the front of the list of projects.
-        if (projectId !== null) void qc.invalidateQueries({ queryKey: ['projects'], exact: true });
+        if (projectId !== null) void qc.invalidateQueries({ queryKey: projectsKey, exact: true });
       },
     }),
     [qc, projectId],

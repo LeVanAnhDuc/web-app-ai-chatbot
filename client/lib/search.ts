@@ -2,20 +2,17 @@
 
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { cleanSearchQuery, type SearchHit, type SearchPage } from '@ai-chatbot/shared';
-import { apiFetch } from './api';
+import { cleanSearchQuery, type SearchHit } from '@ai-chatbot/shared';
+import { searchKey } from '@/constants/query-keys';
+import { getSearchPage } from '@/requests/search';
 
 /** Results for `q`, loaded page by page; sends nothing while `q` is not searchable. */
 export function useSearch(q: string) {
   const clean = cleanSearchQuery(q);
   return useInfiniteQuery({
-    queryKey: ['search', clean],
+    queryKey: searchKey(clean),
     enabled: clean !== null,
-    queryFn: ({ pageParam, signal }) => {
-      const qs = new URLSearchParams({ q: clean ?? '' });
-      if (pageParam) qs.set('cursor', pageParam);
-      return apiFetch<SearchPage>(`/search?${qs.toString()}`, { signal });
-    },
+    queryFn: ({ pageParam, signal }) => getSearchPage(clean ?? '', pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     // Never reused: a rename or a delete since the last search would show stale results.

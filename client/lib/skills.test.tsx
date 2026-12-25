@@ -8,14 +8,8 @@ const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), apiFetch }));
 
 import { ApiError } from './api';
-import {
-  matchSkills,
-  skillsKey,
-  slashQuery,
-  useDeleteSkill,
-  useSaveSkill,
-  useSkills,
-} from './skills';
+import { matchSkills, slashQuery, useDeleteSkill, useSaveSkill, useSkills } from './skills';
+import { skillsKey } from '@/constants/query-keys';
 
 const skill = (name: string): Skill => ({
   id: `id-${name}`,

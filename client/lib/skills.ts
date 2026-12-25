@@ -3,16 +3,14 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import type { Skill } from '@ai-chatbot/shared';
-import { ApiError, apiFetch } from './api';
-import { isSigningOut } from './conversations';
-
-export const skillsKey = ['skills'] as const;
-
-export type SkillDraft = Omit<Skill, 'id'>;
+import { skillsKey } from '@/constants/query-keys';
+import { deleteSkill, getSkills, saveSkill, type SkillDraft } from '@/requests/skills';
+import { ApiError } from './api';
+import { isSigningOut } from './signing-out';
 
 export const skillsQuery = {
   queryKey: skillsKey,
-  queryFn: () => apiFetch<{ skills: Skill[] }>('/skills').then((res) => res.skills),
+  queryFn: getSkills,
 };
 
 /** What the user typed after a leading "/", or null when the text is not a command. */
@@ -45,10 +43,7 @@ export function useSaveSkill(): (draft: SkillDraft, id?: string) => Promise<Skil
   const qc = useQueryClient();
   return useCallback(
     async (draft, id) => {
-      const { skill } = await apiFetch<{ skill: Skill }>(id ? `/skills/${id}` : '/skills', {
-        method: id ? 'PATCH' : 'POST',
-        body: JSON.stringify(draft),
-      });
+      const { skill } = await saveSkill(draft, id);
       await updateCache(qc, (old) =>
         [...old.filter((s) => s.id !== skill.id), skill].sort((a, b) => (a.name < b.name ? -1 : 1)),
       );
@@ -64,7 +59,7 @@ export function useDeleteSkill(): (id: string) => Promise<void> {
   return useCallback(
     async (id) => {
       try {
-        await apiFetch(`/skills/${id}`, { method: 'DELETE' });
+        await deleteSkill(id);
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 404)) throw err;
       }

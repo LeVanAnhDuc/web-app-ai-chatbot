@@ -22,7 +22,8 @@ vi.mock('sonner', () => ({ toast }));
 
 import { useDeleteConversation, useRenameConversation } from './conversation-actions';
 import { useMarkOpenProject } from './open-project';
-import { conversationsKey, markSigningOut } from './conversations';
+import { conversationsKey } from '@/constants/query-keys';
+import { markSigningOut } from '@/lib/signing-out';
 
 let n = 0;
 let qc: QueryClient;

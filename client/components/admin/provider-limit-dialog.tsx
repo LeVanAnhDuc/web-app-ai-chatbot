@@ -5,7 +5,8 @@ import { useId, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { limitErrorKey, useSaveProviderLimit, type KeyLimit } from '@/lib/admin';
+import { limitErrorKey, useSaveProviderLimit } from '@/lib/admin';
+import type { KeyLimit } from '@/requests/admin';
 import { isValidLimit, NumberField } from './number-field';
 
 export type LimitTarget = KeyLimit & { modelId: string; label: string };

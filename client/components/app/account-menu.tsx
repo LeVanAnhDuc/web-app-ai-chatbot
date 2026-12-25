@@ -14,8 +14,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { apiFetch } from '@/lib/api';
-import { markSigningOut } from '@/lib/conversations';
+import { postLogout } from '@/requests/auth';
+import { markSigningOut } from '@/lib/signing-out';
 import { emailInitials } from '@/lib/initials';
 
 /**
@@ -36,7 +36,7 @@ export function AccountMenu({ user, onNavigate }: { user: PublicUser; onNavigate
     busy.current = true;
     setFailed(false);
     try {
-      await apiFetch('/auth/logout', { method: 'POST' });
+      await postLogout();
     } catch {
       busy.current = false;
       setFailed(true);

@@ -20,7 +20,8 @@ import { toast } from 'sonner';
 import { makeTitle, type ModelInfo } from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/components/app/top-bar-slot';
 import { Button } from '@/components/ui/button';
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError } from '@/lib/api';
+import { getMessages } from '@/requests/conversations';
 import { markChanged, wasChangedHere } from '@/lib/changed-conversations';
 import { chatErrorCode, usedUpModelIds, type ChatErrorCode } from '@/lib/chat-errors';
 import { registerChatStop } from '@/lib/chat-stops';
@@ -30,17 +31,20 @@ import {
   NotSentError,
   type ChatMessage,
 } from '@/lib/chat-transport';
-import { isSigningOut } from '@/lib/conversations';
+import { isSigningOut } from '@/lib/signing-out';
 import { quotaResetTime } from '@/lib/format-time';
 import { initialModel, lastAnswerModel } from '@/lib/initial-model';
 import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
 import { startNewChatOnClick } from '@/lib/new-chat';
-import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
+import { useOlderMessages } from '@/lib/older-messages';
+import type { MessagePage } from '@/requests/conversations';
 import { projectSettled } from '@/lib/projects';
 import { markRateLimited } from '@/lib/rate-limited-models';
-import { skillsKey, skillsQuery } from '@/lib/skills';
-import { usageTodayKey, useUsageToday } from '@/lib/usage';
+import { skillsQuery } from '@/lib/skills';
+import { skillsKey } from '@/constants/query-keys';
+import { useUsageToday } from '@/lib/usage';
+import { usageTodayKey } from '@/constants/query-keys';
 import { useCompare, type CompareFailure, type CompareQuestion } from '@/lib/use-compare';
 import { useConversationTitle } from '@/lib/use-conversation-title';
 import { useMounted } from '@/lib/use-mounted';
@@ -520,8 +524,7 @@ export function ChatView({
     const edit = live.edit;
     // Around the edited message: it may be further back than the newest page, and its box
     // can only open again when it is on screen.
-    const around = edit ? `?${new URLSearchParams({ around: edit.target })}` : '';
-    apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}${around}`)
+    getMessages(id, edit?.target)
       .then((res) => {
         if (cancelled) return;
         takeStored(res);
@@ -603,7 +606,7 @@ export function ChatView({
   useEffect(() => {
     if (isNew || !wasChangedHere(id)) return;
     let cancelled = false;
-    apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}`)
+    getMessages(id)
       .then((page) => {
         if (!cancelled) takeIfNewer(page);
       })
@@ -797,7 +800,7 @@ export function ChatView({
   /** Replaces what is shown by what is stored; null when that could not be read, or for nobody. */
   async function loadStored(): Promise<ChatMessage[] | null> {
     try {
-      const page = await apiFetch<MessagePage>(`/conversations/${encodeURIComponent(id)}`);
+      const page = await getMessages(id);
       if (!mounted.current) return null;
       showStored(page);
       return page.messages;

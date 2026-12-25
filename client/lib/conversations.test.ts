@@ -1,12 +1,8 @@
 import { QueryClient, type InfiniteData } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import type { ConversationPage, ConversationSummary } from '@ai-chatbot/shared';
-import {
-  bumpConversation,
-  conversationsKey,
-  removeConversation,
-  renameInCache,
-} from './conversations';
+import { bumpConversation, removeConversation, renameInCache } from './conversations';
+import { conversationsKey } from '@/constants/query-keys';
 
 const c = (id: string, title = id, at = '2026-12-01T00:00:00.000Z'): ConversationSummary => ({
   id,

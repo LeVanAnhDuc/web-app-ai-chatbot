@@ -8,7 +8,7 @@ const { getConversation, notFound } = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock('@/lib/server-api', () => ({ getConversation }));
+vi.mock('@/requests/server', () => ({ getConversation }));
 vi.mock('next/navigation', () => ({ notFound }));
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (k: string) => k }));
 

@@ -1,0 +1,26 @@
+/** Every admin query starts with this. */
+export const adminKey = ['admin'] as const;
+export const providersKey = [...adminKey, 'providers'] as const;
+export const limitsKey = [...adminKey, 'limits'] as const;
+export const usersKey = [...adminKey, 'users'] as const;
+/** An id may come from the URL in capitals. */
+export const accountKey = (id: string) => [...adminKey, 'account', id.toLowerCase()] as const;
+
+/** The sidebar list. As a prefix it also matches the list of every project. */
+export const conversationsKey = ['conversations'] as const;
+/** The conversations outside every project, or those of one. */
+export const conversationListKey = (projectId: string | null) =>
+  projectId === null ? conversationsKey : ([...conversationsKey, projectId] as const);
+
+export const instructionsKey = ['instructions'] as const;
+
+/** The list. As a prefix it also matches every project below. */
+export const projectsKey = ['projects'] as const;
+export const projectKey = (id: string) => [...projectsKey, id] as const;
+
+export const searchKey = (q: string | null) => ['search', q] as const;
+
+export const skillsKey = ['skills'] as const;
+
+export const usageTodayKey = ['usage', 'today'] as const;
+export const usageHistoryKey = ['usage', 'history'] as const;

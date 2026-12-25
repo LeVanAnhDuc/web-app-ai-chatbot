@@ -9,7 +9,7 @@ vi.mock('@/lib/api', async (orig) => ({
   apiFetch,
 }));
 
-import { markSigningOut } from './conversations';
+import { markSigningOut } from '@/lib/signing-out';
 import { leftOf, useUsageHistory, useUsageToday } from './usage';
 
 describe('leftOf', () => {

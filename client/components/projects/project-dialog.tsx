@@ -8,7 +8,7 @@ import {
   PROJECT_DESCRIPTION_MAX,
   PROJECT_NAME_MAX,
 } from '@ai-chatbot/shared';
-import type { ProjectDraft } from '@/lib/projects';
+import type { ProjectDraft } from '@/requests/projects';
 import { FormDialog, TextField } from './form-dialog';
 
 /** The name and description of a project: creates one, or changes `project`. */

@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { RegisterForm } from '@/components/auth/register-form';
 import { safeNext } from '@/lib/safe-next';
-import { getCurrentUser } from '@/lib/server-api';
+import { getCurrentUser } from '@/requests/server';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('meta');

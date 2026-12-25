@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import messages from '@/messages/vi.json';
 import { ApiError } from '@/lib/api';
 import { registerChatStop } from '@/lib/chat-stops';
-import { conversationsKey } from '@/lib/conversations';
+import { conversationsKey } from '@/constants/query-keys';
 
 const { apiFetch, replace, pathname, toast } = vi.hoisted(() => ({
   apiFetch: vi.fn(),

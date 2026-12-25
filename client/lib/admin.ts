@@ -2,29 +2,25 @@
 
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import type {
-  AdminUserDetail,
-  AdminUserPage,
-  ModelLimitRow,
-  ProviderQuota,
-  UserRole,
-} from '@ai-chatbot/shared';
-import { ApiError, apiFetch } from './api';
-import { isSigningOut } from './conversations';
+import type { AdminUserDetail, UserRole } from '@ai-chatbot/shared';
+import { accountKey, adminKey, limitsKey, providersKey, usersKey } from '@/constants/query-keys';
+import {
+  getAdminLimits,
+  getAdminUser,
+  getAdminUsers,
+  getProviderQuotas,
+  putAdminLimits,
+  putProviderLimit,
+  putUserLimits,
+  putUserRole,
+  type AdminLimits,
+  type KeyLimit,
+  type LimitChange,
+  type UsersQuery,
+} from '@/requests/admin';
+import { ApiError } from './api';
 import { apiErrorKey, errorKey } from './error-message';
-
-/** Every admin query starts with this. */
-const adminKey = ['admin'] as const;
-const providersKey = [...adminKey, 'providers'] as const;
-const limitsKey = [...adminKey, 'limits'] as const;
-const usersKey = [...adminKey, 'users'] as const;
-/** An id may come from the URL in capitals. */
-const accountKey = (id: string) => [...adminKey, 'account', id.toLowerCase()] as const;
-
-export interface AdminLimits {
-  limits: ModelLimitRow[];
-  customAccounts: number;
-}
+import { isSigningOut } from './signing-out';
 
 /** Admin routes answer 404 to anyone who is not an admin, so it means the role is gone. */
 export function isAccessLost(error: unknown): boolean {
@@ -41,8 +37,7 @@ export function useProviderQuotas() {
   const qc = useQueryClient();
   return useQuery({
     queryKey: providersKey,
-    queryFn: () =>
-      apiFetch<{ providers: ProviderQuota[] }>('/admin/providers').then((res) => res.providers),
+    queryFn: getProviderQuotas,
     enabled: !isSigningOut(qc),
   });
 }
@@ -51,7 +46,7 @@ export function useAdminLimits() {
   const qc = useQueryClient();
   return useQuery({
     queryKey: limitsKey,
-    queryFn: () => apiFetch<AdminLimits>('/admin/limits'),
+    queryFn: getAdminLimits,
     enabled: !isSigningOut(qc),
   });
 }
@@ -60,18 +55,13 @@ export function useAdminLimits() {
  * A write to an admin route. On a 404 the queries are asked again, and their own 404 is what
  * puts the "no longer an admin" message on screen. Throws `ApiError`.
  */
-async function adminPut(qc: QueryClient, path: string, body: unknown): Promise<void> {
+async function adminPut(qc: QueryClient, put: () => Promise<unknown>): Promise<void> {
   try {
-    await apiFetch(path, { method: 'PUT', body: JSON.stringify(body) });
+    await put();
   } catch (err) {
     if (isAccessLost(err)) await qc.invalidateQueries({ queryKey: adminKey });
     throw err;
   }
-}
-
-export interface KeyLimit {
-  requestsPerDay: number | null;
-  tokensPerDay: number | null;
 }
 
 /** Sets the limit of a provider's key for one model, then reads the numbers again. */
@@ -79,14 +69,12 @@ export function useSaveProviderLimit(): (modelId: string, limit: KeyLimit) => Pr
   const qc = useQueryClient();
   return useCallback(
     async (modelId, limit) => {
-      await adminPut(qc, `/admin/provider-limits/${encodeURIComponent(modelId)}`, limit);
+      await adminPut(qc, () => putProviderLimit(modelId, limit));
       await qc.invalidateQueries({ queryKey: providersKey });
     },
     [qc],
   );
 }
-
-export type LimitChange = Pick<ModelLimitRow, 'modelId' | 'dailyTokens'>;
 
 /** `rows` with the changed limits in place. */
 function withLimits<T extends LimitChange>(rows: T[], changes: LimitChange[]): T[] {
@@ -101,7 +89,7 @@ export function useSaveAdminLimits(): (changes: LimitChange[]) => Promise<void> 
   const qc = useQueryClient();
   return useCallback(
     async (changes) => {
-      await adminPut(qc, '/admin/limits', { limits: changes });
+      await adminPut(qc, () => putAdminLimits(changes));
       // A list requested before the change must not land on top of it.
       await qc.cancelQueries({ queryKey: limitsKey });
       qc.setQueryData<AdminLimits>(
@@ -113,12 +101,6 @@ export function useSaveAdminLimits(): (changes: LimitChange[]) => Promise<void> 
   );
 }
 
-export interface UsersQuery {
-  q: string;
-  page: number;
-  size: number;
-}
-
 /** One page of accounts. While the next one loads the data is still the page before it. */
 export function useAdminUsers({ q, page, size }: UsersQuery) {
   const qc = useQueryClient();
@@ -126,9 +108,7 @@ export function useAdminUsers({ q, page, size }: UsersQuery) {
   return useQuery({
     queryKey: [...usersKey, text, page, size],
     queryFn: async () => {
-      const params = new URLSearchParams({ page: String(page), size: String(size) });
-      if (text) params.set('q', text);
-      const found = await apiFetch<AdminUserPage>(`/admin/users?${params.toString()}`);
+      const found = await getAdminUsers({ q: text, page, size });
       // With what was asked, so that data kept on screen can still say what it is.
       return { ...found, q: text, page, size };
     },
@@ -141,7 +121,7 @@ export function useAdminUser(id: string) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: accountKey(id),
-    queryFn: () => apiFetch<AdminUserDetail>(`/admin/users/${encodeURIComponent(id)}`),
+    queryFn: () => getAdminUser(id),
     enabled: !isSigningOut(qc),
     // The default limits it shows may just have been changed on another page.
     refetchOnMount: 'always',
@@ -165,7 +145,7 @@ export function useSaveUserLimits(id: string): (changes: LimitChange[]) => Promi
   const qc = useQueryClient();
   return useCallback(
     async (changes) => {
-      await adminPut(qc, `/admin/users/${encodeURIComponent(id)}/limits`, { limits: changes });
+      await adminPut(qc, () => putUserLimits(id, changes));
       await accountSaved(qc, id, (old) => {
         const limits = withLimits(old.limits, changes);
         const models = old.today.models.map((model) => {
@@ -185,7 +165,7 @@ export function useSaveUserRole(id: string): (role: UserRole) => Promise<void> {
   const qc = useQueryClient();
   return useCallback(
     async (role) => {
-      await adminPut(qc, `/admin/users/${encodeURIComponent(id)}/role`, { role });
+      await adminPut(qc, () => putUserRole(id, role));
       await accountSaved(qc, id, (old) => ({ ...old, user: { ...old.user, role } }));
       void qc.invalidateQueries({ queryKey: usersKey });
     },

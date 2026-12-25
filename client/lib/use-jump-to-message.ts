@@ -2,9 +2,8 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, type RefObject } from 'react';
-import { apiFetch } from './api';
+import { getMessages, type MessagePage } from '@/requests/conversations';
 import type { ChatMessage } from './chat-transport';
-import type { MessagePage } from './older-messages';
 
 /** `/c/<id>?m=<messageId>` opens a conversation at one message. */
 const PARAM = 'm';
@@ -73,9 +72,7 @@ export function useJumpToMessage(options: JumpOptions) {
       land(wanted);
       finish();
     } else {
-      apiFetch<MessagePage & { aroundFound?: boolean }>(
-        `/conversations/${encodeURIComponent(id)}?${new URLSearchParams({ around: wanted })}`,
-      )
+      getMessages(id, wanted)
         .then((page) => {
           if (cancelled) return;
           // Once on screen, `loaded` turns true and this effect runs again to land on it.

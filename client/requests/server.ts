@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { ACCESS_COOKIE, type ProjectRef, type PublicUser } from '@ai-chatbot/shared';
-import { API_URL } from './api';
-import type { MessagePage } from './older-messages';
+import { API_URL } from '@/lib/api';
+import type { MessagePage } from './conversations';
 
 export interface ConversationSummary {
   id: string;

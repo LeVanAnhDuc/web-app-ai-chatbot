@@ -8,7 +8,8 @@ import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from 're
 import { EMAIL_MAX, USER_PAGE_SIZES, type AdminUserRow } from '@ai-chatbot/shared';
 import { LoadState } from '@/components/settings/load-state';
 import { Input } from '@/components/ui/input';
-import { isAccessLost, useAdminUsers, type UsersQuery } from '@/lib/admin';
+import { isAccessLost, useAdminUsers } from '@/lib/admin';
+import type { UsersQuery } from '@/requests/admin';
 import { formatCount } from '@/lib/format-count';
 import { opensElsewhere } from '@/lib/opens-elsewhere';
 import { pushUrl, replaceUrl } from '@/lib/use-leave-guard';

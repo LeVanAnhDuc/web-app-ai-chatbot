@@ -12,7 +12,8 @@ import {
   type FieldErrorCode,
 } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError } from '@/lib/api';
+import { postRegister } from '@/requests/auth';
 import { apiErrorKey, errorKey, retryAfterSeconds } from '@/lib/error-message';
 import { safeNext } from '@/lib/safe-next';
 import { AuthField } from './auth-field';
@@ -87,10 +88,7 @@ export function RegisterForm({ next }: { next?: string }) {
     submitting.current = true;
     setPending(true);
     try {
-      await apiFetch('/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({ email: normalized, password }),
-      });
+      await postRegister({ email: normalized, password });
       // Stay pending: the page is navigating away.
       router.replace(safeNext(next));
       router.refresh();

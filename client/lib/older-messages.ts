@@ -1,14 +1,8 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import { apiFetch } from './api';
+import { getOlderMessages, type MessagePage } from '@/requests/conversations';
 import type { ChatMessage } from './chat-transport';
-
-/** A run of messages, oldest first; `olderCursor` is null when none are older. */
-export interface MessagePage {
-  messages: ChatMessage[];
-  olderCursor: string | null;
-}
 
 interface State {
   older: ChatMessage[];
@@ -38,9 +32,7 @@ export function useOlderMessages(id: string, initialCursor: string | null) {
     if (cursor === null) return;
     const mine = generation.current;
     commit({ status: 'loading' });
-    apiFetch<MessagePage>(
-      `/conversations/${encodeURIComponent(id)}/messages?${new URLSearchParams({ cursor })}`,
-    )
+    getOlderMessages(id, cursor)
       .then((page) => {
         if (mine !== generation.current) return;
         commit({

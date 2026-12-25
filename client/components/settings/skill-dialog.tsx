@@ -20,7 +20,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api';
 import { apiErrorKey, errorKey } from '@/lib/error-message';
 import { formatCount } from '@/lib/format-count';
-import { useSaveSkill, type SkillDraft } from '@/lib/skills';
+import { useSaveSkill } from '@/lib/skills';
+import type { SkillDraft } from '@/requests/skills';
 
 const FIELDS = ['name', 'description', 'instructions'] as const;
 type Field = (typeof FIELDS)[number];

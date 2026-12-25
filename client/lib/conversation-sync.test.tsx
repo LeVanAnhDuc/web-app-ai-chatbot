@@ -6,12 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), apiFetch }));
 
-import {
-  conversationsKey,
-  markSigningOut,
-  useConversations,
-  useConversationSync,
-} from './conversations';
+import { useConversations, useConversationSync } from './conversations';
+import { conversationsKey } from '@/constants/query-keys';
+import { markSigningOut } from '@/lib/signing-out';
 
 beforeEach(() => apiFetch.mockReset());
 

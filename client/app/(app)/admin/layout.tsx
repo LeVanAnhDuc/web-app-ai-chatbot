@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { getCurrentUser } from '@/lib/server-api';
+import { getCurrentUser } from '@/requests/server';
 
 /** Every /admin page is a 404 for other accounts. The API checks the role on each request. */
 export default async function AdminLayout({ children }: { children: ReactNode }) {

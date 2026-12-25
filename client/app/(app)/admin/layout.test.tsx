@@ -7,7 +7,7 @@ const { getCurrentUser, notFound } = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock('@/lib/server-api', () => ({ getCurrentUser }));
+vi.mock('@/requests/server', () => ({ getCurrentUser }));
 vi.mock('next/navigation', () => ({ notFound }));
 
 import AdminLayout from './layout';

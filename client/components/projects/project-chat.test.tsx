@@ -43,7 +43,7 @@ import { SyncedChatView } from '@/components/chat/synced-chat-view';
 import type { ChatMessage } from '@/lib/chat-transport';
 import { ApiError } from '@/lib/api';
 import { markChanged } from '@/lib/changed-conversations';
-import { conversationsKey } from '@/lib/conversations';
+import { conversationsKey } from '@/constants/query-keys';
 import { MODEL_STORAGE_KEY } from '@/lib/models';
 import { InstructionsCard } from './instructions-card';
 import { ProjectView } from './project-view';

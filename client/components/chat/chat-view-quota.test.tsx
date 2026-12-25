@@ -6,7 +6,7 @@ import type { CompareEvent, ModelInfo, ModelUsage } from '@ai-chatbot/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import type { ChatMessage } from '@/lib/chat-transport';
-import { markSigningOut } from '@/lib/conversations';
+import { markSigningOut } from '@/lib/signing-out';
 import { clearRateLimited, isRateLimited } from '@/lib/rate-limited-models';
 
 const model = (id: string, provider: ModelInfo['provider'], label: string): ModelInfo => ({
