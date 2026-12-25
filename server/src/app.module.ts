@@ -6,6 +6,7 @@ import { AiModule } from './modules/ai/ai.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { ConversationsModule } from './modules/conversations/conversations.module.js';
+import { PluginsModule } from './modules/plugins/plugins.module.js';
 import { ENV } from './config/env.token.js';
 import type { Env } from './config/env.js';
 import { HealthModule } from './health/health.module.js';
@@ -34,6 +35,7 @@ export class AppModule {
         AiModule,
         ConversationsModule,
         ChatModule,
+        PluginsModule,
         ProjectsModule,
         QuotaModule,
         SearchModule,

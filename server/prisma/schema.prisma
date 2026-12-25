@@ -31,6 +31,7 @@ model User {
   projects      Project[]
   usageDays     UsageDaily[]
   modelLimits   UserModelLimit[]
+  plugins       UserPlugin[]
 
   // The admin's user search.
   @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -62,7 +63,8 @@ model Conversation {
   projectId     String?  @db.Uuid
   project       Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  messages Message[]
+  messages   Message[]
+  pluginsOff ConversationPluginOff[]
 
   @@index([userId, projectId, lastMessageAt(sort: Desc), id(sort: Desc)])
   // For the cascade, which looks conversations up by project alone.
@@ -200,4 +202,43 @@ model ProviderLimit {
   modelId        String @id
   requestsPerDay Int?
   tokensPerDay   Int?
+}
+
+enum PluginStatus {
+  ready
+  needs_auth
+}
+
+// An app the user installed. `tools` holds the definitions the server of the app
+// gave for the tools its package lists, as of `toolsAt`.
+model UserPlugin {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The package in server/marketplace; null for an address the user typed.
+  catalogId String?      @db.VarChar(20)
+  name      String       @db.VarChar(60)
+  // Only for an address the user typed: a package brings its own.
+  url       String?
+  enabled   Boolean      @default(true)
+  status    PluginStatus @default(ready)
+  tools     Json
+  toolsAt   DateTime     @db.Timestamptz(3)
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+
+  conversationsOff ConversationPluginOff[]
+
+  @@unique([userId, catalogId])
+  @@unique([userId, url])
+}
+
+// An app switched off in one conversation.
+model ConversationPluginOff {
+  conversationId String       @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  pluginId       String       @db.Uuid
+  plugin         UserPlugin   @relation(fields: [pluginId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, pluginId])
+  @@index([pluginId])
 }

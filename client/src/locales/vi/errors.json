@@ -25,6 +25,8 @@
   "COMPARE_PENDING": "Cuộc chat này đang chờ bạn chọn một câu trả lời.",
   "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức hôm nay của {model}",
   "OWN_ROLE": "Bạn không thể đổi quyền của chính mình.",
+  "PLUGIN_UNREACHABLE": "Chưa kết nối được tới ứng dụng. Thử lại sau ít phút.",
+  "PLUGIN_TOO_MANY_TOOLS": "Đang bật quá nhiều ứng dụng. Tắt bớt trong nút + rồi gửi lại.",
   "MODEL_UNAVAILABLE": "Model này hiện không dùng được. Hãy chọn model khác.",
   "MESSAGE_EMPTY": "Hãy nhập nội dung tin nhắn.",
   "MESSAGE_TOO_LONG": "Tin nhắn quá dài.",

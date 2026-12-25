@@ -17,6 +17,8 @@ export const ERROR_CODES = [
   'COMPARE_PENDING',
   'QUOTA_EXCEEDED',
   'OWN_ROLE',
+  'PLUGIN_UNREACHABLE',
+  'PLUGIN_TOO_MANY_TOOLS',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
