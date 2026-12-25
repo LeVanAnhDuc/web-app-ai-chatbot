@@ -50,7 +50,9 @@ describe('ToolStep', () => {
     );
     await user.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Đã gửi')).toBeInTheDocument();
+    const sent = screen.getByRole('group', { name: 'Đã gửi' });
+    expect(sent).toHaveAttribute('tabindex', '0');
+    expect(sent.className).toContain('max-h-60');
     expect(screen.getByText('repoName: vercel/ai')).toBeInTheDocument();
     expect(screen.getByText('options: {"deep":true}')).toBeInTheDocument();
     expect(screen.getByText('limit: 3')).toBeInTheDocument();
@@ -70,6 +72,21 @@ describe('ToolStep', () => {
     expect(container).toHaveTextContent('q: **a** <img src=x>');
     expect(container).toHaveTextContent('# Tiêu đề <b>đậm</b>');
     expect(container.querySelector('img, h1, h2, b')).toBeNull();
+  });
+
+  it.each([
+    ['chỉ **chữ**', 'chỉ **chữ**'],
+    [['a', 1], '["a",1]'],
+  ])('shows an input that has no names as one line (%j)', async (input, line) => {
+    const { row, user } = setup(toolPart({ input }));
+    await user.click(row);
+    expect(screen.getByRole('group', { name: 'Đã gửi' })).toHaveTextContent(line);
+  });
+
+  it.each([{}, [], '', null])('says so when nothing was sent (%j)', async (input) => {
+    const { row, user } = setup(toolPart({ input }));
+    await user.click(row);
+    expect(screen.getByRole('group', { name: 'Đã gửi' })).toHaveTextContent('Không có dữ liệu');
   });
 
   it('still says something without the names or the input', async () => {

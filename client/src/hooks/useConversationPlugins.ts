@@ -34,6 +34,9 @@ class ConversationSwitches {
   private readonly saving = new Map<string, Saving>();
   /** What the requests so far would have created the conversation with. */
   private asked: Off[] = [];
+  /** Counts changes and saves; `touched` holds the last one of each app. */
+  private clock = 0;
+  private readonly touched = new Map<string, number>();
 
   constructor(
     private readonly conversationId: string,
@@ -62,13 +65,26 @@ class ConversationSwitches {
     this.asked = [];
   }
 
-  /** What the server has now; changes on their way go on top. */
-  sync(stored: string[]): void {
+  /** Call it before a read of the stored switches, for `sync`. */
+  mark(): number {
+    return this.clock;
+  }
+
+  /**
+   * What the server had in a read that began at `mark`. The read may have missed a change that
+   * was made, or saved, since then, and one still on its way: those stay as they are here.
+   */
+  sync(stored: string[], mark: number): void {
     // `created` compares with what the user chose, so that must not be replaced before.
     if (this.isNew) return;
-    this.off = new Set(stored);
-    for (const [id, { wanted }] of this.saving) this.change(id, wanted);
-    this.show(this.off);
+    const next = new Set(stored);
+    const newer = [...this.touched].filter(([, at]) => at > mark).map(([id]) => id);
+    for (const id of [...newer, ...this.saving.keys()]) {
+      if (this.off.has(id)) next.add(id);
+      else next.delete(id);
+    }
+    this.off = next;
+    this.show(next);
   }
 
   /** Waits for every change; false when one of them could not be saved. */
@@ -84,7 +100,12 @@ class ConversationSwitches {
     return saved;
   }
 
+  private touch(id: string): void {
+    this.touched.set(id, ++this.clock);
+  }
+
   private change(id: string, off: boolean): void {
+    this.touch(id);
     const next = new Set(this.off);
     if (off) next.add(id);
     else next.delete(id);
@@ -114,6 +135,7 @@ class ConversationSwitches {
       try {
         await putConversationPlugin(this.conversationId, id, !off);
         change.stored = off;
+        this.touch(id);
       } catch (err) {
         error = err;
       }
@@ -177,6 +199,7 @@ export function useConversationPlugins({
     /** For the request that creates the conversation; call it when that request is made. */
     offForNewChat: () => switches.offForNewChat(),
     settled: () => switches.settled(),
-    sync: (stored: string[]) => switches.sync(stored),
+    mark: () => switches.mark(),
+    sync: (stored: string[], mark: number) => switches.sync(stored, mark),
   };
 }

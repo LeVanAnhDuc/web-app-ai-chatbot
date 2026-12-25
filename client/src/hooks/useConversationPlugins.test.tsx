@@ -149,10 +149,36 @@ describe('an existing conversation', () => {
     const put = held();
     answer = () => put.promise;
     await set('a', true);
-    act(() => result.current.sync(['c']));
+    act(() => result.current.sync(['c'], result.current.mark()));
     expect(off()).toEqual(['a', 'c']);
     await act(async () => put.ok());
     expect(off()).toEqual(['a', 'c']);
+  });
+});
+
+describe('a read that began before a change', () => {
+  it('does not undo a switch that was flipped and saved meanwhile', async () => {
+    const { set, off, result } = setup({ initialOff: ['b'] });
+    const mark = result.current.mark();
+    await set('a', true);
+    await set('b', false);
+    expect(await result.current.settled()).toBe(true);
+    act(() => result.current.sync(['b', 'c'], mark));
+    expect(off()).toEqual(['a', 'c']);
+    // One that began after them is newer than both.
+    act(() => result.current.sync(['b'], result.current.mark()));
+    expect(off()).toEqual(['b']);
+  });
+
+  it('does not undo one that was flipped before it but saved during it', async () => {
+    const { set, off, result } = setup();
+    const put = held();
+    answer = () => put.promise;
+    await set('a', true);
+    const mark = result.current.mark();
+    await act(async () => put.ok());
+    act(() => result.current.sync([], mark));
+    expect(off()).toEqual(['a']);
   });
 });
 

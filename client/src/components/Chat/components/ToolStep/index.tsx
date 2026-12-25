@@ -9,7 +9,7 @@ import {
   LoaderCircleIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { ToolStepInfo } from '@ai-chatbot/shared';
 import { cn } from '@/libs/utils';
 
@@ -26,6 +26,35 @@ export function stepState(part: DynamicToolUIPart, streaming: boolean): StepStat
 const asText = (value: unknown) =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
 
+/** What the app was sent, a line each; one that is not an object has no names to show. */
+function sentLines(input: unknown): string[] {
+  if (typeof input === 'object' && input !== null && !Array.isArray(input)) {
+    return Object.entries(input).map(([name, value]) => `${name}: ${asText(value)}`);
+  }
+  const empty = input === null || input === '' || (Array.isArray(input) && input.length === 0);
+  return input === undefined || empty ? [] : [asText(input)];
+}
+
+/** Long data scrolls inside, also by keyboard. */
+function Data({ title, children }: { title: string; children: ReactNode }) {
+  const titleId = useId();
+  return (
+    <div>
+      <p id={titleId} className="text-muted-foreground text-xs">
+        {title}
+      </p>
+      <div
+        role="group"
+        aria-labelledby={titleId}
+        tabIndex={0}
+        className="focus-visible:outline-ring max-h-60 overflow-y-auto rounded-sm wrap-anywhere whitespace-pre-wrap focus-visible:outline-2"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /**
  * One use of an app inside an answer: a row that opens to what was sent and received, both as
  * plain text. Not a live region: an answer may have many steps.
@@ -34,13 +63,11 @@ export function ToolStep({ part, streaming }: { part: DynamicToolUIPart; streami
   const t = useTranslations('chat');
   const [open, setOpen] = useState(false);
   const detailsId = useId();
-  const sentId = useId();
-  const receivedId = useId();
   const state = stepState(part, streaming);
   // Missing when the model asked for a tool that does not exist.
   const info = part.toolMetadata as Partial<ToolStepInfo> | undefined;
   const words = [info?.label, state === 'done' ? null : t(`step.${state}`)].filter(Boolean);
-  const sent = typeof part.input === 'object' && part.input ? Object.entries(part.input) : [];
+  const sent = sentLines(part.input);
   const Icon = ICONS[state];
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
 
@@ -69,34 +96,16 @@ export function ToolStep({ part, streaming }: { part: DynamicToolUIPart; streami
       <div id={detailsId}>
         {open && (
           <div className="bg-background grid grid-cols-[minmax(0,1fr)] gap-2.5 rounded-md px-4 py-3">
-            <div role="group" aria-labelledby={sentId}>
-              <p id={sentId} className="text-muted-foreground text-xs">
-                {t('step.sent')}
-              </p>
-              {sent.length === 0 && <p>{t('step.nothing')}</p>}
-              {sent.map(([name, value]) => (
-                <p key={name} className="wrap-anywhere whitespace-pre-wrap">
-                  {`${name}: ${asText(value)}`}
-                </p>
-              ))}
-            </div>
+            <Data title={t('step.sent')}>
+              {sent.length === 0 ? t('step.nothing') : sent.map((line, i) => <p key={i}>{line}</p>)}
+            </Data>
             {state !== 'running' && (
-              <div>
-                <p id={receivedId} className="text-muted-foreground text-xs">
-                  {t('step.received')}
-                </p>
-                {/* The error of a failed step is English and written for the model. */}
-                <div
-                  role="group"
-                  aria-labelledby={receivedId}
-                  tabIndex={0}
-                  className="focus-visible:outline-ring max-h-60 overflow-y-auto rounded-sm wrap-anywhere whitespace-pre-wrap focus-visible:outline-2"
-                >
-                  {part.state === 'output-available'
-                    ? asText(part.output) || t('step.nothing')
-                    : t('step.noResult')}
-                </div>
-              </div>
+              // The error of a failed step is English and written for the model.
+              <Data title={t('step.received')}>
+                {part.state === 'output-available'
+                  ? asText(part.output) || t('step.nothing')
+                  : t('step.noResult')}
+              </Data>
             )}
           </div>
         )}

@@ -12,7 +12,7 @@ const model = (id: string): ModelInfo => ({
   id,
   provider: 'gemini',
   label: `Model ${id}`,
-  descriptionKey: '',
+  descriptionKey: 'models.gemini-flash-lite.description',
 });
 const MODELS = [model('m1'), model('m2')];
 vi.mock('@/hooks/useModels', () => ({
@@ -45,7 +45,7 @@ let installed: InstalledPlugin[] | null;
 let chat: ((init: RequestInit) => Response | Promise<Response>)[];
 let compare: ((init: RequestInit) => Response | Promise<Response>)[];
 let put: () => Response | Promise<Response>;
-let stored: () => Response;
+let stored: () => Response | Promise<Response>;
 
 beforeEach(() => {
   installed = [
@@ -217,6 +217,29 @@ describe('ChatView: apps in the "+" menu', () => {
     expect(calls('/chat')).toHaveLength(0);
   });
 
+  it('sends nothing when stop is pressed while a message waits for a switch', async () => {
+    let saved!: (res: Response) => void;
+    put = () => new Promise((resolve) => (saved = resolve));
+    const reached = vi.fn();
+    chat = [
+      async (init) => {
+        // As the browser does: a request that is already aborted never leaves.
+        init.signal?.throwIfAborted();
+        reached();
+        return chatStream(...text('1'));
+      },
+    ];
+    const { user } = setup(existing);
+    await flip(user, 'DeepWiki');
+    await send(user, 'tiếp');
+    await user.click(screen.getByRole('button', { name: t.stop }));
+    await act(async () => saved(new Response(null, { status: 204 })));
+    await waitFor(() => expect(screen.queryByRole('button', { name: t.stop })).toBeNull());
+    expect(reached).not.toHaveBeenCalled();
+    expect(screen.getByText('tiếp')).toBeInTheDocument();
+    expect(screen.getByText(t.stopped)).toBeInTheDocument();
+  });
+
   it('sends the switches of a new chat with the first message, and not after', async () => {
     chat = [() => chatStream(...text('1')), () => chatStream(...text('2'))];
     const { user } = setup();
@@ -293,6 +316,59 @@ describe('ChatView: apps in the "+" menu', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: t.add })).toBeEnabled());
     await flip(user, 'DeepWiki');
     await waitFor(() => expect(puts()).toEqual([['i-deepwiki', true]]));
+  });
+
+  // The menu is locked while a comparison runs, so this is the first moment a switch can change
+  // after a first comparison left: nobody knows yet whether it created the conversation.
+  it('saves a switch flipped after a first comparison was stopped, before the next message', async () => {
+    compare = [
+      (init) =>
+        new Promise((_, reject) =>
+          init.signal?.addEventListener('abort', () => reject(new DOMException('x', 'AbortError'))),
+        ),
+    ];
+    chat = [() => chatStream(...text('1'))];
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: t.add }));
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp(t.compare) }));
+    await send(user, 'một');
+    await waitFor(() => expect(calls('/chat/compare')).toHaveLength(1));
+    expect(screen.getByRole('button', { name: t.add })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: t.stop }));
+    await user.click(await screen.findByRole('button', { name: t.compareOff }));
+    await flip(user, 'DeepWiki');
+    expect(puts()).toEqual([]);
+    await send(user, 'hai');
+    await screen.findByText('đáp 1');
+    const order = fetchMock.mock.calls.map((c) => String(c[0]).split('/').at(-1));
+    expect(order.indexOf('i-deepwiki')).toBeGreaterThan(order.indexOf('compare'));
+    expect(order.indexOf('i-deepwiki')).toBeLessThan(order.indexOf('chat'));
+    expect(puts()[0]).toEqual(['i-deepwiki', false]);
+    expect(bodies('/chat')[0]).toMatchObject({ isNew: true, pluginsOff: ['i-deepwiki'] });
+  });
+
+  it('keeps a switch saved while the stored state is still being read (browser Back)', async () => {
+    const first = setup(existing);
+    await flip(first.user, 'DeepWiki');
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    first.unmount();
+    const reads: ((res: Response) => void)[] = [];
+    stored = () => new Promise((resolve) => reads.push(resolve));
+    const { user } = setup({
+      ...existing,
+      id: first.id,
+      initialPluginsOff: ['i-deepwiki'],
+    });
+    await openApps(user);
+    await user.click(await toggle('Context7'));
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    await act(async () => {
+      for (const read of reads) {
+        read(json({ messages: OLD, olderCursor: null, pluginsOff: ['i-deepwiki'] }));
+      }
+    });
+    expect(await toggle('Context7')).not.toBeChecked();
+    expect(await toggle('DeepWiki')).not.toBeChecked();
   });
 
   it('shows the stored switches when the page comes back as it first was (browser Back)', async () => {

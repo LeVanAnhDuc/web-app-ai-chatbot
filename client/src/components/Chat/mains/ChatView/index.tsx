@@ -39,7 +39,7 @@ import { useConversationPlugins } from '@/hooks/useConversationPlugins';
 import { useModels, useSelectedModel } from '@/hooks/useModels';
 import { startNewChatOnClick } from '@/hooks/useNewChat';
 import { useOlderMessages } from '../../hooks/useOlderMessages';
-import type { MessagePage, StoredConversation } from '@/requests/conversations';
+import type { MessagePage } from '@/requests/conversations';
 import { projectSettled } from '@/hooks/useProjects';
 import { markRateLimited } from '@/libs/rateLimitedModels';
 import { skillsQuery } from '@/hooks/useSkills';
@@ -319,6 +319,15 @@ export function ChatView({
     menuOpen,
   });
 
+  /** The stored messages, for `showStored`; the stored switches are taken over right here. */
+  async function readStored(around?: string): Promise<MessagePage> {
+    const mark = apps.mark();
+    const page = await getMessages(id, around);
+    if (page.pluginsOff) apps.sync(page.pluginsOff, mark);
+    return page;
+  }
+  const readAgain = useEffectEvent(readStored);
+
   /** Waits for what the answer depends on to be saved; false when some of it was not. */
   const ready = async () => {
     const [settings, switches] = await Promise.all([
@@ -525,9 +534,8 @@ export function ChatView({
     if (rest.length > 0) giveBack(rest);
     if (reopen) setEditing({ ...first, id: edit.target });
   });
-  function showStored(page: StoredConversation) {
+  function showStored(page: MessagePage) {
     setExists(true);
-    if (page.pluginsOff) apps.sync(page.pluginsOff);
     markChanged(id); // the page as first loaded is out of date
     setStoredMessages(page.messages);
     setMessages(page.messages);
@@ -549,7 +557,7 @@ export function ChatView({
     const edit = live.edit;
     // Around the edited message: it may be further back than the newest page, and its box
     // can only open again when it is on screen.
-    getMessages(id, edit?.target)
+    readAgain(edit?.target)
       .then((res) => {
         if (cancelled) return;
         takeStored(res);
@@ -621,8 +629,7 @@ export function ChatView({
 
   // Browser back/forward shows this page with the messages it first had. Skipped once
   // something else happened here: the server checks an edit made on old messages anyway.
-  const takeIfNewer = useEffectEvent((page: StoredConversation) => {
-    if (page.pluginsOff) apps.sync(page.pluginsOff);
+  const takeIfNewer = useEffectEvent((page: MessagePage) => {
     // A pick changes no id, only which of the two answers counts.
     const end = (list: ChatMessage[]) =>
       `${list.at(-1)?.id}|${list.at(-1)?.metadata?.compare?.picked}`;
@@ -632,7 +639,7 @@ export function ChatView({
   useEffect(() => {
     if (isNew || !wasChangedHere(id)) return;
     let cancelled = false;
-    getMessages(id)
+    readAgain()
       .then((page) => {
         if (!cancelled) takeIfNewer(page);
       })
@@ -829,7 +836,7 @@ export function ChatView({
   /** Replaces what is shown by what is stored; null when that could not be read, or for nobody. */
   async function loadStored(): Promise<ChatMessage[] | null> {
     try {
-      const page = await getMessages(id);
+      const page = await readStored();
       if (!mounted.current) return null;
       showStored(page);
       return page.messages;
