@@ -120,6 +120,8 @@ Công cụ của địa chỉ tự dán luôn được coi là có thể ghi.
 **Một câu trả lời** gồm nhiều bước: gọi model → chạy công cụ → gọi model. Tối đa 8 bước có công cụ, tính cả trước và sau
 khi duyệt; sau đó gọi model một lần cuối không có công cụ để nó kết luận. Tối đa 64 công cụ mỗi lượt; vượt thì từ chối lượt
 với `PLUGIN_TOO_MANY_TOOLS` và nói cần tắt bớt ứng dụng, không tự bỏ bớt.
+Tối đa 16 lần gọi công cụ mỗi câu trả lời; lần gọi vượt mức không được gửi đi và báo cho AI trả lời bằng những gì đã có.
+Ở các lượt sau, kết quả cũ được rút ngắn dần (cũ nhất trước) để cả câu trả lời vừa ngân sách lịch sử, thay vì bỏ mất cuộc chat.
 
 **Chờ duyệt** (ADR-0019). Server là nơi giữ sự thật; client không bao giờ gửi tham số hay lịch sử.
 1. AI gọi công cụ cần hỏi: lưu câu trả lời với `waiting`, ghi token đã dùng, kết thúc stream. Đóng trang rồi mở lại vẫn duyệt được, không có hạn.
