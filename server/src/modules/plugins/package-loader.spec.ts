@@ -24,10 +24,17 @@ describe('parsePackage', () => {
     expect(parsePackage('demo', valid)).toEqual(valid);
   });
 
+  it('accepts a name of 60 characters', () => {
+    const name = 'a'.repeat(60);
+
+    expect(parsePackage('demo', { ...valid, name }).name).toBe(name);
+  });
+
   it.each([
     ['an id that differs from the folder', { id: 'other' }, 'id'],
     ['an id with capitals', { id: 'Demo' }, 'id'],
     ['an id longer than 20', { id: 'a'.repeat(21) }, 'id'],
+    ['a name longer than 60', { name: 'a'.repeat(61) }, 'name'],
     ['an http url', { url: 'http://mcp.example.com/mcp' }, 'url'],
     ['an unknown auth', { auth: 'basic' }, 'auth'],
     ['oauth, not supported yet', { auth: 'oauth' }, 'auth'],

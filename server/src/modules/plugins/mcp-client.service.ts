@@ -58,7 +58,7 @@ export class McpClientService {
       return tools.map((tool) => ({
         name: tool.name,
         description: clean(tool.description ?? ''),
-        inputSchema: tool.inputSchema as JSONSchema7,
+        inputSchema: cleanAll(tool.inputSchema) as JSONSchema7,
       }));
     });
   }
@@ -194,6 +194,16 @@ function readText(result: CallResult): string {
 /** PostgreSQL and the providers refuse U+0000 and half of a surrogate pair. */
 function clean(text: string): string {
   return text.replace(/\p{Surrogate}/gu, '').replaceAll('\u0000', '');
+}
+
+/** `clean` for every key and string of a JSON value. */
+function cleanAll(value: unknown): unknown {
+  if (typeof value === 'string') return clean(value);
+  if (Array.isArray(value)) return value.map(cleanAll);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [clean(key), cleanAll(item)]),
+  );
 }
 
 /** Cleans, cuts, then cleans again in case the cut split a pair. */

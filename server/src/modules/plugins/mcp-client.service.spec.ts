@@ -124,6 +124,36 @@ afterEach(async () => {
 });
 
 describe('McpClientService.listTools', () => {
+  it('cleans every key and string of an input schema', async () => {
+    const bad = '\u0000\ud800';
+    fake.setTools([
+      {
+        ...tool('search', () => 'ok'),
+        inputSchema: {
+          type: 'object',
+          properties: {
+            [`q${bad}`]: { type: 'string', enum: [`a${bad}`, '\u{1f600}'] },
+          },
+          required: [`q${bad}`],
+          minProperties: 1,
+          additionalProperties: false,
+          default: null,
+        },
+      },
+    ]);
+
+    const [listed] = await service().listTools(fake.url);
+
+    expect(listed!.inputSchema).toEqual({
+      type: 'object',
+      properties: { q: { type: 'string', enum: ['a', '\u{1f600}'] } },
+      required: ['q'],
+      minProperties: 1,
+      additionalProperties: false,
+      default: null,
+    });
+  });
+
   it('returns the definitions of the app', async () => {
     fake.setTools([tool('search', () => '')]);
 

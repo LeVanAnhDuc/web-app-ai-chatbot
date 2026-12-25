@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PLUGINS_MAX } from '@ai-chatbot/shared';
 import type {
   CatalogPlugin,
@@ -20,13 +20,20 @@ function unreachable(): ApiException {
   return new ApiException(502, { code: 'PLUGIN_UNREACHABLE' });
 }
 
+/** The tool definitions can be large and no view of an app shows them. */
+const NO_TOOLS = { tools: true } as const;
+
 function hostOf(pkg: PluginPackage): string {
   return new URL(pkg.url).hostname;
 }
 
+type StoredApp = Omit<UserPlugin, 'tools'>;
+
 /** Every method takes `userId`: another user's app looks like an unknown one. */
 @Injectable()
 export class PluginsService {
+  private readonly logger = new Logger(PluginsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly packages: PackagesService,
@@ -53,7 +60,10 @@ export class PluginsService {
 
   /** All of them, by name: PLUGINS_MAX bounds the list, so it is not paged. */
   async list(userId: string): Promise<InstalledPlugin[]> {
-    const rows = await this.prisma.userPlugin.findMany({ where: { userId } });
+    const rows = await this.prisma.userPlugin.findMany({
+      where: { userId },
+      omit: NO_TOOLS,
+    });
     return rows
       .map((row) => this.view(row))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -87,7 +97,10 @@ export class PluginsService {
     if (!pkg) throw notFound();
 
     const where = { userId, catalogId };
-    const existing = await this.prisma.userPlugin.findFirst({ where });
+    const existing = await this.prisma.userPlugin.findFirst({
+      where,
+      omit: NO_TOOLS,
+    });
     if (existing) return { plugin: this.view(existing), created: false };
 
     // Outside the transaction: an app may take long to answer.
@@ -97,7 +110,7 @@ export class PluginsService {
       // Serialises this user's installs, so neither the limit nor the package
       // can be taken twice. NO KEY: a new chat of the user is not blocked.
       await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
-      const raced = await tx.userPlugin.findFirst({ where });
+      const raced = await tx.userPlugin.findFirst({ where, omit: NO_TOOLS });
       if (raced) return { plugin: this.view(raced), created: false };
       if ((await tx.userPlugin.count({ where: { userId } })) >= PLUGINS_MAX) {
         throw new ApiException(409, { code: 'LIMIT_REACHED' });
@@ -109,6 +122,7 @@ export class PluginsService {
           tools: tools as unknown as Prisma.InputJsonValue,
           toolsAt: new Date(),
         },
+        omit: NO_TOOLS,
       });
       return { plugin: this.view(row), created: true };
     });
@@ -127,6 +141,7 @@ export class PluginsService {
     if (count === 0) return null;
     const row = await this.prisma.userPlugin.findFirst({
       where: { id, userId },
+      omit: NO_TOOLS,
     });
     return row && this.view(row);
   }
@@ -145,22 +160,31 @@ export class PluginsService {
     try {
       offered = await this.mcp.listTools(pkg.url);
     } catch (error) {
-      if (error instanceof PluginCallError) throw unreachable();
-      throw error;
+      if (!(error instanceof PluginCallError)) throw error;
+      throw this.installFailed(pkg, error.code);
     }
     const tools = pkg.tools.flatMap(
       ({ name }) => offered.find((tool) => tool.name === name) ?? [],
     );
-    if (tools.length === 0) throw unreachable();
+    if (tools.length === 0) throw this.installFailed(pkg, 'NO_TOOLS');
     return tools;
   }
 
-  private packageOf(row: UserPlugin): PluginPackage | null {
+  /** Logs ids and codes only: the message and address stay out (NFR-SEC-02). */
+  private installFailed(
+    pkg: PluginPackage,
+    code: PluginCallError['code'] | 'NO_TOOLS',
+  ): ApiException {
+    this.logger.warn(`Install of ${pkg.id} failed: ${code}`);
+    return unreachable();
+  }
+
+  private packageOf(row: StoredApp): PluginPackage | null {
     return row.catalogId ? this.packages.find(row.catalogId) : null;
   }
 
   /** The package wins over the row: an installed app follows the repo. */
-  private view(row: UserPlugin): InstalledPlugin {
+  private view(row: StoredApp): InstalledPlugin {
     const pkg = this.packageOf(row);
     return {
       id: row.id,

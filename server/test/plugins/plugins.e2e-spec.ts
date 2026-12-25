@@ -11,6 +11,7 @@ import {
   vi,
 } from 'vitest';
 import request from 'supertest';
+import { Logger } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { getStorageToken } from '@nestjs/throttler';
 import type { ThrottlerStorageService } from '@nestjs/throttler';
@@ -240,6 +241,45 @@ describe.skipIf(!hasDb)('/api/plugins (e2e)', () => {
     const res = await install(cookieA, 'alpha').expect(502);
     expect(res.body).toEqual({ code: 'PLUGIN_UNREACHABLE' });
     expect(await rows()).toHaveLength(0);
+  });
+
+  it('installs an app whose schema holds what jsonb refuses', async () => {
+    const bad = '\u0000\ud800';
+    fake.setTools([
+      {
+        ...fakeTool('search'),
+        inputSchema: {
+          type: 'object',
+          properties: { [`q${bad}`]: { type: 'string', enum: [`a${bad}`] } },
+        },
+      },
+    ]);
+    await made(cookieA);
+    const [row] = await rows();
+    expect(row!.tools).toEqual([
+      expect.objectContaining({
+        inputSchema: {
+          type: 'object',
+          properties: { q: { type: 'string', enum: ['a'] } },
+        },
+      }),
+    ]);
+  });
+
+  it.each([
+    ['UNREACHABLE', 'the app is down'],
+    ['NO_TOOLS', 'the app has none of the tools'],
+  ])('logs the package and %s only when %s', async (code) => {
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    const error = vi.spyOn(Logger.prototype, 'error');
+    if (code === 'NO_TOOLS') fake.setTools([fakeTool('wipe')]);
+    else packages.overrideForTests([pkg('alpha', deadUrl)]);
+
+    await install(cookieA, 'alpha').expect(502);
+
+    expect(warn.mock.calls).toEqual([[`Install of alpha failed: ${code}`]]);
+    // The filter logs every 502; it must not name the app's address either.
+    expect(JSON.stringify(error.mock.calls)).not.toContain('127.0.0.1');
   });
 
   it('leaves out a tool the app does not have', async () => {

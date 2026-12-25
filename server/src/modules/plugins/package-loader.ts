@@ -27,7 +27,8 @@ const text = z.string().min(1);
 // yet, so a package that needs them is refused instead of half working.
 const schema = z.strictObject({
   id: z.string().regex(/^[a-z0-9-]{1,20}$/),
-  name: text,
+  // The width of UserPlugin.name.
+  name: text.max(60),
   description: text,
   about: text,
   url: z.url({ protocol: /^https$/ }),
