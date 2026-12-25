@@ -1,0 +1,19 @@
+{
+  "use": "Dùng skill",
+  "useHint": "Hoặc gõ / trong ô chat",
+  "menuLabel": "Chọn skill",
+  "createNew": "Tạo skill mới",
+  "loading": "Đang tải skill…",
+  "loadFailed": "Không tải được danh sách skill.",
+  "retry": "Thử lại",
+  "remove": "Bỏ skill /{name}",
+  "createTitle": "Tạo skill",
+  "editTitle": "Sửa skill",
+  "nameLabel": "Tên lệnh",
+  "nameHint": "Chữ thường không dấu, số và dấu gạch ngang.",
+  "descriptionLabel": "Mô tả ngắn",
+  "instructionsLabel": "Hướng dẫn cho AI",
+  "cancel": "Huỷ",
+  "create": "Tạo skill",
+  "save": "Lưu"
+}

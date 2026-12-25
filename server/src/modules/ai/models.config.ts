@@ -11,7 +11,7 @@ export interface ModelConfig extends ModelInfo {
 /**
  * Part 2 catalog. Ids are stable app ids (also stored in DB), deliberately
  * not the provider ids, so a retired provider model can be swapped without a
- * data migration. `descriptionKey` -> client/messages/vi.json.
+ * data migration. `descriptionKey` -> client/src/locales/vi.
  *
  * Verified 2026-12-21 with one real tiny request each (HTTP 200):
  *   gemini      gemini-3.5-flash-lite

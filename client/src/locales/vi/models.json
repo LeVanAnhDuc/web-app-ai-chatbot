@@ -1,0 +1,8 @@
+{
+  "gemini-flash-lite": {
+    "description": "Nhanh và nhẹ, hợp với hỏi đáp hằng ngày."
+  },
+  "nemotron-lightning": {
+    "description": "Mô hình miễn phí qua OpenRouter, trả lời nhanh."
+  }
+}
