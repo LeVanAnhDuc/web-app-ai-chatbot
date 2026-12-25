@@ -21,7 +21,7 @@ import {
   sourceOf,
 } from './app-source.js';
 import type { AppSource, StoredSource } from './app-source.js';
-import { claimApp, fetchTools } from './installed-app.js';
+import { claimApp, fetchTools, lockApp } from './installed-app.js';
 import type { FetchFailure } from './installed-app.js';
 import { McpClientService } from './mcp-client.service.js';
 import type { ToolDefinition } from './mcp-client.service.js';
@@ -261,10 +261,16 @@ export class PluginsService {
     return this.installReady(userId, source, tools);
   }
 
-  /** A new login; the one the app has stays until this one is finished. */
+  /**
+   * A new login; the one the app has stays until this one is finished. A custom app
+   * that works without one gets none.
+   */
   async connect(userId: string, id: string): Promise<InstallResult> {
     const row = await this.find(userId, id);
-    return this.logIn(this.loginSourceOf(row), row);
+    return (
+      (await this.reopen(userId, row)) ??
+      this.logIn(this.loginSourceOf(row), row)
+    );
   }
 
   /** Keeps the tools, the rules and the switches. */
@@ -367,9 +373,48 @@ export class PluginsService {
     });
     if (!row) return undefined;
     const source = this.sourceOf(row);
-    return source?.auth === 'oauth' && row.status === 'needs_auth'
-      ? { ...(await this.logIn(source, row)), created: false }
-      : { plugin: this.view(row), created: false };
+    if (source?.auth !== 'oauth' || row.status !== 'needs_auth') {
+      return { plugin: this.view(row), created: false };
+    }
+    const result =
+      (await this.reopen(where.userId, row)) ?? (await this.logIn(source, row));
+    return { ...result, created: false };
+  }
+
+  /**
+   * A custom app without a login may have answered 401 only once, so it is asked for
+   * its tools before a login begins. Undefined when it wants one; the rules stay.
+   */
+  private async reopen(
+    userId: string,
+    { id, catalogId, url, name, credential }: StoredApp,
+  ): Promise<InstallResult | undefined> {
+    if (catalogId !== null || url === null || credential) return undefined;
+    const source = customSource({ id, name, url });
+    const target = { url, mayNeedLogin: true } as const;
+    const tools = await fetchTools(this.mcp, source, target);
+    if (typeof tools === 'string' && tools !== 'NEEDS_AUTH') {
+      this.logFailure('Connect', logNameOf(source, id), tools);
+      throw refusal(tools);
+    }
+    if (tools !== 'NEEDS_AUTH') {
+      await this.prisma.$transaction(async (tx) => {
+        await lockApp(tx, id);
+        // A login that was finished meanwhile has read the tools too, and may see more.
+        await tx.userPlugin.updateMany({
+          where: { id, credential: null },
+          data: {
+            status: 'ready',
+            tools: tools as unknown as Prisma.InputJsonValue,
+            toolsAt: new Date(),
+          },
+        });
+      });
+    }
+    const now = await this.find(userId, id);
+    return tools !== 'NEEDS_AUTH' || now.credential
+      ? { plugin: this.view(now) }
+      : undefined;
   }
 
   private async installWithLogin(
@@ -425,7 +470,7 @@ export class PluginsService {
 
   /** Logs ids and codes only: the message and address stay out (NFR-SEC-02). */
   private logFailure(
-    what: 'Install' | 'Refresh',
+    what: 'Install' | 'Connect' | 'Refresh',
     app: string,
     code: FetchFailure | 'UNKNOWN',
   ): void {

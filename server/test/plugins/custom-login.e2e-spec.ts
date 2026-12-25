@@ -22,6 +22,7 @@ import type { InstallResult } from '@ai-chatbot/shared';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
 import { customSource } from '../../src/modules/plugins/app-source.js';
 import type { AppLogin } from '../../src/modules/plugins/oauth-provider.js';
+import { McpClientService } from '../../src/modules/plugins/mcp-client.service.js';
 import { PluginAuthService } from '../../src/modules/plugins/plugin-auth.service.js';
 import { SecretBox } from '../../src/modules/plugins/secret-box.js';
 import { createTestApp } from '../utils/test-app.js';
@@ -90,7 +91,7 @@ describe.skipIf(!hasDb)(
         .get<ThrottlerStorageService>(getStorageToken())
         .onApplicationShutdown();
     const send = (
-      method: 'get' | 'post' | 'delete',
+      method: 'get' | 'post' | 'put' | 'delete',
       path: string,
       body?: object,
     ) => {
@@ -292,6 +293,7 @@ describe.skipIf(!hasDb)(
       expect(await finished(authorizationUrl)).toEqual({
         pluginId: plugin.id,
         result: 'failed',
+        reason: 'TOOLS_LIMIT',
       });
       expect(await row(plugin.id)).toMatchObject({
         status: 'needs_auth',
@@ -578,6 +580,112 @@ describe.skipIf(!hasDb)(
         result: 'connected',
       });
       expect((await row(plugin.id)).status).toBe('ready');
+    });
+
+    describe('that had no login and answered 401 once', () => {
+      /** Added without a login, one tool allowed, then lost. */
+      const lost = async () => {
+        mcp.protect(null);
+        const { plugin } = (await add().expect(201)).body as InstallResult;
+        await send('put', `/${plugin.id}/tools/look`, { rule: 'auto' }).expect(
+          200,
+        );
+        protect({ authServer: null });
+        await openPage(plugin.id);
+        await vi.waitFor(async () =>
+          expect((await row(plugin.id)).status).toBe('needs_auth'),
+        );
+        return plugin.id;
+      };
+      const connect = (id: string) => send('post', `/${id}/connect`);
+      const asks = [
+        ['connected', connect],
+        ['added again', () => add()],
+      ] as const;
+
+      it.each(asks)('is ready when it works again: %s', async (_how, ask) => {
+        const id = await lost();
+        mcp.protect(null);
+        mcp.setTools([fakeTool('look'), fakeTool('new')]);
+        const { body } = await ask(id).expect(200);
+        expect(body).toEqual({
+          plugin: expect.objectContaining({
+            id,
+            status: 'ready',
+            auth: 'none',
+            connectedAt: null,
+          }),
+        });
+        const page = await send('get', `/${id}`).expect(200);
+        expect(page.body.plugin.tools).toMatchObject([
+          { name: 'look', rule: 'auto' },
+          { name: 'new', rule: 'ask' },
+        ]);
+        expect(auth.requests).toEqual([]);
+      });
+
+      it.each(asks)('goes to the login it now has: %s', async (_how, ask) => {
+        const id = await lost();
+        protect();
+        const { body } = await ask(id).expect(200);
+        expect(body.plugin).toMatchObject({ id, status: 'needs_auth' });
+        expect(await finished(body.authorizationUrl as string)).toEqual({
+          pluginId: id,
+          result: 'connected',
+        });
+      });
+
+      it.each(asks)('stays lost while it is down: %s', async (_how, ask) => {
+        const id = await lost();
+        publicHosts.set('app.example', publicHosts.get('closed.example')!);
+        const { body } = await ask(id).expect(502);
+        expect(body).toEqual({ code: 'PLUGIN_UNREACHABLE' });
+        expect(await row(id)).toMatchObject({
+          status: 'needs_auth',
+          credential: null,
+        });
+        expect(warn.mock.calls.at(-1)).toEqual([
+          `Connect of custom ${id} failed: UNREACHABLE`,
+        ]);
+      });
+
+      it.each([
+        ['open', () => mcp.protect(null)],
+        ['still behind the login', () => undefined],
+      ])(
+        'keeps a login that is finished meanwhile, the app being %s',
+        async (_what, change) => {
+          const id = await lost();
+          protect();
+          const { body } = await connect(id).expect(200);
+          change();
+
+          let loggedInAt: Date | undefined;
+          const client = app.get(McpClientService);
+          const listTools = client.listTools.bind(client);
+          vi.spyOn(client, 'listTools').mockImplementationOnce(
+            async (target) => {
+              const answer = await listTools(target).catch(
+                (error: unknown) => error as Error,
+              );
+              await finished(body.authorizationUrl as string);
+              loggedInAt = (await row(id)).toolsAt;
+              if (answer instanceof Error) throw answer;
+              return answer;
+            },
+          );
+          const second = await connect(id).expect(200);
+          expect(second.body).toEqual({
+            plugin: expect.objectContaining({
+              id,
+              status: 'ready',
+              auth: 'oauth',
+              connectedAt: expect.any(String),
+            }),
+          });
+          expect((await row(id)).toolsAt).toEqual(loggedInAt);
+        },
+      );
     });
   },
 );

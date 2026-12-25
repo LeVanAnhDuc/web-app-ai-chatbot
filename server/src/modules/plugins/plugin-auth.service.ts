@@ -12,7 +12,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { logNameOf, sourceOf } from './app-source.js';
 import type { AppSource } from './app-source.js';
-import { claimApp, fetchTools } from './installed-app.js';
+import { claimApp, fetchTools, lockApp } from './installed-app.js';
 import { McpClientService, PluginCallError } from './mcp-client.service.js';
 import type { McpTarget } from './mcp-client.service.js';
 import { LoginDiscovery } from './login-discovery.js';
@@ -313,7 +313,13 @@ export class PluginAuthService {
       disconnected,
     );
     if (failure) this.logFailure('Login', source, pluginId, failure);
-    return { pluginId, result: failure ? 'failed' : 'connected' };
+    if (!failure) return { pluginId, result: 'connected' };
+    return {
+      pluginId,
+      result: 'failed',
+      // The one the user can do nothing about by logging in again.
+      ...(failure === 'TOOLS_LIMIT' ? { reason: failure } : {}),
+    };
   }
 
   /** Exchanges the code and stores what it gave. Undefined when it went well. */
@@ -561,20 +567,6 @@ export class PluginAuthService {
   ): void {
     this.logger.warn(`${what} of ${logNameOf(source, id)} failed: ${code}`);
   }
-}
-
-/**
- * Taken first by everything that changes a login, so a new one and the end of the
- * old one do not mix. False when the app is gone.
- */
-async function lockApp(
-  tx: Prisma.TransactionClient,
-  id: string,
-): Promise<boolean> {
-  const rows = await tx.$queryRaw<
-    unknown[]
-  >`SELECT id FROM "UserPlugin" WHERE id = ${id}::uuid FOR UPDATE`;
-  return rows.length > 0;
 }
 
 /**

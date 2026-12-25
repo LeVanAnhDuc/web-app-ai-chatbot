@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PLUGIN_SKILL_ID } from '@ai-chatbot/shared';
 import {
   loadPackages,
   MARKETPLACE_DIR,
@@ -257,8 +258,9 @@ describe('loadPackages', () => {
       'notion:tim-tai-lieu',
       'notion:tom-tat',
     ]);
-    // Tools are named by what they do: the model knows them by other names.
-    for (const { instructions, tools } of skills) {
+    for (const { id, instructions, tools } of skills) {
+      expect(id).toMatch(PLUGIN_SKILL_ID);
+      // Tools are named by what they do: the model knows them by other names.
       for (const { name } of tools) expect(instructions).not.toContain(name);
     }
   });

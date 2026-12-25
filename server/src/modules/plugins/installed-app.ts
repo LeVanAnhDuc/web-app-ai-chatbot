@@ -67,6 +67,20 @@ export async function fetchTools(
 }
 
 /**
+ * Taken first by everything that changes a login, so a new one and the end of the
+ * old one do not mix. False when the app is gone.
+ */
+export async function lockApp(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<
+    unknown[]
+  >`SELECT id FROM "UserPlugin" WHERE id = ${id}::uuid FOR UPDATE`;
+  return rows.length > 0;
+}
+
+/**
  * The row of an app in an account: a new one, or the one a parallel install made
  * first. Without tools the app still needs its login.
  */

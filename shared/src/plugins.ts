@@ -75,4 +75,6 @@ export interface InstallResult {
 export interface AuthCallbackResult {
   pluginId: string;
   result: 'connected' | 'denied' | 'failed';
+  /** Of `failed`, when another login would end the same way. */
+  reason?: 'TOOLS_LIMIT';
 }
