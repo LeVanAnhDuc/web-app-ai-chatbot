@@ -8,13 +8,10 @@ import { PluginCallError } from './mcp-client.service.js';
 import type { McpClientService } from './mcp-client.service.js';
 import type { PluginPackage, ToolAccess } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
-import {
-  modelToolName,
-  PluginToolsService,
-  ToolFailure,
-} from './plugin-tools.service.js';
+import { modelToolName, PluginToolsService } from './plugin-tools.service.js';
 import type { PluginAuthService } from './plugin-auth.service.js';
 import type { PluginsService } from './plugins.service.js';
+import { ToolFailure } from './tool-failure.js';
 import { fingerprintOf } from './tool-rules.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -380,6 +377,11 @@ describe('PluginToolsService.forTurn', () => {
         );
         expect(failure.outcome).toBe('blocked');
         expect(failure.message).toContain('blocked');
+        // Known from the start: nothing has to be stored before such a call.
+        expect(t.turn.tools.wiki__look!.metadata).toMatchObject({
+          access: 'write',
+          outcome: 'blocked',
+        });
         expect(t.callTool).not.toHaveBeenCalled();
       },
     );

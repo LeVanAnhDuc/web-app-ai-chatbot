@@ -1,6 +1,6 @@
 import type { TextStreamPart, ToolSet } from 'ai';
 import type { ToolStepInfo } from '@ai-chatbot/shared';
-import { ToolFailure } from '../plugins/plugin-tools.service.js';
+import { ToolFailure } from '../plugins/tool-failure.js';
 import {
   endCall,
   isToolPart,
@@ -22,8 +22,11 @@ const OVER_LIMIT =
 /** Ends a call that `record` has already settled: nothing more to say about it. */
 const REPEATED = new ToolFailure(NOT_RUN);
 
+/** An answer that failed on our side, not at the provider. */
+export class AnswerFailure extends Error {}
+
 /** Abort reason when an answer could not be stored before a write. */
-export const STORE_FAILED = new Error('the answer could not be stored');
+export const STORE_FAILED = new AnswerFailure('the answer was not stored');
 
 type ToolCallEvent = Extract<TextStreamPart<ToolSet>, { type: 'tool-call' }>;
 type ToolEndEvent = Extract<
@@ -42,9 +45,11 @@ interface Call {
   invalid: boolean;
   /** Only runs once the user agrees. */
   asks: boolean;
-  /** Not known to be a read: running it twice, or unnoticed, does harm. */
+  /** The user has blocked the tool: it fails without reaching the app. */
+  blocked: boolean;
+  /** Not known to be harmless: running it unnoticed does harm. */
   writes: boolean;
-  /** The same id again in one step: the user sees one call, so only one may run. */
+  /** The id was used before in the step: the user sees one call, so only one runs. */
   repeated: boolean;
   /** Taken by the tool that runs it. */
   claimed: boolean;
@@ -133,20 +138,12 @@ export class ToolCalls {
     const tool = Object.hasOwn(this.original, name)
       ? this.original[name]
       : undefined;
-    const { access } = (tool?.metadata ?? {}) as Partial<ToolStepInfo>;
+    const { access, outcome } = (tool?.metadata ?? {}) as Partial<ToolStepInfo>;
     const invalid = event.invalid === true;
     const asks = !invalid && tool !== undefined && !tool.execute;
-    const writes = tool !== undefined && access !== 'read';
-    const repeated =
-      !invalid &&
-      (asks || writes) &&
-      this.calls.some(
-        (c) =>
-          c.step === step &&
-          c.id === id &&
-          !c.invalid &&
-          (asks ? c.asks : c.name === name),
-      );
+    const blocked = outcome === 'blocked';
+    const writes = tool !== undefined && access !== 'read' && !blocked;
+    const repeated = this.calls.some((c) => c.step === step && c.id === id);
     const part = recordTool(this.parts, event)!;
     const at = this.parts.length - 1;
     this.calls.push({
@@ -156,6 +153,7 @@ export class ToolCalls {
       name,
       invalid,
       asks,
+      blocked,
       writes,
       repeated,
       claimed: false,
@@ -168,8 +166,14 @@ export class ToolCalls {
 
   /** Records how a call ended; undefined when that says nothing new. */
   recordEnd(event: ToolEndEvent): ToolPart | undefined {
-    if (event.type === 'tool-error' && event.error === REPEATED) {
-      return undefined;
+    if (event.type === 'tool-error') {
+      if (event.error === REPEATED) return undefined;
+      // The error of a broken call comes right after it, before any tool runs.
+      const last = this.calls.at(-1);
+      if (last?.repeated && last.invalid && !last.claimed) {
+        last.claimed = true;
+        return undefined;
+      }
     }
     return recordTool(this.parts, event);
   }
@@ -207,6 +211,14 @@ export class ToolCalls {
     });
   }
 
+  /**
+   * A call that asks repeated an id, so it can neither wait nor tell the model: the
+   * SDK ends the answer there. When nothing else waits it is left unfinished.
+   */
+  get brokenOff(): boolean {
+    return this.calls.some((call) => call.asks && call.repeated);
+  }
+
   private open(): Call[] {
     return this.calls.filter(
       ({ at }) =>
@@ -218,7 +230,7 @@ export class ToolCalls {
   private ended(call: Call, cutOff: boolean): ToolPart {
     const part = this.parts[call.at] as ToolPart;
     if (call.writes && call.started) return endCall(part, UNCERTAIN, 'unknown');
-    const mayHaveRun = cutOff && !call.asks && !call.writes;
+    const mayHaveRun = cutOff && !call.asks && !call.writes && !call.blocked;
     return endCall(part, mayHaveRun ? UNFINISHED : NOT_RUN);
   }
 

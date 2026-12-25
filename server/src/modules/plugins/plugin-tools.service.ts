@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { dynamicTool, jsonSchema } from 'ai';
 import type { ToolSet } from 'ai';
 import { TURN_TOOLS_MAX } from '@ai-chatbot/shared';
-import type { ToolOutcome, ToolRule, ToolStepInfo } from '@ai-chatbot/shared';
+import type { ToolRule, ToolStepInfo } from '@ai-chatbot/shared';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { McpClientService, PluginCallError } from './mcp-client.service.js';
@@ -12,6 +12,7 @@ import type { PluginPackage } from './package-loader.js';
 import { PackagesService } from './packages.service.js';
 import { PluginAuthService } from './plugin-auth.service.js';
 import { PluginsService } from './plugins.service.js';
+import { ToolFailure } from './tool-failure.js';
 import { ruleFor } from './tool-rules.js';
 
 type PackageTool = PluginPackage['tools'][number];
@@ -60,21 +61,6 @@ export function modelToolName(prefix: string, tool: string): string {
   if (clean === full && full.length <= NAME_MAX) return full;
   const hash = createHash('sha256').update(full).digest('hex').slice(0, 8);
   return `${clean.slice(0, NAME_MAX - hash.length - 1)}_${hash}`;
-}
-
-/**
- * The model is told `toString()` of what a tool throws: without a name that is the
- * message alone. `outcome` is recorded on the step.
- */
-export class ToolFailure extends Error {
-  override readonly name = '';
-
-  constructor(
-    message: string,
-    readonly outcome?: ToolOutcome,
-  ) {
-    super(message);
-  }
 }
 
 const blocked = () =>
@@ -247,7 +233,14 @@ export class PluginToolsService {
           ? Promise.reject(blocked())
           : run(toolName, input, abortSignal, false);
       // From the package, never from the app: the user trusts these words.
-      const info: ToolStepInfo = { pluginId, plugin: pkg.name, label, access };
+      const info: ToolStepInfo = {
+        pluginId,
+        plugin: pkg.name,
+        label,
+        access,
+        // Known before it is called: the answer need not be stored for it.
+        ...(rule === 'block' ? { outcome: 'blocked' } : {}),
+      };
       tools[toolName] = dynamicTool({
         description: definition.description,
         inputSchema: jsonSchema(definition.inputSchema),

@@ -1,7 +1,7 @@
 import type { DynamicToolUIPart, TextStreamPart, ToolSet } from 'ai';
 import type { ToolOutcome } from '@ai-chatbot/shared';
 import { cutWithNote, storableJson } from '../../common/text/storable.js';
-import { ToolFailure } from '../plugins/plugin-tools.service.js';
+import { ToolFailure } from '../plugins/tool-failure.js';
 
 export type ToolPart = DynamicToolUIPart;
 

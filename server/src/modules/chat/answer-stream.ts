@@ -19,7 +19,7 @@ import type { CallUsage } from '../usage/usage.service.js';
 import { storableText, toStreamPart, valueText } from './answer-parts.js';
 import type { AnswerPart } from './answer-parts.js';
 import { fitResults, resultText } from './context.js';
-import { STORE_FAILED, ToolCalls } from './tool-calls.js';
+import { AnswerFailure, STORE_FAILED, ToolCalls } from './tool-calls.js';
 
 export interface ChatTimeouts {
   /**
@@ -73,7 +73,7 @@ export type AnswerEnd = Pick<
 
 /** The code of what ended an answer: nothing else of it may leave the server. */
 export function answerErrorCode(error: unknown): ErrorCode {
-  return error === STORE_FAILED ? 'INTERNAL' : mapProviderError(error);
+  return error instanceof AnswerFailure ? 'INTERNAL' : mapProviderError(error);
 }
 
 /** The client already hung up: 'close' has fired and will not fire again. */
@@ -158,9 +158,10 @@ function usageOf(
  * (`abort` with CLIENT_STOP) are all ways to end. A failed tool is not: the model
  * is told and goes on. It ends as `waiting` when a call needs the user's approval.
  * The parts handed back begin with the resumed ones; everything else, `emit` and the
- * usage too, is about what is new. Every new part goes to `emit` as it arrives, except the one that tells the client how it ended: `last`, a
- * `finish` or an `error`, is handed back, for a caller that sends it only once the
- * answer is stored and counted (invariant 23). A stop has none.
+ * usage too, is about what is new. Every new part goes to `emit` as it arrives,
+ * except the one that tells the client how it ended: `last`, a `finish` or an
+ * `error`, is handed back, for a caller that sends it only once the answer is stored
+ * and counted (invariant 23). A stop has none.
  */
 export async function runAnswer(
   call: ModelCall,
@@ -183,26 +184,41 @@ export async function runAnswer(
   const parts: AnswerPart[] = resume.map((part) => ({ ...part }));
 
   const from = call.messages.length;
-  const messages =
-    resume.length > 0
-      ? [
-          ...call.messages,
-          // Provider data of the calls included, as it came. Each provider reads only
-          // its own; Gemini 3 wants a signature on every call, and its package fills
-          // in the documented placeholder for calls that another model made.
-          ...(await convertToModelMessages([
-            { role: 'assistant', parts: resume },
-          ])),
-        ]
-      : call.messages;
+  let messages = call.messages;
+  /** Why no model can be called at all. */
+  let unusable: AnswerFailure | undefined;
+  if (resume.length > 0) {
+    try {
+      // Provider data of the calls included, as it came. Each provider reads only
+      // its own; Gemini 3 wants a signature on every call, and its package fills
+      // in the documented placeholder for calls that another model made.
+      messages = [
+        ...messages,
+        ...(await convertToModelMessages([
+          { role: 'assistant', parts: resume },
+        ])),
+      ];
+    } catch {
+      unusable = new AnswerFailure('the parts to go on from cannot be read');
+    }
+  }
 
   // The client left before the call: streamText would still make it, and the
   // user would pay for an answer nobody asked for any more.
-  if (signal.aborted) {
+  if (signal.aborted || unusable) {
+    if (!signal.aborted) {
+      opts.logger.warn(`model=${call.modelId} code=INTERNAL`);
+    }
     return {
       parts,
       text: partsText(parts),
-      status: 'stopped',
+      ...(signal.aborted
+        ? { status: 'stopped' }
+        : {
+            status: 'error',
+            errorCode: 'INTERNAL',
+            last: { type: 'error', error: unusable },
+          }),
       usage: {
         inputTokens: 0,
         outputTokens: 0,
@@ -388,12 +404,16 @@ export async function runAnswer(
     if (part.type === 'text') part.text = storableText(part.text);
   }
 
+  // Only a call that waits is left open.
+  const waiting = settled.some((tool) => tool.state === 'input-available');
   if (signal.aborted) {
     const { reason } = signal as { reason: unknown };
     failure =
       reason === PROVIDER_TIMEOUT_REASON || reason === STORE_FAILED
         ? { error: reason }
         : undefined;
+  } else if (!waiting && toolCalls?.brokenOff) {
+    failure ??= { error: new AnswerFailure('a call that asks cannot wait') };
   }
   let status: StoredAssistant['status'];
   let errorCode: ErrorCode | undefined;
@@ -405,10 +425,7 @@ export async function runAnswer(
   } else if (signal.aborted) {
     status = 'stopped';
   } else {
-    // Only a call that waits is left open.
-    status = settled.some((tool) => tool.state === 'input-available')
-      ? 'waiting'
-      : 'complete';
+    status = waiting ? 'waiting' : 'complete';
     last = finish;
   }
   if (errorCode) {
