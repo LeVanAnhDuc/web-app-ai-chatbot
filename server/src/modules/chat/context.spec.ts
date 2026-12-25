@@ -275,6 +275,77 @@ describe('buildContext', () => {
         expect(ids(buildContext(history, BUDGET))).toEqual(['1', '2', '3']);
       });
 
+      const paired = async (messages: UIMessage[], count: number) => {
+        const { size, calls, results } = await sent(messages);
+        expect(size).toBeLessThanOrEqual(BUDGET);
+        expect(calls).toHaveLength(count);
+        expect(results).toEqual(calls);
+      };
+      const resultsSize = (message: UIMessage) =>
+        outputs(message).join('').length;
+
+      it.each([12, 16])(
+        'keeps the earlier turns beside %i results',
+        async (n) => {
+          const history = [
+            msg('a', 'user', 'My name is Duc'),
+            msg('b', 'assistant', 'Hi Duc', 'complete'),
+            msg('c', 'user', 'more'),
+            msg('d', 'assistant', 'ok', 'complete'),
+            ...around(answer(n, 'done')),
+          ];
+          const context = buildContext(history, BUDGET);
+          expect(ids(context)).toEqual(['a', 'b', 'c', 'd', '1', '2', '3']);
+          await paired(context, n);
+          // They cost little, so the results still get nearly everything.
+          expect(resultsSize(context[5]!)).toBeGreaterThan(BUDGET - 1_000);
+        },
+      );
+
+      it('leaves an answer half of the budget beside a very long history', async () => {
+        const history = [
+          ...Array.from({ length: 60 }, (_, i) =>
+            msg(
+              `h${i}`,
+              i % 2 ? 'assistant' : 'user',
+              'h'.repeat(2_000),
+              'complete',
+            ),
+          ),
+          ...around(answer(12, 'done')),
+        ];
+        const context = buildContext(history, BUDGET);
+        await paired(context, 12);
+        const middle = context.find((m) => m.id === '2')!;
+        const size = resultsSize(middle);
+        expect(size).toBeGreaterThan(BUDGET / 2 - 500);
+        expect(size).toBeLessThanOrEqual(BUDGET / 2);
+        expect(ids(context)).toContain('h59');
+      });
+
+      it('leaves room for an earlier answer with tools', async () => {
+        const history = [
+          msg('a', 'user', 'first'),
+          { ...answer(12, 'one'), id: 'b' },
+          ...around(answer(12, 'two')),
+        ];
+        const context = buildContext(history, BUDGET);
+        expect(ids(context)).toEqual(['a', 'b', '1', '2', '3']);
+        await paired(context, 24);
+        expect(resultsSize(context[3]!)).toBeGreaterThan(20_000);
+      });
+
+      it('gives up results for older messages, never the calls', async () => {
+        const history = [
+          msg('a', 'user', 'h'.repeat(12_000)),
+          msg('b', 'assistant', 'ok', 'complete'),
+          ...around(answer(12, 't'.repeat(5_000)), 'q'.repeat(10_000)),
+        ];
+        const context = buildContext(history, BUDGET);
+        expect(ids(context)).toEqual(['1', '2', '3']);
+        await paired(context, 12);
+      });
+
       it('keeps the text alone when the arguments are too much', async () => {
         const history = around(
           answer(3, 'done', () => look('found', { q: 'a'.repeat(9_000) })),

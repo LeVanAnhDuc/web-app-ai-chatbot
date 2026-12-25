@@ -16,17 +16,20 @@ const LEFT_OUT = '[left out: too many results]';
 /** A shorter piece of a result says too little: it is left out instead. */
 const PIECE_MIN = 200;
 
-/** The characters a message sends: text, tool arguments and tool results. */
-function sizeOf(message: UIMessage): number {
+/**
+ * The characters a message sends: text, tool arguments and tool results, of which
+ * each counts at most `resultMax`.
+ */
+function sizeOf(message: UIMessage, resultMax = Infinity): number {
   let size = 0;
   for (const part of message.parts) {
     if (part.type === 'text') size += part.text.length;
     else if (isToolPart(part)) {
       size += valueText(part.input).length;
       if (part.state === 'output-available') {
-        size += valueText(part.output).length;
+        size += Math.min(valueText(part.output).length, resultMax);
       } else if (part.state === 'output-error') {
-        size += part.errorText.length;
+        size += Math.min(part.errorText.length, resultMax);
       }
     }
   }
@@ -66,8 +69,9 @@ function fitAnswer(message: UIMessage, room: number): UIMessage | undefined {
 /**
  * The history sent to the model (spec 5.3). Error and empty messages are not
  * context, unless tools ran in them: the model has to know what was done. Tool
- * results are cut first, and further when their answer and the question before it
- * would not fit: they never push the conversation out. The oldest messages are
+ * results are cut first, and further to leave room for the question before their
+ * answer and for the messages older than that, for those at most half of the
+ * budget: a long chat does not wipe out every result. The oldest messages are
  * dropped until the rest fits the budget, but the last message always stays, so one
  * oversized prompt is still answered. The context never starts with an assistant
  * turn (providers such as Gemini reject that), so a leading one left by the trim is
@@ -87,6 +91,11 @@ export function buildContext(
           }
         : m,
     );
+  /** What the messages before each index cost with their results left out. */
+  const olderThan = [0];
+  for (const message of usable) {
+    olderThan.push(olderThan.at(-1)! + sizeOf(message, LEFT_OUT.length));
+  }
   let total = 0;
   const kept: UIMessage[] = [];
   for (let i = usable.length - 1; i >= 0; i--) {
@@ -94,8 +103,15 @@ export function buildContext(
     if (kept.length > 0 && hasTools(message.parts)) {
       // Without its question an answer would lead the context and be dropped.
       const before = usable[i - 1];
-      const question = before?.role === 'user' ? sizeOf(before) : 0;
-      const fitted = fitAnswer(message, budgetChars - total - question);
+      const asked = before?.role === 'user';
+      const room = budgetChars - total - (asked ? sizeOf(before) : 0);
+      const older = Math.min(olderThan[asked ? i - 1 : i]!, budgetChars / 2);
+      // Older messages take the place of results, never of calls or text.
+      const shortest = Math.min(room, sizeOf(message, LEFT_OUT.length));
+      const fitted = fitAnswer(
+        message,
+        Math.max(Math.floor(room - older), shortest),
+      );
       if (!fitted) continue;
       message = fitted;
     }
