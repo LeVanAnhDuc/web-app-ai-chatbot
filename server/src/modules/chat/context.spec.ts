@@ -1,3 +1,4 @@
+import { convertToModelMessages } from 'ai';
 import { describe, expect, it } from 'vitest';
 import type { ModelMessage, UIMessage } from 'ai';
 import type { AnswerPart } from './answer-parts.js';
@@ -138,7 +139,12 @@ describe('buildContext', () => {
       expect(context).toHaveLength(3);
       const { output } = context[1]!.parts[1] as { output: string };
       expect(output).toHaveLength(2_000);
-      expect(buildContext(history, 2_003).map((m) => m.id)).toEqual(['3']);
+      // One character less is taken from the result, not from the conversation.
+      const tighter = buildContext(history, 2_003);
+      expect(tighter).toHaveLength(3);
+      const shorter = tighter[1]!.parts[1] as { output: string };
+      expect(shorter.output).toHaveLength(1_999);
+      expect(shorter.output).toContain('[cut');
       // The history itself is not touched.
       expect(JSON.stringify(history[1])).toContain('r'.repeat(16_000));
     });
@@ -149,7 +155,140 @@ describe('buildContext', () => {
         withTool('2', look('', { q: 'a'.repeat(500) })),
         msg('3', 'user', 'f'),
       ];
-      expect(buildContext(history, 500).map((m) => m.id)).toEqual(['3']);
+      // Nothing else is in that answer, so only the answer goes.
+      expect(buildContext(history, 500).map((m) => m.id)).toEqual(['1', '3']);
+    });
+
+    describe('that does not fit', () => {
+      const LEFT_OUT = '[left out: too many results]';
+      const BUDGET = 24_000;
+      const answer = (
+        calls: number,
+        text: string,
+        part: (i: number) => AnswerPart = () => look('r'.repeat(16_000)),
+      ): UIMessage => ({
+        ...msg('2', 'assistant', '', 'complete'),
+        parts: [
+          ...Array.from({ length: calls }, (_, i) => i).flatMap((i) => [
+            { type: 'step-start' as const },
+            { ...part(i), toolCallId: `c${i}` } as AnswerPart,
+          ]),
+          { type: 'step-start' },
+          ...(text ? [{ type: 'text' as const, text }] : []),
+        ],
+      });
+      const around = (middle: UIMessage, question = 'q'.repeat(100)) => [
+        msg('1', 'user', question),
+        middle,
+        msg('3', 'user', 'follow up'),
+      ];
+      const ids = (messages: UIMessage[]) => messages.map((m) => m.id);
+      const outputs = (message: UIMessage) =>
+        message.parts.flatMap((p) =>
+          p.type !== 'dynamic-tool'
+            ? []
+            : p.state === 'output-error'
+              ? [p.errorText]
+              : [p.output as string],
+        );
+      /** What the model reads, and the ids of its calls and of their results. */
+      const sent = async (messages: UIMessage[]) => {
+        type Content = Exclude<ModelMessage['content'], string>[number];
+        const parts = (await convertToModelMessages(messages)).flatMap(
+          (m): Content[] =>
+            typeof m.content === 'string'
+              ? [{ type: 'text', text: m.content }]
+              : m.content,
+        );
+        let size = 0;
+        const calls: string[] = [];
+        const results: string[] = [];
+        for (const p of parts) {
+          if (p.type === 'text') size += p.text.length;
+          if (p.type === 'tool-call') {
+            size += JSON.stringify(p.input).length;
+            calls.push(p.toolCallId);
+          }
+          if (p.type === 'tool-result') {
+            size += (p.output as { value: string }).value.length;
+            results.push(p.toolCallId);
+          }
+        }
+        return { size, calls, results };
+      };
+
+      it.each([
+        [12, 0],
+        [12, 1_000],
+        [11, 3_000],
+        [8, 8_000],
+        [48, 8_000],
+      ])(
+        'keeps the conversation after %i long results and %i characters of text',
+        async (calls, chars) => {
+          const history = around(answer(calls, 't'.repeat(chars)));
+          const context = buildContext(history, BUDGET);
+          expect(ids(context)).toEqual(['1', '2', '3']);
+          const { size, ...paired } = await sent(context);
+          expect(size).toBeLessThanOrEqual(BUDGET);
+          const all = Array.from({ length: calls }, (_, i) => `c${i}`);
+          expect(paired).toEqual({ calls: all, results: all });
+          // The oldest give way first.
+          const kept = outputs(context[1]!);
+          expect(kept[0]!.length).toBeLessThan(2_000);
+          expect(kept.at(-1)).toHaveLength(2_000);
+        },
+      );
+
+      it('leaves out no more than it has to, and never a short result', () => {
+        const history = around(
+          answer(4, '', (i) => look(i === 0 ? 'ok' : 'r'.repeat(16_000))),
+        );
+        const [, middle] = buildContext(history, 4_000);
+        const kept = outputs(middle!);
+        expect(kept.slice(0, 2)).toEqual(['ok', LEFT_OUT]);
+        expect(kept[2]).toContain('[cut');
+        expect(kept[2]!.length).toBeGreaterThan(1_500);
+        expect(kept[3]).toHaveLength(2_000);
+      });
+
+      it('shortens errors as errors', () => {
+        const failed = {
+          ...look(''),
+          state: 'output-error',
+          output: undefined,
+          errorText: 'e'.repeat(5_000),
+        } as AnswerPart;
+        const [, middle] = buildContext(
+          around(answer(2, '', () => failed)),
+          2_200,
+        );
+        expect(outputs(middle!)).toEqual([
+          LEFT_OUT,
+          expect.stringContaining('eee'),
+        ]);
+        expect(middle!.parts[1]).toMatchObject({ state: 'output-error' });
+      });
+
+      it('leaves room for a long question', () => {
+        const history = around(answer(12, 'done'), 'q'.repeat(20_000));
+        expect(ids(buildContext(history, BUDGET))).toEqual(['1', '2', '3']);
+      });
+
+      it('keeps the text alone when the arguments are too much', async () => {
+        const history = around(
+          answer(3, 'done', () => look('found', { q: 'a'.repeat(9_000) })),
+        );
+        const context = buildContext(history, BUDGET);
+        expect(ids(context)).toEqual(['1', '2', '3']);
+        expect(context[1]!.parts).toEqual([{ type: 'text', text: 'done' }]);
+        expect(await sent(context)).toMatchObject({ calls: [], results: [] });
+      });
+
+      it('drops it when its text alone does not fit', () => {
+        const history = around(answer(2, 't'.repeat(BUDGET)));
+        expect(ids(buildContext(history, BUDGET))).toEqual(['3']);
+      });
     });
   });
 });

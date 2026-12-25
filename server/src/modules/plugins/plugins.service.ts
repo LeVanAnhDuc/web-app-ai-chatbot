@@ -42,6 +42,8 @@ const SCHEMA_MAX = 16_000;
 const DEFINITIONS_MAX = 60_000;
 /** An app that failed is left alone this long. */
 const RETRY_REFRESH_MS = 10 * 60 * 1000;
+/** Definitions younger than this are not read again when the app's page opens. */
+const FRESH_MS = 10 * 60 * 1000;
 
 /**
  * Every method that starts from a request takes `userId`: another user's app looks
@@ -88,6 +90,10 @@ export class PluginsService {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /**
+   * Also refreshes the definitions for the next look: this answer has the stored
+   * ones, so the page never waits for the app.
+   */
   async read(
     userId: string,
     id: string,
@@ -97,6 +103,9 @@ export class PluginsService {
     });
     if (!row) return null;
     const pkg = this.packageOf(row);
+    if (pkg && Date.now() - row.toolsAt.getTime() >= FRESH_MS) {
+      this.refreshTools(row.id, pkg);
+    }
     const stored = new Set(
       (row.tools as unknown as ToolDefinition[]).map((tool) => tool.name),
     );
@@ -180,7 +189,7 @@ export class PluginsService {
   /**
    * Reads the definitions of an installed app again, in the background and once at
    * a time per app. When that fails the stored ones stay, and the next try has to
-   * wait: every turn asks for one.
+   * wait: every turn and every look at the app's page asks for one.
    */
   refreshTools(id: string, pkg: PluginPackage): void {
     if (Date.now() < (this.refreshAfter.get(id) ?? 0)) return;

@@ -13,6 +13,8 @@ const OLD_RESULT_MAX = 2_000;
 /** All tool results of the running answer in one model call. */
 const RUNNING_RESULTS_MAX = 48_000;
 const LEFT_OUT = '[left out: too many results]';
+/** A shorter piece of a result says too little: it is left out instead. */
+const PIECE_MIN = 200;
 
 /** The characters a message sends: text, tool arguments and tool results. */
 function sizeOf(message: UIMessage): number {
@@ -37,12 +39,39 @@ function isErrored(message: UIMessage): boolean {
 }
 
 /**
+ * An answer that used tools, made to fit `room` characters. Its results give way
+ * first, from the oldest on, and each call keeps one: providers refuse a call
+ * without a result. When the arguments are still too much, only the text is left;
+ * undefined when there is none.
+ */
+function fitAnswer(message: UIMessage, room: number): UIMessage | undefined {
+  let over = sizeOf(message) - room;
+  if (over <= 0) return message;
+  const parts = message.parts.map((part) => {
+    if (over <= 0 || !isToolPart(part)) return part;
+    const failed = part.state === 'output-error';
+    if (!failed && part.state !== 'output-available') return part;
+    const text = failed ? part.errorText : valueText(part.output);
+    const max = text.length - over;
+    const value = max >= PIECE_MIN ? cutWithNote(text, max) : LEFT_OUT;
+    if (value.length >= text.length) return part;
+    over -= text.length - value.length;
+    return failed ? { ...part, errorText: value } : { ...part, output: value };
+  });
+  if (over <= 0) return { ...message, parts };
+  const texts = message.parts.filter((p) => p.type === 'text' && p.text);
+  return texts.length > 0 ? { ...message, parts: texts } : undefined;
+}
+
+/**
  * The history sent to the model (spec 5.3). Error and empty messages are not
  * context, unless tools ran in them: the model has to know what was done. Tool
- * results are cut first. The oldest messages are dropped until the rest fits the
- * budget, but the last message always stays, so one oversized prompt is still
- * answered. The context never starts with an assistant turn (providers such as
- * Gemini reject that), so a leading one left by the trim is dropped too.
+ * results are cut first, and further when their answer and the question before it
+ * would not fit: they never push the conversation out. The oldest messages are
+ * dropped until the rest fits the budget, but the last message always stays, so one
+ * oversized prompt is still answered. The context never starts with an assistant
+ * turn (providers such as Gemini reject that), so a leading one left by the trim is
+ * dropped too.
  */
 export function buildContext(
   history: UIMessage[],
@@ -61,7 +90,15 @@ export function buildContext(
   let total = 0;
   const kept: UIMessage[] = [];
   for (let i = usable.length - 1; i >= 0; i--) {
-    const message = usable[i]!;
+    let message = usable[i]!;
+    if (kept.length > 0 && hasTools(message.parts)) {
+      // Without its question an answer would lead the context and be dropped.
+      const before = usable[i - 1];
+      const question = before?.role === 'user' ? sizeOf(before) : 0;
+      const fitted = fitAnswer(message, budgetChars - total - question);
+      if (!fitted) continue;
+      message = fitted;
+    }
     total += sizeOf(message);
     if (kept.length > 0 && total > budgetChars) break;
     kept.push(message);

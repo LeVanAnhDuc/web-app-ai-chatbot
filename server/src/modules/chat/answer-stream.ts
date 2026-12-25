@@ -45,6 +45,8 @@ export const DEFAULT_TIMEOUTS: ChatTimeouts = {
 
 /** Steps that may use tools; the call after them has to conclude. */
 const TOOL_STEPS = 8;
+/** Calls of one answer that reach an app; one step can ask for any number. */
+const TOOL_CALLS = 16;
 
 /** Abort reason of a client hang-up: a stop, never an error. */
 export const CLIENT_STOP = 'stopped';
@@ -119,6 +121,32 @@ function toolsText(tools: ToolSet = {}): string {
     .join('');
 }
 
+/** The tools of one answer: together they run at most TOOL_CALLS times. */
+function limitCalls(tools: ToolSet): ToolSet {
+  let calls = 0;
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, tool]) => {
+      const { execute } = tool;
+      if (!execute) return [name, tool];
+      const limited: typeof execute = (input, options) => {
+        // Counted before anything is awaited: the calls of a step run together.
+        if (++calls > TOOL_CALLS) {
+          // Without a name the model and the user get the message alone.
+          throw Object.assign(
+            new Error(
+              `The limit of ${TOOL_CALLS} tool calls in one answer was reached. ` +
+                'Answer with what you have.',
+            ),
+            { name: '' },
+          );
+        }
+        return execute(input, options);
+      };
+      return [name, { ...tool, execute: limited }];
+    }),
+  ) as ToolSet;
+}
+
 /**
  * What an answer counts for (design usage §3): of each step the provider's own
  * numbers when it gave any, else an estimate - except that a failure without
@@ -189,7 +217,7 @@ export async function runAnswer(
     };
   }
 
-  const { tools } = call;
+  const tools = call.tools && limitCalls(call.tools);
   // A plain call is its only step; with tools each one is added as it starts.
   const steps: Step[] = tools ? [] : [{ messages: call.messages, output: '' }];
 

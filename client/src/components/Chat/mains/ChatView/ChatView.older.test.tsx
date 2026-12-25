@@ -214,6 +214,8 @@ describe('ChatView: older messages', () => {
     expect(shown()).toEqual(['tin x', 'tin y']);
     await waitFor(() => expect(FakeObserver.live.size).toBe(1));
     near();
-    await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toContain('cursor=c5'));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter((c) => c[0].includes('cursor=c5'))).toHaveLength(1),
+    );
   });
 });

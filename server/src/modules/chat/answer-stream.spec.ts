@@ -416,6 +416,55 @@ describe('runAnswer with tools', () => {
     });
   });
 
+  it('sends at most 16 calls of one answer to the apps', async () => {
+    const LIMIT =
+      'The limit of 16 tool calls in one answer was reached. ' +
+      'Answer with what you have.';
+    const ids = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => `c${from + i}`);
+    const model = steps(
+      [...ids(1, 10).map((id) => callTool(id)), finishTools(1, 1)],
+      [...ids(11, 10).map((id) => callTool(id)), finishTools(1, 1)],
+      [callTool('c21'), finishTools(1, 1)],
+      [...say('Xong.'), finishWith(1, 1)],
+    );
+    const execute = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      return 'found';
+    });
+    const emitted: Part[] = [];
+    const end = await run(model, undefined, {
+      tools: look(execute),
+      emit: (part) => emitted.push(part),
+    });
+    expect(execute).toHaveBeenCalledTimes(16);
+    expect(end).toMatchObject({ status: 'complete', text: 'Xong.' });
+    const tools = end.parts.filter((p) => p.type === 'dynamic-tool');
+    expect(tools.map((p) => p.toolCallId)).toEqual(ids(1, 21));
+    expect(tools.slice(0, 16).map((p) => p.state)).toEqual(
+      Array<string>(16).fill('output-available'),
+    );
+    // Stored, shown and told to the model like any other failure.
+    for (const part of tools.slice(16)) {
+      expect(part).toMatchObject({
+        state: 'output-error',
+        errorText: LIMIT,
+        toolMetadata: INFO,
+      });
+    }
+    expect(emitted.filter((p) => p.type === 'tool-error')).toHaveLength(5);
+    expect(resultsOf(model, 3)).toEqual([
+      ...Array<string>(16).fill('found'),
+      ...Array<string>(5).fill(LIMIT),
+    ]);
+
+    // The next answer starts from nothing.
+    await run(steps([callTool('c1'), finishTools(1, 1)], TEXT), undefined, {
+      tools: look(execute),
+    });
+    expect(execute).toHaveBeenCalledTimes(17);
+  });
+
   it('stops while a tool runs', async () => {
     const abort = new AbortController();
     let signal: AbortSignal | undefined;

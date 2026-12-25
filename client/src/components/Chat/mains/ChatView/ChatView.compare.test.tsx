@@ -351,9 +351,7 @@ describe('ChatView: comparing two models', () => {
       await answered(u);
       await u.click(pickIn('r')!);
       const other = await screen.findByRole('button', { name: 'Xem câu của Model A' });
-      expect(String(fetchMock.mock.calls.at(-1)![0])).toContain(
-        `/conversations/${id}/compare/c1/pick`,
-      );
+      expect(calls(`/conversations/${id}/compare/c1/pick`)).toHaveLength(1);
       expect(calls('/pick')).toEqual([{ messageId: 'r' }]);
       expect(screen.getByText('câu r')).toBeInTheDocument();
       expect(screen.queryByText('câu l')).toBeNull();

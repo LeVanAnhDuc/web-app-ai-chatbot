@@ -32,9 +32,11 @@ const sized = (name: string, chars: number, description = '') => {
 function setup() {
   const listTools = vi.fn<McpClientService['listTools']>();
   const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+  const findFirst = vi.fn();
+  const find = vi.fn((id: string) => (id === pkg.id ? pkg : null));
   const service = new PluginsService(
-    { userPlugin: { updateMany } } as unknown as PrismaService,
-    {} as PackagesService,
+    { userPlugin: { updateMany, findFirst } } as unknown as PrismaService,
+    { find } as unknown as PackagesService,
     { listTools } as unknown as McpClientService,
   );
   const warn = vi
@@ -45,7 +47,7 @@ function setup() {
     service.refreshTools(id, pkg);
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { listTools, updateMany, warn, refresh };
+  return { service, listTools, updateMany, findFirst, warn, refresh };
 }
 
 describe('PluginsService.refreshTools', () => {
@@ -120,5 +122,92 @@ describe('PluginsService.refreshTools', () => {
     expect(t.warn.mock.calls).toEqual(
       stored ? [] : [['Refresh of wiki failed: TOOLS_TOO_LARGE']],
     );
+  });
+});
+
+describe('PluginsService.read', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** The row as the database would hold it, updates included. */
+  const withRow = (over: object = {}) => {
+    const t = setup();
+    const row = {
+      id: 'row',
+      catalogId: 'wiki',
+      name: 'Wiki',
+      enabled: true,
+      status: 'ready',
+      createdAt: new Date(0),
+      tools: [sized('a', 100)] as unknown,
+      toolsAt: new Date(Date.now() - 10 * MINUTE),
+      ...over,
+    };
+    t.findFirst.mockImplementation(async () => ({ ...row }));
+    t.updateMany.mockImplementation(async ({ data }: { data: object }) => {
+      Object.assign(row, data);
+      return { count: 1 };
+    });
+    /** Opens the page and lets a refresh it started end. */
+    const open = async () => {
+      const detail = await t.service.read('user', 'row');
+      await vi.advanceTimersByTimeAsync(0);
+      return detail!.tools.map((tool) => tool.name);
+    };
+    return { ...t, open };
+  };
+
+  it('answers at once and refreshes behind it', async () => {
+    const t = withRow();
+    let answer!: (tools: ReturnType<typeof sized>[]) => void;
+    t.listTools.mockReturnValue(new Promise((r) => (answer = r)));
+    expect(await t.open()).toEqual(['a']);
+    // Still running: not asked twice.
+    expect(await t.open()).toEqual(['a']);
+    expect(t.listTools).toHaveBeenCalledTimes(1);
+    answer([sized('a', 100), sized('b', 100)]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await t.open()).toEqual(['a', 'b']);
+  });
+
+  it('refreshes once in 10 minutes after a success', async () => {
+    const t = withRow();
+    t.listTools.mockResolvedValue([sized('a', 100)]);
+    await t.open();
+    await vi.advanceTimersByTimeAsync(10 * MINUTE - 1);
+    await t.open();
+    expect(t.listTools).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await t.open();
+    expect(t.listTools).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not fail with the app, and leaves it alone for 10 minutes', async () => {
+    const t = withRow();
+    t.listTools.mockRejectedValue(new PluginCallError('UNREACHABLE', 'SECRET'));
+    expect(await t.open()).toEqual(['a']);
+    expect(await t.open()).toEqual(['a']);
+    expect(t.listTools).toHaveBeenCalledTimes(1);
+    expect(t.warn.mock.calls).toEqual([
+      ['Refresh of wiki failed: UNREACHABLE'],
+    ]);
+  });
+
+  it('asks nobody for an app of someone else or without a package', async () => {
+    const gone = withRow({ catalogId: 'gone' });
+    expect(await gone.open()).toEqual([]);
+    expect(gone.listTools).not.toHaveBeenCalled();
+    const t = setup();
+    t.findFirst.mockResolvedValue(null);
+    expect(await t.service.read('user', 'row')).toBeNull();
+    expect(t.findFirst).toHaveBeenCalledWith({
+      where: { id: 'row', userId: 'user' },
+    });
+    expect(t.listTools).not.toHaveBeenCalled();
   });
 });

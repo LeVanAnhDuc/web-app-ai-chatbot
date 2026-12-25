@@ -301,6 +301,28 @@ describe.skipIf(!hasDb)('/api/plugins (e2e)', () => {
     });
   });
 
+  it('refreshes the tools when the owner opens the page, not for others', async () => {
+    fake.setTools([fakeTool('open')]);
+    const { id } = await made(cookieA);
+    const old = new Date(Date.now() - 11 * 60_000);
+    await prisma.userPlugin.update({ where: { id }, data: { toolsAt: old } });
+    fake.setTools([fakeTool('search'), fakeTool('open')]);
+    const listTools = vi.spyOn(app.get(McpClientService), 'listTools');
+
+    await get(cookieB, `/${id}`).expect(404);
+    expect(listTools).not.toHaveBeenCalled();
+
+    // The answer does not wait for the app.
+    const first = (await get(cookieA, `/${id}`).expect(200)).body.plugin;
+    expect(first.tools).toHaveLength(1);
+    await vi.waitFor(async () => {
+      const { plugin } = (await get(cookieA, `/${id}`).expect(200)).body;
+      expect(plugin.tools).toHaveLength(2);
+    });
+    await get(cookieA, `/${id}`).expect(200);
+    expect(listTools).toHaveBeenCalledTimes(1);
+  });
+
   it('502 and no row when the app has none of the tools', async () => {
     fake.setTools([fakeTool('wipe')]);
     const res = await install(cookieA, 'alpha').expect(502);
