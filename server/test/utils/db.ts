@@ -1,4 +1,4 @@
-import type { PrismaService } from '../../src/prisma/prisma.service.js';
+import type { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
 import { assertSafeTestDatabase } from './test-database.js';
 
 /** Wipes all rows between tests. Extend as tables are added. */
