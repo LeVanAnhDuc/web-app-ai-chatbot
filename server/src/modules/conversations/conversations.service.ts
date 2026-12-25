@@ -173,12 +173,12 @@ const toSkillCopy = (row: {
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
  * (`findOwned`, `list`, `rename`, `remove`, `loadPage`, `loadAround`,
- * `createWithFirstMessage`, `pickAnswer`),
+ * `createWithFirstMessage`, `pickAnswer`, `setPlugin`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
  * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
- * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`) are internal: they trust that the
- * caller has already proven ownership with `findOwned`.
+ * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`, `pluginsOff`) are internal:
+ * they trust that the caller has already proven ownership with `findOwned`.
  */
 @Injectable()
 export class ConversationsService {
@@ -204,6 +204,41 @@ export class ConversationsService {
       select: { project: { select: { id: true, name: true } } },
     });
     return row?.project;
+  }
+
+  /** The ids of the apps switched off in the conversation. */
+  async pluginsOff(conversationId: string): Promise<string[]> {
+    const rows = await this.prisma.conversationPluginOff.findMany({
+      where: { conversationId },
+      select: { pluginId: true },
+      orderBy: { pluginId: 'asc' },
+    });
+    return rows.map((row) => row.pluginId);
+  }
+
+  /** False when the conversation or the app is not the user's. */
+  async setPlugin(
+    userId: string,
+    conversationId: string,
+    pluginId: string,
+    enabled: boolean,
+  ): Promise<boolean> {
+    const [conversation, plugin] = await Promise.all([
+      this.findOwned(userId, conversationId),
+      this.prisma.userPlugin.findFirst({
+        where: { id: pluginId, userId },
+        select: { id: true },
+      }),
+    ]);
+    if (!conversation || !plugin) return false;
+    if (enabled) {
+      await this.prisma.conversationPluginOff.deleteMany({
+        where: { conversationId, pluginId },
+      });
+    } else {
+      await this.switchOff(userId, conversationId, [pluginId]);
+    }
+    return true;
   }
 
   /**
@@ -383,13 +418,17 @@ export class ConversationsService {
     });
   }
 
-  /** A new conversation and its first message, all or nothing: no empty shell on failure. */
+  /**
+   * A new conversation and its first message, all or nothing: no empty shell on
+   * failure. Of `pluginsOff` only the user's own apps are stored.
+   */
   async createWithFirstMessage(
     userId: string,
     id: string,
     title: string,
     msg: NewUserMessage,
     projectId?: string,
+    pluginsOff: string[] = [],
   ): Promise<void> {
     await this.prisma.$transaction([
       this.prisma.conversation.create({
@@ -403,6 +442,9 @@ export class ConversationsService {
         },
       }),
       this.insertUser(id, msg),
+      ...(pluginsOff.length > 0
+        ? [this.switchOff(userId, id, pluginsOff)]
+        : []),
     ]);
   }
 
@@ -609,6 +651,22 @@ export class ConversationsService {
       asked.role === 'user';
     // `asked` is known: it comes before the first unseen message.
     return unseen.length > 1 || !lostAnswer;
+  }
+
+  /**
+   * Skips what is not the user's or already off. The locks keep an app or a
+   * conversation that is being deleted from failing this on its foreign key.
+   */
+  private switchOff(userId: string, conversationId: string, ids: string[]) {
+    return this.prisma.$executeRaw`
+      INSERT INTO "ConversationPluginOff" ("conversationId", "pluginId")
+      SELECT c.id, p.id
+      FROM "Conversation" c JOIN "UserPlugin" p ON p."userId" = c."userId"
+      WHERE c.id = ${conversationId}::uuid
+        AND c."userId" = ${userId}::uuid
+        AND p.id = ANY(${ids}::uuid[])
+      FOR KEY SHARE
+      ON CONFLICT DO NOTHING`;
   }
 
   /** Every user message is written here, every assistant one just below. */

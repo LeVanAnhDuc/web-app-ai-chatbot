@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AiModule } from '../ai/ai.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { ConversationsModule } from '../conversations/conversations.module.js';
+import { PluginsModule } from '../plugins/plugins.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { SkillsModule } from '../skills/skills.module.js';
 import { UsageModule } from '../usage/usage.module.js';
@@ -15,6 +16,7 @@ import { CompareService } from './compare.service.js';
     AuthModule,
     AiModule,
     ConversationsModule,
+    PluginsModule,
     ProjectsModule,
     SkillsModule,
     UsageModule,

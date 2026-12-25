@@ -17,6 +17,8 @@ import type {
   SkillCopy,
   StoredAssistant,
 } from '../conversations/conversations.service.js';
+import { PluginToolsService } from '../plugins/plugin-tools.service.js';
+import type { TurnTools } from '../plugins/plugin-tools.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { SkillsService } from '../skills/skills.service.js';
 import { UsageService } from '../usage/usage.service.js';
@@ -43,7 +45,10 @@ type TurnBody = TurnRequestDto &
   >;
 
 /** A turn whose question is stored and whose conversation is locked. */
-export interface OpenTurn extends Pick<ModelCall, 'messages' | 'instructions'> {
+export interface OpenTurn extends Pick<
+  ModelCall,
+  'messages' | 'instructions' | 'tools'
+> {
   conversationId: string;
   /** Regenerate only: the assistant message this answer may replace. */
   replaceId: string | undefined;
@@ -77,6 +82,7 @@ export class ChatService {
     private readonly skills: SkillsService,
     private readonly projects: ProjectsService,
     private readonly usage: UsageService,
+    private readonly pluginTools: PluginToolsService,
   ) {}
 
   /** Test-only: shorten the provider timeouts; no argument restores the defaults. */
@@ -85,7 +91,7 @@ export class ChatService {
   }
 
   /**
-   * Design 5.3, in order: validate -> quota -> ownership -> lock -> save/answer.
+   * Design 5.3, in order: validate -> quota -> apps -> ownership -> lock -> save/answer.
    * Anything thrown before the stream starts becomes a JSON error; once it has
    * started the outcome is persisted and reported inside the stream.
    */
@@ -99,8 +105,18 @@ export class ChatService {
     const { config, model } = this.resolveModel(modelId, 'modelId');
     // Before anything is stored, edited or deleted (invariant 24).
     await this.usage.assertWithinQuota(userId, [modelId], startedAt);
-    await this.runTurn(userId, body, config.contextChars, (turn) =>
-      this.answer(res, { ...turn, modelId, model, userId, startedAt }),
+    const apps = await this.pluginTools.forTurn(
+      userId,
+      body.conversationId,
+      body.pluginsOff ?? undefined,
+    );
+    await this.runTurn(
+      userId,
+      body,
+      config.contextChars,
+      (turn) =>
+        this.answer(res, { ...turn, modelId, model, userId, startedAt }),
+      apps,
     );
   }
 
@@ -119,13 +135,14 @@ export class ChatService {
   /**
    * Everything around the answer, the same for one model and for two: stores the
    * question, takes the lock and gathers what the models are given. `answer` runs
-   * inside the lock and may release it early.
+   * inside the lock and may release it early. `apps` is what the turn may use.
    */
   async runTurn(
     userId: string,
     body: TurnBody,
     contextChars: number,
     answer: (turn: OpenTurn) => Promise<void>,
+    apps?: TurnTools,
   ): Promise<void> {
     const id = body.conversationId;
     const regenerate = body.trigger === 'regenerate-message';
@@ -142,6 +159,7 @@ export class ChatService {
       id,
       body.isNew ? turn : undefined,
       body.projectId,
+      body.pluginsOff ?? undefined,
     );
 
     if (!this.lock.tryAcquire(id)) {
@@ -196,7 +214,9 @@ export class ChatService {
           userId,
           id,
           turn !== undefined,
+          apps?.names,
         ),
+        ...(apps && { tools: apps.tools }),
         replaceId,
         regenerate,
         release,
@@ -215,6 +235,7 @@ export class ChatService {
     userId: string,
     conversationId: string,
     sent: boolean,
+    apps: string[] | undefined,
   ): Promise<string | undefined> {
     const ref = await this.conversations.projectOf(conversationId);
     const project = ref && (await this.projects.loadForPrompt(ref.id));
@@ -230,6 +251,7 @@ export class ChatService {
           : await this.users.getInstructions(userId),
       project: project ?? undefined,
       skill: await this.conversations.lastUserSkill(conversationId),
+      apps,
     });
   }
 
@@ -263,14 +285,15 @@ export class ChatService {
    * Creates the conversation together with its first message when `first` is
    * given (`isNew` submit) - one transaction, so a failure leaves no empty
    * conversation. Every other absent case is a 404, and so is a `projectId` that
-   * is not the user's; it is only looked at here, when the conversation is
-   * created. Returns true when the first message was stored here.
+   * is not the user's; it and `pluginsOff` are only looked at here, when the
+   * conversation is created. Returns true when the first message was stored here.
    */
   private async ensureOwned(
     userId: string,
     id: string,
     first: NewUserMessage | undefined,
     projectId: unknown,
+    pluginsOff: string[] | undefined,
   ): Promise<boolean> {
     if (await this.conversations.findOwned(userId, id)) return false;
     if (!first) throw new ApiException(404, { code: 'NOT_FOUND' });
@@ -289,6 +312,7 @@ export class ChatService {
         makeTitle(first.text),
         first,
         project?.id,
+        pluginsOff,
       );
       return true;
     } catch (err) {

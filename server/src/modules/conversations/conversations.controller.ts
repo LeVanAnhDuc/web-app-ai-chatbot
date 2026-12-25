@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -23,6 +24,7 @@ import { isUuid } from '../../common/validation/uuid.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { ConversationsService } from './conversations.service.js';
 import type { LoadedPage, MessagePage } from './conversations.service.js';
+import { ConversationPluginDto } from './dto/conversation-plugin.dto.js';
 import { ConversationsQueryDto } from './dto/list-query.dto.js';
 import { MessagesQueryDto, ReadQueryDto } from './dto/messages-query.dto.js';
 import { PickDto } from './dto/pick.dto.js';
@@ -70,7 +72,11 @@ export class ConversationsController {
     @Param('id') id: string,
     @Query() query: ReadQueryDto,
   ): Promise<
-    LoadedPage & { aroundFound?: boolean; project: ProjectRef | null }
+    LoadedPage & {
+      aroundFound?: boolean;
+      project: ProjectRef | null;
+      pluginsOff: string[];
+    }
   > {
     if (!UUID.test(id)) throw notFound();
     const loaded = query.around
@@ -78,7 +84,8 @@ export class ConversationsController {
       : await this.conversations.loadPage(userId, id, { limit: MESSAGES_PAGE });
     const project = loaded && (await this.conversations.projectOf(id));
     if (!loaded || project === undefined) throw notFound();
-    return { ...loaded, project };
+    const pluginsOff = await this.conversations.pluginsOff(id);
+    return { ...loaded, project, pluginsOff };
   }
 
   @Get(':id/messages')
@@ -136,6 +143,22 @@ export class ConversationsController {
       throw new ApiException(409, { code: 'CONVERSATION_CHANGED' });
     }
     return { messageId };
+  }
+
+  /** Switches one of the user's apps on or off in this conversation only. */
+  @Put(':id/plugins/:pluginId')
+  @HttpCode(204)
+  async setPlugin(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+    @Param('pluginId') pluginId: string,
+    @Body() { enabled }: ConversationPluginDto,
+  ): Promise<void> {
+    const found =
+      isUuid(id) &&
+      isUuid(pluginId) &&
+      (await this.conversations.setPlugin(userId, id, pluginId, enabled));
+    if (!found) throw notFound();
   }
 
   @Delete(':id')

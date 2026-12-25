@@ -6,9 +6,15 @@ import {
   IsString,
   ValidateIf,
 } from 'class-validator';
-import { cleanText, MESSAGE_MAX, REMOVES_MAX } from '@ai-chatbot/shared';
+import {
+  cleanText,
+  MESSAGE_MAX,
+  PLUGINS_MAX,
+  REMOVES_MAX,
+} from '@ai-chatbot/shared';
 import { FieldRule } from '../../../common/validation/field-rule.js';
 import { isMessageId } from '../../../common/validation/message-id.js';
+import { isUuid } from '../../../common/validation/uuid.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODEL_ID_MAX = 100;
@@ -100,6 +106,18 @@ export class TurnRequestDto {
     typeof value === 'string' && UUID.test(value) ? null : 'SKILL_NOT_FOUND',
   )
   skillId?: string;
+
+  /**
+   * Apps switched off from the start. Only read when the conversation is created;
+   * ids that are not the user's are then ignored.
+   */
+  @IsOptional()
+  @FieldRule((value) =>
+    Array.isArray(value) && value.length <= PLUGINS_MAX && value.every(isUuid)
+      ? null
+      : 'REQUIRED',
+  )
+  pluginsOff?: string[];
 }
 
 /** Body of `POST /api/chat` (design 5.3). */

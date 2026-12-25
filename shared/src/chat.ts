@@ -68,6 +68,11 @@ export interface ChatRequestBody {
   };
   /** Only read when the conversation is created: it then stays in that project for good. */
   projectId?: string;
+  /**
+   * Apps switched off from the start, at most PLUGINS_MAX ids. Only read when the conversation is
+   * created; after that `PUT /conversations/:id/plugins/:pluginId` switches them.
+   */
+  pluginsOff?: string[];
   /** The skill called for this message (submit only). */
   skillId?: string;
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
@@ -85,7 +90,7 @@ export interface ChatRequestBody {
 /** `POST /chat/compare`: the question of a submit, for two different models. */
 export type CompareRequestBody = Pick<
   ChatRequestBody,
-  'conversationId' | 'isNew' | 'message' | 'projectId' | 'skillId'
+  'conversationId' | 'isNew' | 'message' | 'projectId' | 'skillId' | 'pluginsOff'
 > & { modelIds: [string, string] };
 
 /**

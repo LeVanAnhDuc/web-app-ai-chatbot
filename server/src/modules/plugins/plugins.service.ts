@@ -29,10 +29,18 @@ function hostOf(pkg: PluginPackage): string {
 
 type StoredApp = Omit<UserPlugin, 'tools'>;
 
-/** Every method takes `userId`: another user's app looks like an unknown one. */
+/** Why an app gave no tools. */
+type FetchFailure = PluginCallError['code'] | 'NO_TOOLS';
+
+/**
+ * Every method that starts from a request takes `userId`: another user's app looks
+ * like an unknown one. `refreshTools` trusts its caller.
+ */
 @Injectable()
 export class PluginsService {
   private readonly logger = new Logger(PluginsService.name);
+  /** Apps whose tools are being read again. */
+  private readonly refreshing = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -104,7 +112,11 @@ export class PluginsService {
     if (existing) return { plugin: this.view(existing), created: false };
 
     // Outside the transaction: an app may take long to answer.
-    const tools = await this.toolsOf(pkg);
+    const tools = await this.fetchTools(pkg);
+    if (typeof tools === 'string') {
+      this.logFailure('Install', pkg, tools);
+      throw unreachable();
+    }
 
     return this.prisma.$transaction(async (tx) => {
       // Serialises this user's installs, so neither the limit nor the package
@@ -154,29 +166,58 @@ export class PluginsService {
     return count > 0;
   }
 
+  /**
+   * Reads the definitions of an installed app again, in the background and once at
+   * a time per app. When that fails the stored ones stay.
+   */
+  refreshTools(id: string, pkg: PluginPackage): void {
+    if (this.refreshing.has(id)) return;
+    this.refreshing.add(id);
+    this.storeTools(id, pkg)
+      .catch(() => this.logFailure('Refresh', pkg, 'UNKNOWN'))
+      .finally(() => this.refreshing.delete(id));
+  }
+
+  private async storeTools(id: string, pkg: PluginPackage): Promise<void> {
+    const tools = await this.fetchTools(pkg);
+    if (typeof tools === 'string') {
+      this.logFailure('Refresh', pkg, tools);
+      return;
+    }
+    // Not `update`: the app may have been removed meanwhile.
+    await this.prisma.userPlugin.updateMany({
+      where: { id },
+      data: {
+        tools: tools as unknown as Prisma.InputJsonValue,
+        toolsAt: new Date(),
+      },
+    });
+  }
+
   /** The tools of the package that the app really has; at least one. */
-  private async toolsOf(pkg: PluginPackage): Promise<ToolDefinition[]> {
+  private async fetchTools(
+    pkg: PluginPackage,
+  ): Promise<ToolDefinition[] | FetchFailure> {
     let offered: ToolDefinition[];
     try {
       offered = await this.mcp.listTools(pkg.url);
     } catch (error) {
       if (!(error instanceof PluginCallError)) throw error;
-      throw this.installFailed(pkg, error.code);
+      return error.code;
     }
     const tools = pkg.tools.flatMap(
       ({ name }) => offered.find((tool) => tool.name === name) ?? [],
     );
-    if (tools.length === 0) throw this.installFailed(pkg, 'NO_TOOLS');
-    return tools;
+    return tools.length > 0 ? tools : 'NO_TOOLS';
   }
 
   /** Logs ids and codes only: the message and address stay out (NFR-SEC-02). */
-  private installFailed(
+  private logFailure(
+    what: 'Install' | 'Refresh',
     pkg: PluginPackage,
-    code: PluginCallError['code'] | 'NO_TOOLS',
-  ): ApiException {
-    this.logger.warn(`Install of ${pkg.id} failed: ${code}`);
-    return unreachable();
+    code: FetchFailure | 'UNKNOWN',
+  ): void {
+    this.logger.warn(`${what} of ${pkg.id} failed: ${code}`);
   }
 
   private packageOf(row: StoredApp): PluginPackage | null {
