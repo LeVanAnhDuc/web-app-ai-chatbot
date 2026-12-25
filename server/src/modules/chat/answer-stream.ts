@@ -1,5 +1,5 @@
 import type { Logger } from '@nestjs/common';
-import { asSchema, isStepCount, streamText } from 'ai';
+import { asSchema, convertToModelMessages, isStepCount, streamText } from 'ai';
 import type {
   LanguageModelUsage,
   ModelMessage,
@@ -16,14 +16,10 @@ import {
 import type { StoredAssistant } from '../conversations/conversations.service.js';
 import { estimateTokens } from '../usage/estimate.js';
 import type { CallUsage } from '../usage/usage.service.js';
-import {
-  recordTool,
-  settleTools,
-  toStreamPart,
-  valueText,
-} from './answer-parts.js';
+import { storableText, toStreamPart, valueText } from './answer-parts.js';
 import type { AnswerPart } from './answer-parts.js';
 import { fitResults, resultText } from './context.js';
+import { AnswerFailure, STORE_FAILED, ToolCalls } from './tool-calls.js';
 
 export interface ChatTimeouts {
   /**
@@ -45,8 +41,6 @@ export const DEFAULT_TIMEOUTS: ChatTimeouts = {
 
 /** Steps that may use tools; the call after them has to conclude. */
 const TOOL_STEPS = 8;
-/** Calls of one answer that reach an app; one step can ask for any number. */
-const TOOL_CALLS = 16;
 
 /** Abort reason of a client hang-up: a stop, never an error. */
 export const CLIENT_STOP = 'stopped';
@@ -64,8 +58,11 @@ export interface ModelCall {
   /**
    * Only `dynamicTool`s; undefined runs one plain call. What `execute` throws is
    * told to the model and shown to the user as it is: throw nothing but safe text.
+   * One without `execute` makes the answer wait for the user.
    */
   tools?: ToolSet;
+  /** Go on after these parts; `messages` does not contain them. */
+  resume?: AnswerPart[];
 }
 
 /** How an answer ended, ready to be stored. */
@@ -74,9 +71,22 @@ export type AnswerEnd = Pick<
   'text' | 'status' | 'errorCode'
 > & { parts: AnswerPart[] };
 
+/** The code of what ended an answer: nothing else of it may leave the server. */
+export function answerErrorCode(error: unknown): ErrorCode {
+  return error instanceof AnswerFailure ? 'INTERNAL' : mapProviderError(error);
+}
+
 /** The client already hung up: 'close' has fired and will not fire again. */
 export function hungUp(res: Response): boolean {
   return res.destroyed || res.writableEnded;
+}
+
+/** What an abort says went wrong; undefined for a stop. */
+function abortFailure(signal: AbortSignal): { error: unknown } | undefined {
+  const { reason } = signal as { reason: unknown };
+  return reason === PROVIDER_TIMEOUT_REASON || reason === STORE_FAILED
+    ? { error: reason }
+    : undefined;
 }
 
 /** One request to the provider. */
@@ -87,10 +97,6 @@ interface Step {
   /** What the provider reported, if it got that far. */
   usage?: Pick<LanguageModelUsage, 'inputTokens' | 'outputTokens'>;
 }
-
-/** jsonb rejects U+0000 and lone surrogates: without this the answer is lost. */
-const storableText = (text: string) =>
-  text.replaceAll('\u0000', '').toWellFormed();
 
 /** Everything of the messages that a model reads. */
 function inputText(messages: ModelMessage[]): string {
@@ -119,32 +125,6 @@ function toolsText(tools: ToolSet = {}): string {
         JSON.stringify(asSchema(inputSchema).jsonSchema),
     )
     .join('');
-}
-
-/** The tools of one answer: together they run at most TOOL_CALLS times. */
-function limitCalls(tools: ToolSet): ToolSet {
-  let calls = 0;
-  return Object.fromEntries(
-    Object.entries(tools).map(([name, tool]) => {
-      const { execute } = tool;
-      if (!execute) return [name, tool];
-      const limited: typeof execute = (input, options) => {
-        // Counted before anything is awaited: the calls of a step run together.
-        if (++calls > TOOL_CALLS) {
-          // Without a name the model and the user get the message alone.
-          throw Object.assign(
-            new Error(
-              `The limit of ${TOOL_CALLS} tool calls in one answer was reached. ` +
-                'Answer with what you have.',
-            ),
-            { name: '' },
-          );
-        }
-        return execute(input, options);
-      };
-      return [name, { ...tool, execute: limited }];
-    }),
-  ) as ToolSet;
 }
 
 /**
@@ -184,10 +164,12 @@ function usageOf(
 /**
  * Runs one answer to its end and never throws: a failure, a timeout and a stop
  * (`abort` with CLIENT_STOP) are all ways to end. A failed tool is not: the model
- * is told and goes on. Every part goes to `emit`
- * as it arrives, except the one that tells the client how it ended: `last`, a
- * `finish` or an `error`, is handed back, for a caller that sends it only once the
- * answer is stored and counted (invariant 23). A stop has none.
+ * is told and goes on. It ends as `waiting` when a call needs the user's approval.
+ * The parts handed back begin with the resumed ones; everything else, `emit` and the
+ * usage too, is about what is new. Every new part goes to `emit` as it arrives,
+ * except the one that tells the client how it ended: `last`, a `finish` or an
+ * `error`, is handed back, for a caller that sends it only once the answer is stored
+ * and counted (invariant 23). A stop has none.
  */
 export async function runAnswer(
   call: ModelCall,
@@ -196,18 +178,57 @@ export async function runAnswer(
     timeouts: ChatTimeouts;
     emit: (part: Part) => void;
     logger: Logger;
+    /**
+     * Awaited before a tool that is not `read` runs, with all parts so far and that
+     * call as `unknown`: what is left if the process dies. When it rejects, the tool
+     * does not run and the answer fails.
+     */
+    beforeWrite?: (parts: AnswerPart[]) => Promise<void>;
   },
 ): Promise<AnswerEnd & { usage: CallUsage; last?: Part }> {
   const { abort, emit } = opts;
   const { signal } = abort;
+  const { resume = [] } = call;
+  const parts: AnswerPart[] = resume.map((part) => ({ ...part }));
+
+  const from = call.messages.length;
+  let messages = call.messages;
+  /** Why no model can be called at all. */
+  let unusable: AnswerFailure | undefined;
+  if (resume.length > 0) {
+    try {
+      // Provider data of the calls included, as it came. Each provider reads only
+      // its own; Gemini 3 wants a signature on every call, and its package fills
+      // in the documented placeholder for calls that another model made.
+      messages = [
+        ...messages,
+        ...(await convertToModelMessages([
+          { role: 'assistant', parts: resume },
+        ])),
+      ];
+    } catch {
+      unusable = new AnswerFailure('the parts to go on from cannot be read');
+    }
+  }
 
   // The client left before the call: streamText would still make it, and the
   // user would pay for an answer nobody asked for any more.
-  if (signal.aborted) {
+  if (signal.aborted || unusable) {
+    const failed = signal.aborted ? abortFailure(signal) : { error: unusable };
+    const errorCode = failed && answerErrorCode(failed.error);
+    if (errorCode) {
+      opts.logger.warn(`model=${call.modelId} code=${errorCode}`);
+    }
     return {
-      parts: [],
-      text: '',
-      status: 'stopped',
+      parts,
+      text: partsText(parts),
+      ...(failed
+        ? {
+            status: 'error',
+            errorCode,
+            last: { type: 'error', error: failed.error },
+          }
+        : { status: 'stopped' }),
       usage: {
         inputTokens: 0,
         outputTokens: 0,
@@ -217,9 +238,23 @@ export async function runAnswer(
     };
   }
 
-  const tools = call.tools && limitCalls(call.tools);
+  const stepsBefore = resume.filter((p) => p.type === 'step-start').length;
+
+  const aborted = new Promise<typeof ABORTED>((resolve) => {
+    if (signal.aborted) resolve(ABORTED);
+    signal.addEventListener('abort', () => resolve(ABORTED), { once: true });
+  });
+  const toolCalls =
+    call.tools &&
+    new ToolCalls(call.tools, parts, {
+      abort,
+      aborted,
+      beforeWrite: opts.beforeWrite,
+    });
+  const tools = toolCalls?.tools;
   // A plain call is its only step; with tools each one is added as it starts.
-  const steps: Step[] = tools ? [] : [{ messages: call.messages, output: '' }];
+  const plain = resume.length > 0 ? fitResults(messages, from) : messages;
+  const steps: Step[] = tools ? [] : [{ messages: plain, output: '' }];
 
   const timeoutAbort = () => abort.abort(PROVIDER_TIMEOUT_REASON);
   let firstTextTimer: NodeJS.Timeout | undefined;
@@ -230,7 +265,7 @@ export async function runAnswer(
 
   const result = streamText({
     model: call.model,
-    messages: call.messages,
+    messages: tools ? messages : plain,
     instructions: call.instructions,
     abortSignal: signal,
     // A free tier that says 429 will say it again: tell the user right away
@@ -238,29 +273,34 @@ export async function runAnswer(
     maxRetries: 0,
     // The default handler prints the raw provider error (NFR-SEC-02).
     onError: () => undefined,
-    ...(tools && {
+    ...(toolCalls && {
       tools,
       stopWhen: [
-        isStepCount(TOOL_STEPS + 1),
+        isStepCount(Math.max(TOOL_STEPS - stepsBefore, 0) + 1),
         // Else a call that failed after a broken tool call would be followed up.
         ({ steps: done }) => done.at(-1)?.finishReason === 'error',
       ],
-      prepareStep: ({ stepNumber, messages, initialMessages }) => {
+      prepareStep: ({ stepNumber, messages: all }) => {
         // The user left while the last tool ran: no call nobody waits for.
         signal.throwIfAborted();
-        const sent = fitResults(messages, initialMessages.length);
+        const sent = fitResults(all, from);
+        const conclude =
+          toolCalls.nextStep() || stepsBefore + stepNumber >= TOOL_STEPS;
         steps.push({ messages: sent, output: '' });
         awaitFirstText();
         return {
           messages: sent,
           // The tools stay listed: some providers refuse a history of tool calls
           // without them.
-          ...(stepNumber >= TOOL_STEPS ? { toolChoice: 'none' as const } : {}),
+          ...(conclude ? { toolChoice: 'none' as const } : {}),
         };
       },
       // Known before the tools run, so a stop during one counts the real numbers.
-      onLanguageModelCallEnd: ({ usage }) => {
+      onLanguageModelCallEnd: ({ usage, content }) => {
         steps.at(-1)!.usage = usage;
+        toolCalls.callsMade(
+          content.filter((p) => p.type === 'tool-call').length,
+        );
       },
     }),
   });
@@ -271,11 +311,6 @@ export async function runAnswer(
     tools ? opts.timeouts.totalWithToolsMs : opts.timeouts.totalMs,
   );
 
-  const aborted = new Promise<typeof ABORTED>((resolve) => {
-    signal.addEventListener('abort', () => resolve(ABORTED), { once: true });
-  });
-
-  const parts: AnswerPart[] = [];
   /** The step being read; the SDK may already be at the next one. */
   let reading = 0;
   const received = (output: string) => {
@@ -286,7 +321,7 @@ export async function runAnswer(
   /** Calls whose arguments were counted as they were written. */
   const written = new Set<string>();
   let failure: { error: unknown } | undefined;
-  let finish: Part | undefined;
+  let finish: Extract<Part, { type: 'finish' }> | undefined;
   const reader = result.stream.getReader();
   try {
     for (;;) {
@@ -323,14 +358,17 @@ export async function runAnswer(
         case 'tool-result':
         case 'tool-error': {
           // Without tools a call is the model's invention, not activity.
-          if (!tools) break;
+          if (!toolCalls) break;
           if (part.type === 'tool-call') {
             // Forgotten here: a later step may use the id again.
             const counted = written.delete(part.toolCallId);
             received(counted ? '' : valueText(part.input));
           }
           if (part.type === 'tool-result' && part.preliminary) break;
-          const tool = recordTool(parts, part);
+          const tool =
+            part.type === 'tool-call'
+              ? toolCalls.record(part, reading)
+              : toolCalls.recordEnd(part);
           if (tool) emit(toStreamPart(tool));
           break;
         }
@@ -360,28 +398,40 @@ export async function runAnswer(
   clearTimeout(firstTextTimer);
   clearTimeout(totalTimer);
 
-  for (const tool of settleTools(parts, signal.aborted)) {
-    emit(toStreamPart(tool));
-  }
+  await toolCalls?.close();
+  const settled =
+    toolCalls?.settle({
+      cutOff: signal.aborted,
+      waits:
+        !signal.aborted &&
+        !failure &&
+        // The reasons with which the SDK runs tools; with others a call may be cut.
+        (finish?.finishReason === 'tool-calls' ||
+          finish?.finishReason === 'stop'),
+    }) ?? [];
+  for (const tool of settled) emit(toStreamPart(tool));
   for (const part of parts) {
     if (part.type === 'text') part.text = storableText(part.text);
   }
 
+  // Only a call that waits is left open.
+  const waiting = settled.some((tool) => tool.state === 'input-available');
+  if (signal.aborted) {
+    failure = abortFailure(signal);
+  } else if (!waiting && toolCalls?.brokenOff) {
+    failure ??= { error: new AnswerFailure('a call that asks cannot wait') };
+  }
   let status: StoredAssistant['status'];
   let errorCode: ErrorCode | undefined;
   let last: Part | undefined;
-  if (signal.aborted && signal.reason === PROVIDER_TIMEOUT_REASON) {
+  if (failure) {
     status = 'error';
-    errorCode = 'PROVIDER_TIMEOUT';
-    last = { type: 'error', error: PROVIDER_TIMEOUT_REASON };
+    errorCode = answerErrorCode(failure.error);
+    last = { type: 'error', error: failure.error };
   } else if (signal.aborted) {
     status = 'stopped';
-  } else if (failure) {
-    status = 'error';
-    errorCode = mapProviderError(failure.error);
-    last = { type: 'error', error: failure.error };
   } else {
-    status = 'complete';
+    status = waiting ? 'waiting' : 'complete';
     last = finish;
   }
   if (errorCode) {

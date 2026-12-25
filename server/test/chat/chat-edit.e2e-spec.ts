@@ -85,7 +85,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
       if (i > 1) {
         await svc.saveUserMessage(conv, { id: `u${i}`, text: `hỏi ${i}` });
       }
-      await svc.saveAssistant(conv, {
+      await svc.putAssistant(conv, {
         id: `a${i}`,
         text: `đáp ${i}`,
         modelId: MODEL,
@@ -245,7 +245,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     const conflict = { code: 'CONVERSATION_CHANGED' };
     const ask = (id: string) => svc.saveUserMessage(conv, { id, text: id });
     const answerOf = (id: string, status: 'complete' | 'stopped' | 'error') =>
-      svc.saveAssistant(conv, { id, text: 'dở', modelId: MODEL, status });
+      svc.putAssistant(conv, { id, text: 'dở', modelId: MODEL, status });
     const expectConflict = async (removes: string[]) => {
       const before = await ids();
       const res = await edit({ removes });
@@ -271,12 +271,16 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     });
 
     it('409 when an answer was regenerated elsewhere', async () => {
-      await svc.replaceLastAssistant(conv, 'a3', {
-        id: 'a3b',
-        text: 'đáp khác',
-        modelId: MODEL,
-        status: 'complete',
-      });
+      await svc.putAssistant(
+        conv,
+        {
+          id: 'a3b',
+          text: 'đáp khác',
+          modelId: MODEL,
+          status: 'complete',
+        },
+        'a3',
+      );
       await expectConflict(LATER);
     });
 
@@ -319,12 +323,32 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
       many.splice(0, LATER.length, ...LATER);
       await edit({
         removes: many,
+        versions: Object.fromEntries(many.map((id) => [id, '12?'])),
         message: {
           id: 'n1',
           role: 'user',
           parts: [{ type: 'text', text: 'ế'.repeat(20_000) }],
         },
       }).expect(200);
+    });
+
+    it('400 for versions of no use, nothing deleted', async () => {
+      const before = await ids();
+      for (const versions of [
+        'a3',
+        ['1'],
+        { a3: 1 },
+        { a3: 'x' },
+        { '': '1' },
+        Object.fromEntries(
+          Array.from({ length: 10_001 }, (_, i) => [`m${i}`, '1']),
+        ),
+      ]) {
+        const res = await edit({ removes: LATER, versions });
+        expect(res.status).toBe(400);
+        expect(res.body.fields).toEqual({ versions: 'REQUIRED' });
+      }
+      expect(await ids()).toEqual(before);
     });
 
     it('400 without a usable list, nothing deleted', async () => {

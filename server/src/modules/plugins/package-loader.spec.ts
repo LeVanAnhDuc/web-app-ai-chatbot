@@ -24,6 +24,16 @@ describe('parsePackage', () => {
     expect(parsePackage('demo', valid)).toEqual(valid);
   });
 
+  it('accepts a login at the origins it names', () => {
+    const pkg = {
+      ...valid,
+      auth: 'oauth',
+      authOrigins: ['https://login.example.com'],
+    };
+
+    expect(parsePackage('demo', pkg)).toEqual(pkg);
+  });
+
   it('accepts a name of 60 characters', () => {
     const name = 'a'.repeat(60);
 
@@ -39,17 +49,17 @@ describe('parsePackage', () => {
     ['a name longer than 60', { name: 'a'.repeat(61) }, 'name'],
     ['an http url', { url: 'http://mcp.example.com/mcp' }, 'url'],
     ['an unknown auth', { auth: 'basic' }, 'auth'],
-    ['oauth, not supported yet', { auth: 'oauth' }, 'auth'],
+    ['oauth without an origin to log in at', { auth: 'oauth' }, 'authOrigins'],
+    [
+      'an http origin',
+      { auth: 'oauth', authOrigins: ['http://login.example.com'] },
+      'authOrigins',
+    ],
     ['no tools', { tools: [] }, 'tools'],
     ['a duplicate tool name', { tools: [tool, tool] }, 'tools'],
     [
       'an unknown access',
       { tools: [{ ...tool, access: 'admin' }] },
-      'tools.0.access',
-    ],
-    [
-      'a write tool, not supported yet',
-      { tools: [{ ...tool, access: 'write' }] },
       'tools.0.access',
     ],
     ['an unknown key', { icon: 'x.png' }, 'icon'],
@@ -61,6 +71,12 @@ describe('parsePackage', () => {
       new RegExp(`${folder}.*${field.replaceAll('.', '\\.')}`, 's'),
     );
   });
+});
+
+it.each(['read', 'write', 'delete'] as const)('accepts a %s tool', (access) => {
+  const [tool] = valid.tools;
+  const pkg = parsePackage('demo', { ...valid, tools: [{ ...tool, access }] });
+  expect(pkg.tools[0]!.access).toBe(access);
 });
 
 describe('loadPackages', () => {
@@ -105,6 +121,67 @@ describe('loadPackages', () => {
         'https://mcp.deepwiki.com/mcp',
         ['read_wiki_structure', 'ask_wiki_question'],
       ],
+      [
+        'linear',
+        'https://mcp.linear.app/mcp',
+        [
+          'list_issues',
+          'get_issue',
+          'list_comments',
+          'list_projects',
+          'list_teams',
+          'list_issue_statuses',
+          'list_users',
+          'save_issue',
+          'save_comment',
+        ],
+      ],
+      [
+        'notion',
+        'https://mcp.notion.com/mcp',
+        [
+          'notion-search',
+          'notion-fetch',
+          'notion-get-comments',
+          'notion-create-pages',
+          'notion-update-page',
+          'notion-move-pages',
+          'notion-create-comment',
+          'notion-delete-pages',
+        ],
+      ],
+    ]);
+  });
+
+  // A write listed as a read would run without a question (ADR-0017).
+  it('asks before whatever the apps with a login can change', () => {
+    const rights = loadPackages(MARKETPLACE_DIR)
+      .filter((p) => p.auth === 'oauth')
+      .map((p) => ({
+        id: p.id,
+        authOrigins: p.authOrigins,
+        write: p.tools.filter((t) => t.access === 'write').map((t) => t.name),
+        delete: p.tools.filter((t) => t.access === 'delete').map((t) => t.name),
+      }));
+
+    expect(rights).toEqual([
+      {
+        id: 'linear',
+        authOrigins: ['https://mcp.linear.app'],
+        write: ['save_issue', 'save_comment'],
+        delete: [],
+      },
+      {
+        id: 'notion',
+        authOrigins: ['https://mcp.notion.com'],
+        write: [
+          'notion-create-pages',
+          'notion-update-page',
+          'notion-move-pages',
+          'notion-create-comment',
+        ],
+        delete: ['notion-delete-pages'],
+      },
     ]);
   });
 });

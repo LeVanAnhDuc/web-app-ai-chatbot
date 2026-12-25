@@ -10,6 +10,7 @@ const baseEnv: Env = {
   CLIENT_ORIGIN: 'http://localhost:3400',
   JWT_ACCESS_SECRET: 'a'.repeat(40),
   JWT_REFRESH_SECRET: 'b'.repeat(40),
+  CREDENTIALS_KEY: Buffer.alloc(32).toString('base64'),
 };
 
 function mockRes() {

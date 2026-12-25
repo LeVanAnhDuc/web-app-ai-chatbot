@@ -54,6 +54,15 @@ export function chatErrorCode(error: unknown): ChatErrorCode {
   return 'INTERNAL';
 }
 
+/** The server turned the request down before it stored or deleted anything. */
+export function isRefusal(error: unknown): boolean {
+  const code = chatErrorCode(error);
+  return chatErrorStatus(error) === 400 || code === 'CHAT_BUSY' || code === 'QUOTA_EXCEEDED';
+}
+
+/** The code the server stores with a failed answer; null for a lost connection, a stop to it. */
+export const storedErrorCode = (code: ChatErrorCode | null): ErrorCode | null => asErrorCode(code);
+
 /**
  * The models a QUOTA_EXCEEDED refusal names as used up today, or the `asked` ones when it
  * names none; empty for any other error.

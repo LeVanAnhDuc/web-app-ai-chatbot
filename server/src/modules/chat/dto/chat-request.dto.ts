@@ -13,6 +13,7 @@ import {
   REMOVES_MAX,
 } from '@ai-chatbot/shared';
 import { FieldRule } from '../../../common/validation/field-rule.js';
+import { isAnswerVersion } from '../../../common/validation/answer-version.js';
 import { isMessageId } from '../../../common/validation/message-id.js';
 import { isUuid } from '../../../common/validation/uuid.js';
 
@@ -63,6 +64,19 @@ function replaceFromError(value: unknown, body: object): string | null {
     value !== message?.id
     ? null
     : 'REQUIRED';
+}
+
+function isVersions(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const entries = Object.entries(value);
+  return (
+    entries.length <= REMOVES_MAX &&
+    entries.every(
+      ([id, version]) => isMessageId(id) && isAnswerVersion(version),
+    )
+  );
 }
 
 export function isModelId(value: unknown): value is string {
@@ -145,6 +159,11 @@ export class ChatRequestDto extends TurnRequestDto {
   )
   removes?: string[];
 
+  /** The state in which the client saw the answers of `removes` that used tools. */
+  @IsOptional()
+  @FieldRule((value) => (isVersions(value) ? null : 'REQUIRED'))
+  versions?: Record<string, string>;
+
   /**
    * Edit: keep the skill copy of the edited message. Never the default: a
    * message typed after an unconfirmed edit names the same `replaceFrom`.
@@ -152,6 +171,21 @@ export class ChatRequestDto extends TurnRequestDto {
   @IsOptional()
   @IsBoolean({ message: 'REQUIRED' })
   keepSkill?: boolean;
+
+  /** Regenerate: the answer the client shows last. Required when it used tools. */
+  @IsOptional()
+  @FieldRule((value) => (isMessageId(value) ? null : 'REQUIRED'))
+  answerId?: string;
+
+  /** The state in which the client saw it. Required when it used tools. */
+  @IsOptional()
+  @FieldRule((value) => (isAnswerVersion(value) ? null : 'REQUIRED'))
+  answerVersion?: string;
+
+  /** Regenerate: go on with that answer instead of starting again. */
+  @IsOptional()
+  @IsBoolean({ message: 'REQUIRED' })
+  continues?: boolean;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/locales/vi';
@@ -8,10 +8,12 @@ vi.mock('@/libs/api', async (orig) => ({
   ...(await orig<typeof import('@/libs/api')>()),
   apiFetch,
 }));
+const { goToAppLogin } = vi.hoisted(() => ({ goToAppLogin: vi.fn() }));
+vi.mock('@/libs/appLogin', () => ({ goToAppLogin }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 
 import { ApiError } from '@/libs/api';
-import { fakePlugins, installedOf } from '@/test/plugins';
+import { fakePlugins, installedOf, LOGIN_URL, notionInstalled, notionLost } from '@/test/plugins';
 import { renderPage } from '@/test/projects';
 import { PluginView } from './index';
 
@@ -21,6 +23,7 @@ let server: ReturnType<typeof fakePlugins>;
 beforeEach(() => {
   server = fakePlugins();
   replace.mockReset();
+  goToAppLogin.mockReset().mockReturnValue(true);
   apiFetch.mockReset();
   apiFetch.mockImplementation(server.fetch);
 });
@@ -104,5 +107,165 @@ describe('PluginView', () => {
     expect(await screen.findByText(t.oneLoadFailed)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: messages.settings.retry }));
     expect(await screen.findByRole('heading', { name: 'DeepWiki' })).toBeInTheDocument();
+  });
+});
+
+describe('the connection', () => {
+  const connection = () => screen.findByRole('group', { name: /kết nối/i });
+
+  it('an app without a login has none', async () => {
+    renderPage(<PluginView id="i-deepwiki" />);
+    await screen.findByRole('heading', { level: 1, name: 'DeepWiki' });
+    expect(screen.queryByRole('group', { name: /kết nối/i })).not.toBeInTheDocument();
+  });
+
+  it('shows since when, and asks before it ends', async () => {
+    server.store.installed = [notionInstalled()];
+    server.store.rules = { resolve: 'auto', docs: 'block' };
+    const { user } = renderPage(<PluginView id="i-notion" />);
+    expect(await connection()).toHaveTextContent('Đã kết nối');
+    expect(await connection()).toHaveTextContent('Từ 25/12/2026');
+    const button = screen.getByRole('button', { name: t.disconnect });
+    await user.click(button);
+    let dialog = await screen.findByRole('alertdialog', { name: 'Ngắt kết nối với Notion?' });
+    await user.click(within(dialog).getByRole('button', { name: t.cancel }));
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(server.store.installed[0].status).toBe('ready');
+
+    await user.click(button);
+    dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: t.disconnect }));
+    expect(await screen.findByRole('button', { name: 'Kết nối lại Notion' })).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(await connection()).toHaveTextContent(t.lost);
+    // The button that opened the dialog is gone.
+    await waitFor(async () => expect(await connection()).toHaveFocus());
+    expect(apiFetch).toHaveBeenCalledWith('/plugins/i-notion/connection', { method: 'DELETE' });
+    expect(screen.getByRole('combobox', { name: /Tra tài liệu/ })).toHaveValue('block');
+  });
+
+  it('stays connected, with the dialog open, when it cannot be ended', async () => {
+    const error = vi.spyOn(toast, 'error');
+    server.store.installed = [notionInstalled()];
+    server.store.onWrite = () => Promise.reject(new ApiError(0, null));
+    const { user } = renderPage(<PluginView id="i-notion" />);
+    await user.click(await screen.findByRole('button', { name: t.disconnect }));
+    const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: t.disconnect,
+    });
+    await user.click(confirm);
+    await waitFor(() => expect(error).toHaveBeenCalledWith(messages.errors.NETWORK));
+    expect(confirm).toBeEnabled();
+  });
+
+  it('a lost one is connected again; the button works again when the user comes back', async () => {
+    server.store.installed = [notionLost()];
+    const { user } = renderPage(<PluginView id="i-notion" />);
+    expect(await connection()).toHaveTextContent('Mất kết nối');
+    await user.click(screen.getByRole('button', { name: 'Kết nối lại Notion' }));
+    await waitFor(() => expect(goToAppLogin).toHaveBeenCalledWith(LOGIN_URL));
+    expect(screen.getByRole('button', { name: /Đang mở trang/ })).toBeInTheDocument();
+    // "Back" from the login: the browser shows the page as it was left.
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(await screen.findByRole('button', { name: 'Kết nối lại Notion' })).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'the login cannot start',
+      new ApiError(502, { code: 'PLUGIN_UNREACHABLE' }),
+      'PLUGIN_UNREACHABLE',
+    ],
+    ['too many tries', new ApiError(429, { code: 'RATE_LIMITED' }), 'RATE_LIMITED'],
+  ] as const)('says why: %s', async (_name, err, code) => {
+    const error = vi.spyOn(toast, 'error');
+    server.store.installed = [notionLost()];
+    server.store.onWrite = () => Promise.reject(err);
+    const { user } = renderPage(<PluginView id="i-notion" />);
+    await user.click(await screen.findByRole('button', { name: 'Kết nối lại Notion' }));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(messages.errors[code]));
+    expect(screen.getByRole('button', { name: 'Kết nối lại Notion' })).toBeInTheDocument();
+    expect(goToAppLogin).not.toHaveBeenCalled();
+  });
+
+  it('does not leave for an address it refuses', async () => {
+    const error = vi.spyOn(toast, 'error');
+    goToAppLogin.mockReturnValue(false);
+    server.store.installed = [notionLost()];
+    const { user } = renderPage(<PluginView id="i-notion" />);
+    await user.click(await screen.findByRole('button', { name: 'Kết nối lại Notion' }));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(messages.errors.PLUGIN_UNREACHABLE));
+    expect(screen.getByRole('button', { name: 'Kết nối lại Notion' })).toBeInTheDocument();
+  });
+
+  it('does not take the user away who has left the page meanwhile', async () => {
+    let answer = (): void => undefined;
+    server.store.onWrite = () => new Promise((resolve) => (answer = resolve));
+    server.store.installed = [notionLost()];
+    const { user, unmount } = renderPage(<PluginView id="i-notion" />);
+    await user.click(await screen.findByRole('button', { name: 'Kết nối lại Notion' }));
+    unmount();
+    await act(async () => {
+      answer();
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(goToAppLogin).not.toHaveBeenCalled();
+  });
+});
+
+describe('the rights of the tools', () => {
+  beforeEach(() => {
+    server.store.installed = [notionInstalled()];
+    server.store.tools = [
+      { name: 'search', label: 'Tìm trang', access: 'read' },
+      { name: 'create/page', label: 'Tạo trang', access: 'write' },
+      { name: 'trash', label: 'Chuyển vào thùng rác', access: 'delete' },
+    ];
+    server.store.rules = { search: 'auto', 'create/page': 'ask', trash: 'block' };
+  });
+  const rule = (tool: string) =>
+    screen.findByRole('combobox', { name: `Quyền của công cụ ${tool}` });
+
+  it('shows what each tool can do and its right', async () => {
+    renderPage(<PluginView id="i-notion" />);
+    expect(await rule('Tìm trang')).toHaveDisplayValue('Tự chạy');
+    expect(await rule('Tạo trang')).toHaveDisplayValue('Hỏi trước');
+    expect(await rule('Chuyển vào thùng rác')).toHaveDisplayValue('Chặn');
+    const rows = within(screen.getByRole('region', { name: t.toolRights })).getAllByRole(
+      'listitem',
+    );
+    expect(rows[0]).toHaveTextContent('Chỉ đọc');
+    expect(rows[1]).toHaveTextContent('Có thể thay đổi dữ liệu');
+    expect(rows[2]).toHaveTextContent('Có thể xoá dữ liệu');
+  });
+
+  it('lists the tools without a control while their rights are not known', async () => {
+    server.store.rules = null;
+    renderPage(<PluginView id="i-notion" />);
+    expect(await screen.findByRole('region', { name: t.tools })).toHaveTextContent('Tạo trang');
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('saves a change at once', async () => {
+    const { user } = renderPage(<PluginView id="i-notion" />);
+    await user.selectOptions(await rule('Tạo trang'), 'Tự chạy');
+    await waitFor(() => expect(server.store.rules!['create/page']).toBe('auto'));
+    expect(apiFetch).toHaveBeenCalledWith('/plugins/i-notion/tools/create%2Fpage', {
+      method: 'PUT',
+      body: JSON.stringify({ rule: 'auto' }),
+    });
+    expect(await rule('Tạo trang')).toHaveValue('auto');
+  });
+
+  it('takes a refused change back and says so', async () => {
+    const error = vi.spyOn(toast, 'error');
+    let refuse: (err: unknown) => void = () => undefined;
+    server.store.onWrite = () => new Promise((_, reject) => (refuse = reject));
+    const { user } = renderPage(<PluginView id="i-notion" />);
+    await user.selectOptions(await rule('Tạo trang'), 'Chặn');
+    await waitFor(async () => expect(await rule('Tạo trang')).toHaveValue('block'));
+    refuse(new ApiError(500, null));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(messages.errors.INTERNAL));
+    await waitFor(async () => expect(await rule('Tạo trang')).toHaveValue('ask'));
   });
 });

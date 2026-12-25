@@ -4,7 +4,7 @@ import type { DynamicToolUIPart } from 'ai';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import messages from '@/locales/vi';
-import { toolPart } from '@/test/chat';
+import { toolPart, waitingPart, writePart } from '@/test/chat';
 import { ToolStep } from './index';
 
 function setup(part: DynamicToolUIPart, streaming = false) {
@@ -35,13 +35,46 @@ describe('ToolStep', () => {
     );
     expect(row).toHaveTextContent(/^DeepWiki · Hỏi về repo · không chạy được$/);
     await user.click(row);
-    expect(container).toHaveTextContent('Ứng dụng không trả về kết quả.');
     expect(container).not.toHaveTextContent('Stopped');
+    // It may never have been sent: the page does not know.
+    expect(screen.getByRole('group', { name: 'Dữ liệu của lệnh gọi' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Kết quả' })).toHaveTextContent('Không có kết quả.');
+    expect(container).not.toHaveTextContent(/Đã gửi|Đã nhận|Không gửi|Ứng dụng không trả về/);
   });
 
   it('counts as failed when the answer ended while it was running', () => {
     const { row } = setup(toolPart({ state: 'input-available', output: undefined }), false);
     expect(row).toHaveTextContent(/không chạy được$/);
+  });
+
+  const error = { state: 'output-error', output: undefined, errorText: 'raw' };
+  it.each([
+    ['bạn đã cho phép', writePart({}, { approved: true }), false],
+    ['bạn đã từ chối', writePart(error, { outcome: 'denied' }), false],
+    ['đang bị chặn', writePart(error, { outcome: 'blocked' }), false],
+    ['Không rõ đã chạy xong chưa', writePart(error, { outcome: 'unknown', approved: true }), false],
+    ['không chạy được', writePart(error, { approved: true }), false],
+    ['không chạy được', writePart(error, { outcome: 'needs_auth' }), false],
+    // Known before its error comes.
+    ['đang bị chặn', waitingPart({}, { outcome: 'blocked' }), true],
+    ['đang chờ bạn', waitingPart(), true],
+    // Also when the answer is no longer the last one: nothing declined it yet.
+    ['đang chờ bạn', waitingPart(), false],
+    // Its answer ended without a word about it.
+    ['Không rõ đã chạy xong chưa', waitingPart({}, { outcome: undefined }), false],
+  ])('says "%s"', async (words, part, streaming) => {
+    const { container, row, user } = setup(part, streaming);
+    expect(row).toHaveTextContent(new RegExp(`^Notion · Tạo trang · ${words}$`));
+    await user.click(row);
+    expect(container).not.toHaveTextContent('raw');
+  });
+
+  it('does not claim that the app answered nothing when the call never reached it', async () => {
+    const { row, user, container } = setup(writePart(error, { outcome: 'denied' }));
+    await user.click(row);
+    expect(container).toHaveTextContent('Không gửi tới ứng dụng');
+    expect(container).toHaveTextContent('title: Kế hoạch');
+    expect(container).not.toHaveTextContent('Đã gửi');
   });
 
   it('opens to what was sent and received, and closes again', async () => {

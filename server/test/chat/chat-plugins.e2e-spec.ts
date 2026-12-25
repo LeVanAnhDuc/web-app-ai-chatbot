@@ -530,15 +530,59 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
     expect(await prisma.usageDaily.findMany()).toMatchObject([{ turns: 1 }]);
   });
 
+  it('runs no write on its own: the answer waits', async () => {
+    const alpha = pkg('alpha', fake.url);
+    packages.overrideForTests([
+      { ...alpha, tools: alpha.tools.map((t) => ({ ...t, access: 'write' })) },
+    ]);
+    await seed('alpha');
+    const model = useModel(stepModel(useTool()));
+    await ask().expect(200);
+    expect(toolNames(model)).toEqual(['alpha__search']);
+    expect(fake.calls).toEqual([]);
+    const [row] = await answers();
+    expect(row!.status).toBe('waiting');
+    expect(toolSteps(row!.parts)).toMatchObject([
+      {
+        toolMetadata: { access: 'write', outcome: 'waiting' },
+        state: 'input-available',
+      },
+    ]);
+    useModel();
+    await next().expect(200);
+    expect(await answers()).toHaveLength(2);
+  });
+
+  it('tells the model that an app needs a login, without asking the app', async () => {
+    const id = await seed('alpha');
+    await prisma.userPlugin.update({
+      where: { id },
+      data: { status: 'needs_auth' },
+    });
+    const model = useModel(
+      stepModel(useTool('alpha__connect'), conclude('Hãy kết nối lại.')),
+    );
+    await ask().expect(200);
+    expect(toolNames(model)).toEqual(['alpha__connect']);
+    expect(JSON.stringify(model.doStreamCalls[1]!.prompt.at(-1))).toContain(
+      'the user has to log in to the app again',
+    );
+    expect(fake.calls).toEqual([]);
+    expect((await answers())[0]!.status).toBe('complete');
+  });
+
   it('regenerates an answer that used a tool', async () => {
     await seed('alpha');
     useModel(stepModel(useTool(), conclude('cũ')));
     await ask().expect(200);
     const [old] = await answers();
     useModel(stepModel(useTool(), conclude('mới')));
-    await next({ trigger: 'regenerate-message', message: undefined }).expect(
-      200,
-    );
+    await next({
+      trigger: 'regenerate-message',
+      message: undefined,
+      answerId: old!.id,
+      answerVersion: '1',
+    }).expect(200);
     const rows = await answers();
     expect(rows).toHaveLength(1);
     expect(rows[0]!.id).not.toBe(old!.id);

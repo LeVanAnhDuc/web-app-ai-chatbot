@@ -24,13 +24,29 @@ export interface ToolDefinition {
   inputSchema: JSONSchema7;
 }
 
+/** Where an app is, and how to log in to it. */
+export interface McpTarget {
+  url: string;
+  /** The access token; `rejected` is the one the app just refused. */
+  token?: (rejected?: string) => Promise<string>;
+}
+
 /** The message never holds the address of the app, so it is safe to show. */
 export class PluginCallError extends Error {
   override readonly name = 'PluginCallError';
 
   constructor(
-    readonly code: 'UNREACHABLE' | 'TIMEOUT' | 'NOT_MCP' | 'APP_ERROR',
+    /** APP_ERROR is what the app itself reported; UNREADABLE tells nothing. */
+    readonly code:
+      | 'UNREACHABLE'
+      | 'TIMEOUT'
+      | 'NOT_MCP'
+      | 'APP_ERROR'
+      | 'UNREADABLE'
+      | 'NEEDS_AUTH',
     message: string,
+    /** The `tools/call` had left, so the app may have done what it asks. */
+    readonly sent = false,
   ) {
     super(message);
   }
@@ -38,7 +54,10 @@ export class PluginCallError extends Error {
 
 type CallResult = Awaited<ReturnType<MCPClient['callTool']>>;
 
-/** Every call opens its own connection and nothing is ever retried. */
+/**
+ * Every call opens its own connection. A `tools/call` is never retried; an app that
+ * refuses the token before that gets one more connection with a new token.
+ */
 @Injectable()
 export class McpClientService {
   /** For one whole call, connecting included. */
@@ -57,8 +76,8 @@ export class McpClientService {
     };
   }
 
-  listTools(url: string): Promise<ToolDefinition[]> {
-    return this.withClient(url, undefined, async (client, signal) => {
+  listTools(target: McpTarget): Promise<ToolDefinition[]> {
+    return this.withClient(target, undefined, async (client, signal) => {
       const { tools } = await client.listTools({ options: { signal } });
       return tools.map((tool) => ({
         name: tool.name,
@@ -68,13 +87,18 @@ export class McpClientService {
     });
   }
 
+  /**
+   * Rejects with the reason of `signal` when that stops it. `onSent` is called right
+   * before the `tools/call` leaves: from then on the app may have done it.
+   */
   callTool(
-    url: string,
+    target: McpTarget,
     name: string,
     args: unknown,
     signal: AbortSignal,
+    onSent?: () => void,
   ): Promise<string> {
-    return this.withClient(url, signal, async (client, callSignal) => {
+    const use = async (client: MCPClient, callSignal: AbortSignal) => {
       const result = await client.callTool({
         name,
         arguments: args as Record<string, unknown>,
@@ -85,42 +109,103 @@ export class McpClientService {
         throw new PluginCallError('APP_ERROR', cut(text, APP_ERROR_MAX));
       }
       return cutWithNote(text, RESULT_MAX);
-    });
+    };
+    return this.withClient(target, signal, use, onSent);
   }
 
   private async withClient<T>(
-    url: string,
+    target: McpTarget,
     caller: AbortSignal | undefined,
     use: (client: MCPClient, signal: AbortSignal) => Promise<T>,
+    onSent?: () => void,
   ): Promise<T> {
     const deadline = AbortSignal.timeout(this.timeoutMs);
     const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
-    let client: MCPClient | undefined;
-    const once = callingOnce(this.fetch);
-    try {
-      signal.throwIfAborted();
-      client = await createMCPClient({
-        transport: { type: 'http', url, fetch: once.fetch },
-        initializationOptions: { signal },
-        maxRetries: 0,
-        // Errors also reject the call. These may quote the app: never logged.
-        onUncaughtError: () => {},
-      });
-      return await use(client, signal);
-    } catch (error) {
+    const once = callingOnce(this.fetch, onSent);
+
+    /** What went wrong, for the caller; `expected` reads an error of the library. */
+    const failure = (
+      error: unknown,
+      expected?: (error: unknown) => PluginCallError,
+    ): unknown => {
       caller?.throwIfAborted();
       // The library wraps what its fetch throws.
-      if (once.refused) throw once.refused;
-      if (error instanceof PluginCallError) throw error;
+      if (once.refused) return once.refused;
+      if (error instanceof PluginCallError) return error;
       if (deadline.aborted) {
-        throw new PluginCallError('TIMEOUT', 'the app did not answer in time');
+        return new PluginCallError('TIMEOUT', 'the app did not answer in time');
       }
-      throw classify(error, client !== undefined);
-    } finally {
-      // Not awaited: the answer does not wait for the app to end the session.
-      client?.close().catch(() => {});
+      return expected ? expected(error) : error;
+    };
+
+    const connect = async (token: string | undefined): Promise<T> => {
+      let client: MCPClient | undefined;
+      try {
+        signal.throwIfAborted();
+        client = await createMCPClient({
+          transport: {
+            type: 'http',
+            url: target.url,
+            fetch: once.fetch,
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          },
+          initializationOptions: { signal },
+          maxRetries: 0,
+          // Errors also reject the call. These may quote the app: never logged.
+          onUncaughtError: () => {},
+        });
+        return await use(client, signal);
+      } catch (error) {
+        const known = failure(error, (raw) =>
+          token && once.unauthorized
+            ? new PluginCallError(
+                'NEEDS_AUTH',
+                'the user has to log in to the app again',
+              )
+            : classify(raw, client !== undefined),
+        ) as PluginCallError;
+        throw new PluginCallError(known.code, known.message, once.sent);
+      } finally {
+        // Not awaited: the answer does not wait for the app to end the session.
+        client?.close().catch(() => {});
+      }
+    };
+
+    /** The token may be in the middle of a refresh that others wait for too. */
+    const tokenFor = async (rejected?: string): Promise<string | undefined> => {
+      if (!target.token) return undefined;
+      try {
+        signal.throwIfAborted();
+        const token = rejected ? target.token(rejected) : target.token();
+        return await unlessAborted(token, signal);
+      } catch (error) {
+        throw failure(error);
+      }
+    };
+
+    const token = await tokenFor();
+    try {
+      return await connect(token);
+    } catch (error) {
+      const refused =
+        error instanceof PluginCallError &&
+        error.code === 'NEEDS_AUTH' &&
+        !error.sent;
+      if (!refused) throw error;
     }
+    return connect(await tokenFor(token));
   }
+}
+
+/** Rejects with the reason of the signal; the work itself goes on. */
+function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason as Error);
+    signal.addEventListener('abort', stop, { once: true });
+    void work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', stop));
+  });
 }
 
 /**
@@ -128,29 +213,52 @@ export class McpClientService {
  * client sending it again, up to 10 times, when a stateless app answers
  * `input_required`, and a repeated call may repeat what it does.
  */
-function callingOnce(send: typeof fetch) {
-  let sent = false;
-  const once: { fetch: typeof fetch; refused?: PluginCallError } = {
+function callingOnce(send: typeof fetch, onSent?: () => void) {
+  const once: {
+    fetch: typeof fetch;
+    refused?: PluginCallError;
+    sent: boolean;
+    /** The answer to the last message of `awaitedIn` was a 401. */
+    unauthorized: boolean;
+  } = {
+    sent: false,
+    unauthorized: false,
     fetch: async (input, init) => {
-      if (isToolCall(init?.body)) {
-        if (sent) {
+      const message = awaitedIn(init?.body);
+      if (!message) return send(input, init);
+      if (message.method === 'tools/call') {
+        if (once.sent) {
           once.refused = new PluginCallError(
-            'APP_ERROR',
+            'UNREADABLE',
             'the app asked for the call to be sent again',
           );
           throw once.refused;
         }
-        sent = true;
+        once.sent = true;
+        onSent?.();
       }
-      return send(input, init);
+      once.unauthorized = false;
+      const response = await send(input, init);
+      once.unauthorized = response.status === 401;
+      return response;
     },
   };
   return once;
 }
 
-function isToolCall(body: unknown): boolean {
-  if (typeof body !== 'string') return false;
-  return (JSON.parse(body) as { method?: string }).method === 'tools/call';
+/**
+ * The message in a body when the library waits for its answer, one after the other:
+ * a request, or the notification that ends the handshake. Undefined for the rest,
+ * which runs beside them.
+ */
+function awaitedIn(body: unknown): { method: string } | undefined {
+  if (typeof body !== 'string') return undefined;
+  const message = JSON.parse(body) as { id?: unknown; method?: string };
+  const { id, method } = message;
+  if (method === undefined) return undefined;
+  return id !== undefined || method === 'notifications/initialized'
+    ? { method }
+    : undefined;
 }
 
 function classify(error: unknown, connected: boolean): PluginCallError {
@@ -179,7 +287,7 @@ function classify(error: unknown, connected: boolean): PluginCallError {
     return unreachable;
   }
   return connected
-    ? new PluginCallError('APP_ERROR', 'the answer of the app was unreadable')
+    ? new PluginCallError('UNREADABLE', 'the answer of the app was unreadable')
     : new PluginCallError('NOT_MCP', 'the address is not an MCP server');
 }
 

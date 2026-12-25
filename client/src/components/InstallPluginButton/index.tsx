@@ -4,11 +4,10 @@ import { CheckIcon, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { PLUGINS_MAX, type CatalogPlugin } from '@ai-chatbot/shared';
+import type { CatalogPlugin } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
+import { usePluginErrorText } from '@/hooks/useAppLogin';
 import { usePluginActions } from '@/hooks/usePlugins';
-import { ApiError } from '@/libs/api';
-import { apiErrorKey } from '@/libs/errorMessage';
 
 /** Installs an app of the marketplace; says so in its place once the account has it. */
 export function InstallPluginButton({ plugin }: { plugin: CatalogPlugin }) {
@@ -40,7 +39,7 @@ export function InstallPluginButton({ plugin }: { plugin: CatalogPlugin }) {
 
 function InstallButton({ plugin, onPress }: { plugin: CatalogPlugin; onPress(): void }) {
   const t = useTranslations('plugins');
-  const tAll = useTranslations();
+  const errorText = usePluginErrorText();
   const { install } = usePluginActions();
   const [busy, setBusy] = useState(false);
 
@@ -53,8 +52,7 @@ function InstallButton({ plugin, onPress }: { plugin: CatalogPlugin; onPress(): 
       await install(plugin.id);
     } catch (err) {
       setBusy(false);
-      const full = err instanceof ApiError && err.body?.code === 'LIMIT_REACHED';
-      toast.error(full ? t('limitReached', { max: PLUGINS_MAX }) : tAll(apiErrorKey(err)));
+      toast.error(errorText(err));
     }
   }
 

@@ -4,6 +4,7 @@ import { PluginCallError } from './mcp-client.service.js';
 import type { McpClientService } from './mcp-client.service.js';
 import type { PluginPackage } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
+import type { PluginAuthService } from './plugin-auth.service.js';
 import { PluginsService } from './plugins.service.js';
 
 const MINUTE = 60_000;
@@ -38,6 +39,9 @@ function setup() {
     { userPlugin: { updateMany, findFirst } } as unknown as PrismaService,
     { find } as unknown as PackagesService,
     { listTools } as unknown as McpClientService,
+    {
+      target: (_id: string, { url }: PluginPackage) => ({ url }),
+    } as unknown as PluginAuthService,
   );
   const warn = vi
     .spyOn(Logger.prototype, 'warn')
@@ -145,6 +149,7 @@ describe('PluginsService.read', () => {
       status: 'ready',
       createdAt: new Date(0),
       tools: [sized('a', 100)] as unknown,
+      toolRules: [],
       toolsAt: new Date(Date.now() - 10 * MINUTE),
       ...over,
     };
@@ -207,6 +212,10 @@ describe('PluginsService.read', () => {
     expect(await t.service.read('user', 'row')).toBeNull();
     expect(t.findFirst).toHaveBeenCalledWith({
       where: { id: 'row', userId: 'user' },
+      include: {
+        credential: { select: { connectedAt: true } },
+        toolRules: true,
+      },
     });
     expect(t.listTools).not.toHaveBeenCalled();
   });

@@ -19,6 +19,9 @@ export const ERROR_CODES = [
   'OWN_ROLE',
   'PLUGIN_UNREACHABLE',
   'PLUGIN_TOO_MANY_TOOLS',
+  'PLUGIN_AUTH_EXPIRED',
+  'APPROVAL_GONE',
+  'ANSWER_HAS_WRITES',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

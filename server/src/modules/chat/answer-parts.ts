@@ -1,5 +1,9 @@
 import type { DynamicToolUIPart, TextStreamPart, ToolSet } from 'ai';
+import type { ToolOutcome } from '@ai-chatbot/shared';
 import { cutWithNote, storableJson } from '../../common/text/storable.js';
+import { ToolFailure } from '../plugins/tool-failure.js';
+
+export type ToolPart = DynamicToolUIPart;
 
 /**
  * A stored answer that used tools, in order, in the shape of the UI messages: the
@@ -14,9 +18,16 @@ type ToolStreamPart = Extract<
   { type: 'tool-call' | 'tool-result' | 'tool-error' }
 >;
 
-/** The errors of a tool that never gave a result. */
-const UNFINISHED = 'Stopped before it finished.';
-const NOT_RUN = 'It was not run.';
+/** The errors of a tool that never gave a result, as the model is told them. */
+export const UNFINISHED = 'Stopped before it finished.';
+export const NOT_RUN = 'It was not run.';
+export const UNCERTAIN =
+  'The call was cut off; it is not known whether it was done.';
+export const DENIED = 'The user declined this call, so nothing was done.';
+
+/** jsonb rejects U+0000 and lone surrogates: without this the answer is lost. */
+export const storableText = (text: string) =>
+  text.replaceAll('\u0000', '').toWellFormed();
 
 export function isToolPart(part: { type: string }): part is DynamicToolUIPart {
   return part.type === 'dynamic-tool';
@@ -26,13 +37,25 @@ export function hasTools(parts: { type: string }[]): boolean {
   return parts.some(isToolPart);
 }
 
-/** For the browser: what a provider attached to a tool call stays on the server. */
+/** What the browser is told about the tool: `ToolStepInfo`, without our own notes. */
+function shownInfo({ toolMetadata }: ToolPart): ToolPart['toolMetadata'] {
+  if (!toolMetadata || !('writesAsk' in toolMetadata)) return toolMetadata;
+  const info = { ...toolMetadata };
+  delete info.writesAsk;
+  return info;
+}
+
+/**
+ * For the browser: what a provider attached to a tool call stays on the server, and so
+ * does what we noted for ourselves.
+ */
 export function withoutProviderData(parts: AnswerPart[]): AnswerPart[] {
   return parts.map((part) => {
     if (!isToolPart(part)) return part;
     const copy: Record<string, unknown> = { ...part };
     delete copy.callProviderMetadata;
     delete copy.resultProviderMetadata;
+    copy.toolMetadata = shownInfo(part);
     return copy as DynamicToolUIPart;
   });
 }
@@ -82,10 +105,11 @@ export function recordTool(
   event: ToolStreamPart,
 ): DynamicToolUIPart | undefined {
   const toolCallId = storableJson(event.toolCallId);
+  const toolName = storableJson(event.toolName);
   if (event.type === 'tool-call') {
     const part: DynamicToolUIPart = {
       type: 'dynamic-tool',
-      toolName: storableJson(event.toolName),
+      toolName,
       toolCallId,
       ...(event.toolMetadata
         ? { toolMetadata: storableJson(event.toolMetadata) }
@@ -104,54 +128,70 @@ export function recordTool(
     (p) =>
       isToolPart(p) &&
       p.toolCallId === toolCallId &&
+      p.toolName === toolName &&
       p.state === 'input-available',
   );
   if (at < 0) return undefined;
-  const part = settled(
-    parts[at] as DynamicToolUIPart,
+  const open = parts[at] as DynamicToolUIPart;
+  const part =
     event.type === 'tool-result'
-      ? {
-          state: 'output-available',
-          output: storableJson(event.output ?? null) as unknown,
-        }
-      : {
-          state: 'output-error',
-          errorText: storableJson(errorTextOf(event.error)),
-        },
-  );
+      ? finishCall(open, event.output)
+      : failCall(open, event.error);
   parts[at] = part;
   return part;
 }
 
 function settled(
   part: DynamicToolUIPart,
-  outcome:
+  result:
     | { state: 'output-available'; output: unknown }
     | { state: 'output-error'; errorText: string },
 ): DynamicToolUIPart {
-  return { ...part, ...outcome } as DynamicToolUIPart;
+  return { ...part, ...result } as DynamicToolUIPart;
 }
 
-/**
- * The answer is over: a tool without a result will not get one. Returns those.
- * `cutOff`: a stop or a timeout ended the answer. Otherwise the model's own turn
- * ended in a way that runs no tools, such as its length limit.
- */
-export function settleTools(
-  parts: AnswerPart[],
-  cutOff: boolean,
-): DynamicToolUIPart[] {
-  const failed: DynamicToolUIPart[] = [];
-  for (const [i, part] of parts.entries()) {
-    if (!isToolPart(part) || part.state !== 'input-available') continue;
-    const ended = settled(part, {
-      state: 'output-error',
-      errorText: cutOff ? UNFINISHED : NOT_RUN,
-    });
-    parts[i] = ended;
-    failed.push(ended);
-  }
-  return failed;
+/** Notes on a call why it has no result: the browser and the server go by it. */
+export function withOutcome(part: ToolPart, outcome: ToolOutcome): ToolPart {
+  return { ...part, toolMetadata: { ...part.toolMetadata, outcome } };
+}
+
+/** The call as one that failed with `errorText`. */
+export function endCall(
+  part: ToolPart,
+  errorText: string,
+  outcome?: ToolOutcome,
+): ToolPart {
+  const ended = settled(part, { state: 'output-error', errorText });
+  return outcome ? withOutcome(ended, outcome) : ended;
+}
+
+/** The call with what the tool gave back. */
+export function finishCall(part: ToolPart, output: unknown): ToolPart {
+  return settled(part, {
+    state: 'output-available',
+    output: storableJson(output ?? null) as unknown,
+  });
+}
+
+/** The call with what the tool threw. */
+export function failCall(part: ToolPart, error: unknown): ToolPart {
+  return endCall(
+    part,
+    storableJson(errorTextOf(error)),
+    error instanceof ToolFailure ? error.outcome : undefined,
+  );
+}
+
+/** A call without a result: it waits, unless the answer is still being written. */
+export function isOpenCall(part: AnswerPart): part is ToolPart {
+  return isToolPart(part) && part.state === 'input-available';
+}
+
+/** The calls that wait, as the user having declined them. */
+export function declineOpen(parts: AnswerPart[]): AnswerPart[] {
+  return parts.map((part) =>
+    isOpenCall(part) ? endCall(part, DENIED, 'denied') : part,
+  );
 }
 
 /**
@@ -159,7 +199,8 @@ export function settleTools(
  * from the record, so both hold the same and no provider data gets in.
  */
 export function toStreamPart(part: DynamicToolUIPart): StreamPart {
-  const { toolName, toolCallId, toolMetadata, input } = part;
+  const { toolName, toolCallId, input } = part;
+  const toolMetadata = shownInfo(part);
   const tool = { toolName, toolCallId, toolMetadata, input, dynamic: true };
   if (part.state === 'output-available') {
     return {

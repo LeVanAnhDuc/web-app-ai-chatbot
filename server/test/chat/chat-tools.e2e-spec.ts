@@ -108,12 +108,12 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
   };
 
   /** Gives every turn one tool, the way the plugins will. */
-  const offerTool = (execute: () => unknown) => {
+  const offerTool = (execute: () => unknown, access = 'read') => {
     const tools: ToolSet = {
       look: dynamicTool({
         description: 'Looks things up',
         inputSchema: jsonSchema({ type: 'object' }),
-        metadata: INFO,
+        metadata: { ...INFO, access },
         execute: async () => execute(),
       }),
     };
@@ -311,8 +311,10 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
   };
   const withoutText = (chunks: Chunk[]) =>
     chunks.filter((c) => !c.type.startsWith('text-'));
-  const regenerate = () =>
+  const regenerate = (answerId?: string, answerVersion?: string) =>
     body('', {
+      answerId,
+      answerVersion,
       isNew: false,
       trigger: 'regenerate-message',
       message: undefined,
@@ -363,6 +365,35 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
     expect(toolsOf(rows[0] as unknown as UIMessage)).toHaveLength(1);
   });
 
+  it('takes the old answer away with the first write of a new one, however that ends', async () => {
+    useModel(stepModel(conclude('cũ')));
+    await send();
+    const [old] = await answers();
+    let during: { id: string }[] = [];
+    offerTool(async () => {
+      during = await answers();
+      return 'done';
+    }, 'write');
+    // No text, and then the model fails.
+    useModel(
+      stepModel(withoutText(useTool('a')), [
+        { type: 'error', error: new Error('down') },
+      ]),
+    );
+    await request(app.getHttpServer())
+      .post('/api/chat')
+      .set('Cookie', cookie)
+      .send(regenerate(old!.id))
+      .expect(200);
+    expect(during).toHaveLength(1);
+    expect(during[0]!.id).not.toBe(old!.id);
+    const rows = await answers();
+    expect(rows).toMatchObject([{ id: during[0]!.id, status: 'error' }]);
+    expect(toolsOf(rows[0] as unknown as UIMessage)).toMatchObject([
+      { state: 'output-available', output: 'done' },
+    ]);
+  });
+
   it('keeps the old answer when a new one is stopped before any text', async () => {
     offerTool(() => 'found');
     useModel(stepModel(useTool('a'), conclude('cũ')));
@@ -370,7 +401,7 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
     const before = await answers();
     vi.restoreAllMocks();
     useModel(stepModel(withoutText(useTool('a'))));
-    await leaveDuringTool(regenerate());
+    await leaveDuringTool(regenerate(before[0]!.id, '1'));
     // Counting comes after storing: once counted, nothing more is written.
     await vi.waitFor(
       async () =>

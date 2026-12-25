@@ -7,8 +7,8 @@ import { validationExceptionFactory } from './common/exceptions/api-exception.js
 import { requestGuard } from './common/middleware/request-guard.middleware.js';
 import type { Env } from './config/env.js';
 
-/** A message of MESSAGE_MAX characters plus REMOVES_MAX ids; the default 100kb holds ~2 000 ids. */
-const JSON_LIMIT = '512kb';
+/** A message of MESSAGE_MAX characters plus REMOVES_MAX ids, once in `removes` and once in `versions`. */
+const JSON_LIMIT = '1mb';
 
 /** Shared by main.ts and the e2e test app so both boot identically. */
 export function applyAppConfig(app: INestApplication, env: Env): void {

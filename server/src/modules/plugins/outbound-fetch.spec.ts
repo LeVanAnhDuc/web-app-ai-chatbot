@@ -3,6 +3,25 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createOutboundFetch } from './outbound-fetch.js';
 
+/** Set by a test: the guarded fetch then reaches this server for any host. */
+const guarded = vi.hoisted(() => ({ origin: '' }));
+vi.mock('guarded-fetch', async (importActual) => {
+  const actual = await importActual<typeof import('guarded-fetch')>();
+  return {
+    ...actual,
+    createGuardedFetch: (options: object) => {
+      const { origin } = guarded;
+      if (!origin) return actual.createGuardedFetch(options);
+      const send = actual.createGuardedFetch({
+        ...options,
+        trustedOrigins: [origin],
+      });
+      return (input: string | URL, init?: RequestInit) =>
+        send(origin + new URL(input).pathname, init);
+    },
+  };
+});
+
 const LIMIT = 2 * 1024 * 1024;
 
 let server: Server;
@@ -58,6 +77,28 @@ describe('createOutboundFetch without loopback', () => {
   it('refuses a public http url', async () => {
     await expect(fetch('http://example.com/')).rejects.toThrow(/https/);
   });
+});
+
+describe('createOutboundFetch to a public address', () => {
+  beforeEach(() => {
+    guarded.origin = origin;
+  });
+  afterEach(() => {
+    guarded.origin = '';
+  });
+
+  it.each(['error', 'follow', 'manual', undefined] as const)(
+    'refuses a redirect when the caller asks for %s',
+    async (redirect) => {
+      const fetch = createOutboundFetch({ allowLoopback: false });
+
+      expect((await fetch('https://app.example/ok')).status).toBe(201);
+      await expect(
+        fetch('https://app.example/redirect', { redirect }),
+      ).rejects.toThrow(TypeError);
+      expect(requests).toEqual(['/ok', '/redirect']);
+    },
+  );
 });
 
 describe('createOutboundFetch with loopback', () => {

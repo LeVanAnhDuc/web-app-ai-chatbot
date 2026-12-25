@@ -12,6 +12,8 @@ export interface ErrorPanelProps {
   provider: string;
   /** Label of the model that was refused; only QUOTA_EXCEEDED names it. */
   model?: string;
+  /** Says it better than the text of the code, where that names a way out that is not there. */
+  title?: string;
   /** Without it there is no such button, e.g. on one of two compared answers. */
   onRetry?(): void;
   onSwitchModel?(): void;
@@ -31,6 +33,7 @@ export function ErrorPanel({
   code,
   provider,
   model = '',
+  title,
   onRetry,
   onSwitchModel,
 }: ErrorPanelProps) {
@@ -53,7 +56,7 @@ export function ErrorPanel({
     >
       <p className="text-destructive flex items-start gap-2 text-sm font-medium">
         <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>{t(`errors.${code}`, { provider, model })}</span>
+        <span>{title ?? t(`errors.${code}`, { provider, model })}</span>
       </p>
       {body && <p className="mt-1 text-sm">{body}</p>}
       {(retry || switchModel) && (

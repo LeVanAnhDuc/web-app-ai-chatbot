@@ -1,15 +1,22 @@
-import { screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/locales/vi';
 
-const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+const { apiFetch, goToAppLogin, push } = vi.hoisted(() => ({
+  apiFetch: vi.fn(),
+  goToAppLogin: vi.fn(),
+  push: vi.fn(),
+}));
+vi.mock('@/libs/appLogin', () => ({ goToAppLogin }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/libs/api', async (orig) => ({
   ...(await orig<typeof import('@/libs/api')>()),
   apiFetch,
 }));
 
 import { ApiError } from '@/libs/api';
-import { fakePlugins } from '@/test/plugins';
+import { fakePlugins, LOGIN_URL, notionPackage } from '@/test/plugins';
 import { renderPage } from '@/test/projects';
 import { CatalogPluginView } from './index';
 
@@ -18,9 +25,12 @@ let server: ReturnType<typeof fakePlugins>;
 
 beforeEach(() => {
   server = fakePlugins();
+  push.mockReset();
+  goToAppLogin.mockReset().mockReturnValue(true);
   apiFetch.mockReset();
   apiFetch.mockImplementation(server.fetch);
 });
+afterEach(() => vi.restoreAllMocks());
 
 describe('CatalogPluginView', () => {
   it('says what the app does, where it connects and where the data goes', async () => {
@@ -33,6 +43,7 @@ describe('CatalogPluginView', () => {
         'Khi dùng, nội dung AI cần sẽ được gửi tới Context7, và dữ liệu Context7 trả về sẽ được gửi tới model bạn đang chọn.',
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(t.askNote, { exact: false })).not.toBeInTheDocument();
     const tools = screen.getByRole('region', { name: t.tools });
     expect(tools).toHaveTextContent('Tìm thư viện');
     expect(tools).toHaveTextContent(t.readOnly);
@@ -61,5 +72,56 @@ describe('CatalogPluginView', () => {
     expect(await screen.findByText(t.oneLoadFailed)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: messages.settings.retry }));
     expect(await screen.findByRole('heading', { name: 'Context7' })).toBeInTheDocument();
+  });
+});
+
+describe('an app that needs a login', () => {
+  beforeEach(() => {
+    server.store.packages = [notionPackage()];
+  });
+  const button = () => screen.findByRole('button', { name: 'Cài và đăng nhập Notion' });
+
+  it('says that the AI asks first', async () => {
+    renderPage(<CatalogPluginView id="notion" />);
+    expect(
+      await screen.findByText('Mặc định, AI hỏi trước khi tạo, sửa hoặc xoá.', { exact: false }),
+    ).toBeInTheDocument();
+  });
+
+  it('installs it, then sends the browser to the login, once', async () => {
+    const { user } = renderPage(<CatalogPluginView id="notion" />);
+    await user.click(await button());
+    await waitFor(() => expect(goToAppLogin).toHaveBeenCalledWith(LOGIN_URL));
+    // Until the browser has left: nothing else to press meanwhile.
+    const busy = screen.getByRole('button', { name: 'Đang mở trang đăng nhập Notion' });
+    await user.click(busy);
+    expect(goToAppLogin).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('link', { name: t.manage })).not.toBeInTheDocument();
+    expect(apiFetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([
+      ['/plugins', { method: 'POST', body: JSON.stringify({ catalogId: 'notion' }) }],
+    ]);
+  });
+
+  it('opens the app when it turns out to be connected already', async () => {
+    server.store.authorizationUrl = undefined;
+    const { user } = renderPage(<CatalogPluginView id="notion" />);
+    await user.click(await button());
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/plugins/i-notion'));
+    expect(goToAppLogin).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new ApiError(502, { code: 'PLUGIN_UNREACHABLE' }), messages.errors.PLUGIN_UNREACHABLE],
+    [
+      new ApiError(409, { code: 'LIMIT_REACHED' }),
+      'Bạn đã cài đủ 20 ứng dụng. Gỡ bớt rồi thử lại.',
+    ],
+  ])('says why it failed and can be tried again (%s)', async (err, message) => {
+    const error = vi.spyOn(toast, 'error');
+    server.store.onWrite = () => Promise.reject(err);
+    const { user } = renderPage(<CatalogPluginView id="notion" />);
+    await user.click(await button());
+    await waitFor(() => expect(error).toHaveBeenCalledWith(message));
+    expect(await button()).toBeInTheDocument();
   });
 });

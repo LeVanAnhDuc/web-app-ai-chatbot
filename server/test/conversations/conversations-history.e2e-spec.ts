@@ -318,7 +318,7 @@ describe.skipIf(!hasDb)('conversation history (e2e)', () => {
       const id = await seed(userA, 'gone', new Date(T0));
       const svc = app.get(ConversationsService);
       await svc.saveUserMessage(id, { id: 'u1', text: 'hi' });
-      await svc.saveAssistant(id, {
+      await svc.putAssistant(id, {
         id: 'a1',
         text: 'yo',
         modelId: 'm',

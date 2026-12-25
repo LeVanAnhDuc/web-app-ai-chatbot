@@ -48,6 +48,8 @@ export interface ComposerProps {
   disabled: boolean;
   /** Why nothing can be typed for now, shown in the box. A draft is kept and comes back. */
   locked?: string | null;
+  /** What sending would do besides, said above the box. */
+  note?: string | null;
   /** Under the box, right-aligned: the model picker. */
   belowSlot: ReactNode;
   /** Entries of the "+" menu above "Dùng skill", which the composer adds itself. */
@@ -65,6 +67,7 @@ export function Composer({
   streaming,
   disabled,
   locked = null,
+  note = null,
   belowSlot,
   menuItems,
   onMenuOpenChange,
@@ -119,6 +122,7 @@ export function Composer({
   const tooLong = text.length > MESSAGE_MAX;
   const canSend = !streaming && !disabled && locked === null && text !== '' && !tooLong;
   const hintId = useId();
+  const noteId = useId();
 
   const query = menuForced ? '' : command === null ? null : slashQuery(command);
   const menuWanted = focused && locked === null && !menuDismissed && query !== null;
@@ -248,8 +252,15 @@ export function Composer({
     if (!window.matchMedia?.('(pointer: coarse)').matches) textarea.current?.focus();
   }, [showAction]);
 
+  const described = [note && noteId, tooLong && hintId].filter(Boolean).join(' ');
+
   return (
     <div>
+      {note && (
+        <p id={noteId} className="text-muted-foreground mx-auto mb-1.5 max-w-[760px] px-3 text-xs">
+          {note}
+        </p>
+      )}
       <div className="bg-surface border-input shadow-float relative focus-within:outline-ring mx-auto flex min-h-[58px] max-w-[760px] items-end gap-1 rounded-xl border p-1.5 focus-within:outline-2 focus-within:outline-offset-2">
         {menuOpen && (
           <SkillMenu
@@ -305,7 +316,7 @@ export function Composer({
               setMenuForced(false);
             }}
             onKeyDown={onKeyDown}
-            aria-describedby={tooLong ? hintId : undefined}
+            aria-describedby={described || undefined}
             {...(menuOpen && {
               role: 'combobox',
               'aria-expanded': true,

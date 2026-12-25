@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 31 xong; FR-27, 29, 30, 32 chưa
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 31 xong; FR-27, 29 đang; FR-30, 32 chưa
 > **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -54,9 +54,9 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-24 | Admin xem danh sách tài khoản, mức dùng của từng người, cấp / gỡ quyền admin | US-07 | xong |
 | FR-25 | Admin xem hạn mức còn lại của key ở từng nhà cung cấp | US-07 | xong |
 | FR-26 | Chợ ứng dụng: xem, cài vào tài khoản, bật tắt, gỡ | US-08 | xong |
-| FR-27 | Đăng nhập ứng dụng ngoài, ngắt và kết nối lại | US-08 | chưa |
+| FR-27 | Đăng nhập ứng dụng ngoài, ngắt và kết nối lại | US-08 | đang |
 | FR-28 | AI dùng công cụ của ứng dụng khi trả lời, hiện từng bước | US-08 | xong |
-| FR-29 | Quyền từng công cụ (tự chạy, hỏi trước, chặn) và duyệt ngay trong chat | US-08 | chưa |
+| FR-29 | Quyền từng công cụ (tự chạy, hỏi trước, chặn) và duyệt ngay trong chat | US-08 | đang |
 | FR-30 | Skill đi kèm ứng dụng, gọi bằng `/ung-dung:ten` | US-08 | chưa |
 | FR-31 | Bật tắt ứng dụng riêng cho một cuộc chat | US-08 | xong |
 | FR-32 | Thêm ứng dụng bằng địa chỉ MCP riêng | US-08 | chưa |

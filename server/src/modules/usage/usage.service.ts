@@ -33,6 +33,8 @@ export interface UsageEntry {
   /** When the turn started: it decides the day, whenever the answer ended. */
   startedAt: Date;
   usage: CallUsage;
+  /** 0 for the rest of an answer after an approval: its turn is counted. Else 1. */
+  turns?: 0 | 1;
 }
 
 /** A new daily limit; null removes it. */
@@ -307,12 +309,12 @@ export class UsageService {
   // One statement each, so calls that end together all add up.
 
   private async addToUser(entry: UsageEntry): Promise<void> {
-    const { userId, modelId, startedAt, usage } = entry;
+    const { userId, modelId, startedAt, usage, turns = 1 } = entry;
     await this.prisma.$executeRaw`
       INSERT INTO "UsageDaily" AS t
         ("userId", "modelId", day, "inputTokens", "outputTokens", turns)
       VALUES (${userId}::uuid, ${modelId}, ${utcDay(startedAt)}::date,
-        ${usage.inputTokens}::bigint, ${usage.outputTokens}::bigint, 1)
+        ${usage.inputTokens}::bigint, ${usage.outputTokens}::bigint, ${turns}::int)
       ON CONFLICT ("userId", day, "modelId") DO UPDATE SET
         "inputTokens" = t."inputTokens" + EXCLUDED."inputTokens",
         "outputTokens" = t."outputTokens" + EXCLUDED."outputTokens",

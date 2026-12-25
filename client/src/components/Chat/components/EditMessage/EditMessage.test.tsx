@@ -16,6 +16,7 @@ function setup(props: Partial<React.ComponentProps<typeof EditMessage>> = {}) {
         initial="câu cũ"
         skillName={null}
         laterCount={2}
+        laterWrites={false}
         disabled={false}
         onCancel={onCancel}
         onSubmit={onSubmit}
@@ -44,6 +45,13 @@ describe('EditMessage', () => {
   it('has no line about later messages when there is none', () => {
     setup({ laterCount: 0 });
     expect(screen.queryByText(/tin phía sau/)).toBeNull();
+  });
+
+  it('adds that work done in other apps stays as it is', () => {
+    const { box } = setup({ laterWrites: true });
+    expect(box).toHaveAccessibleDescription(
+      '2 tin phía sau sẽ bị xoá và hỏi lại. Việc đã làm ở ứng dụng khác không được hoàn tác.',
+    );
   });
 
   it('sends trimmed text on Enter and with the button; Shift+Enter breaks the line', async () => {

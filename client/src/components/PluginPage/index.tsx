@@ -11,25 +11,33 @@ import { PluginTile } from '@/components/PluginTile';
 import { buttonVariants } from '@/components/ui/button';
 import { TopBarSlotContext } from '@/contexts/TopBarSlot';
 
+const ACCESS = { read: 'readOnly', write: 'canWrite', delete: 'canDelete' } as const;
+
 /** The page of one app, before and after it is installed: its frame, name, tools and states. */
-export function PluginPage({
+export function PluginPage<T extends PluginToolInfo>({
   backHref,
   plugin,
   gone,
   failed,
   onRetry,
   action,
+  toolsTitle,
+  toolControl,
   children,
   footer,
 }: {
   backHref: string;
   /** Undefined until loaded. */
-  plugin?: { name: string; host: string; about: string; tools: PluginToolInfo[] };
+  plugin?: { name: string; host: string; about: string; tools: T[] };
   gone: boolean;
   failed: boolean;
   onRetry(): void;
   /** At the right of the name. */
   action?: ReactNode;
+  /** The heading of the tools, unless they are only listed. */
+  toolsTitle?: string;
+  /** At the right of a tool. */
+  toolControl?(tool: T): ReactNode;
   /** Between the description and the tools. */
   children?: ReactNode;
   /** Below everything else. */
@@ -85,15 +93,19 @@ export function PluginPage({
               {plugin.tools.length > 0 && (
                 <section aria-labelledby={toolsId} className="mt-7">
                   <h2 id={toolsId} className="mb-2.5 font-semibold">
-                    {t('tools')}
+                    {toolsTitle ?? t('tools')}
                   </h2>
                   <ul className="border-border bg-surface divide-border divide-y rounded-md border">
                     {plugin.tools.map((tool) => (
-                      <li key={tool.name} className="px-4 py-3">
-                        <p className="font-medium break-words">{tool.label}</p>
-                        {tool.access === 'read' && (
-                          <p className="text-muted-foreground text-xs">{t('readOnly')}</p>
-                        )}
+                      <li
+                        key={tool.name}
+                        className="flex min-h-[60px] items-center gap-3 px-4 py-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium break-words">{tool.label}</p>
+                          <p className="text-muted-foreground text-xs">{t(ACCESS[tool.access])}</p>
+                        </div>
+                        {toolControl?.(tool)}
                       </li>
                     ))}
                   </ul>

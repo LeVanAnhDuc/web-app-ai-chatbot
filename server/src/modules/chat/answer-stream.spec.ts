@@ -1,99 +1,34 @@
-import { Logger } from '@nestjs/common';
-import {
-  APICallError,
-  dynamicTool,
-  jsonSchema,
-  simulateReadableStream,
-  streamText,
-} from 'ai';
-import type { ToolSet } from 'ai';
+import { APICallError, streamText } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { describe, expect, it, vi } from 'vitest';
-import { CLIENT_STOP, DEFAULT_TIMEOUTS, runAnswer } from './answer-stream.js';
-import type { ChatTimeouts, Part } from './answer-stream.js';
+import {
+  type Chunk,
+  TEXT,
+  finishWith,
+  error,
+  modelOf,
+  run,
+  STEP,
+  INFO,
+  STOPPED,
+  callTool,
+  finishTools,
+  say,
+  streamOf,
+  steps,
+  hanging,
+  look,
+  toolPart,
+  promptOf,
+  resultsOf,
+} from '../../../test/utils/answer-run.js';
+import { CLIENT_STOP } from './answer-stream.js';
+import type { Part } from './answer-stream.js';
 
 vi.mock('ai', async (load) => {
   const real = await load<typeof import('ai')>();
   return { ...real, streamText: vi.fn(real.streamText) };
 });
-
-type Chunk =
-  Awaited<
-    ReturnType<MockLanguageModelV4['doStream']>
-  >['stream'] extends ReadableStream<infer C>
-    ? C
-    : never;
-
-const TEXT: Chunk[] = [
-  { type: 'text-start', id: 't1' },
-  { type: 'text-delta', id: 't1', delta: 'abcd' },
-];
-const finishWith = (input?: number, output?: number): Chunk => ({
-  type: 'finish',
-  finishReason: { unified: 'stop', raw: undefined },
-  usage: {
-    inputTokens: {
-      total: input,
-      noCache: undefined,
-      cacheRead: undefined,
-      cacheWrite: undefined,
-    },
-    outputTokens: { total: output, text: undefined, reasoning: undefined },
-  },
-});
-const error = (statusCode: number): Chunk => ({
-  type: 'error',
-  error: new APICallError({
-    message: 'x',
-    url: 'https://provider.example/v1',
-    requestBodyValues: {},
-    statusCode,
-  }),
-});
-
-const modelOf = (chunks: Chunk[]) =>
-  new MockLanguageModelV4({
-    doStream: async () => ({
-      stream: simulateReadableStream({
-        chunks,
-        initialDelayInMs: null,
-        chunkDelayInMs: null,
-      }),
-    }),
-  });
-
-const run = (
-  model: MockLanguageModelV4,
-  abort = new AbortController(),
-  {
-    emit = (_part: Part) => {},
-    timeouts = {},
-    tools,
-  }: {
-    emit?: (part: Part) => void;
-    timeouts?: Partial<ChatTimeouts>;
-    tools?: ToolSet;
-  } = {},
-) =>
-  runAnswer(
-    {
-      modelId: 'm',
-      model,
-      // 5 + 3 + 2 code points: an input of ceil(10 / 3) = 4 tokens.
-      instructions: '12345',
-      messages: [
-        { role: 'user', content: 'abc' },
-        { role: 'assistant', content: [{ type: 'text', text: '👍👍' }] },
-      ],
-      tools,
-    },
-    {
-      abort,
-      timeouts: { ...DEFAULT_TIMEOUTS, ...timeouts },
-      emit,
-      logger: { warn: vi.fn() } as unknown as Logger,
-    },
-  );
 
 describe('the last part of runAnswer', () => {
   /** Streams text, then does what `end` says; by default nothing more. */
@@ -215,104 +150,6 @@ describe('usage of runAnswer', () => {
 });
 
 describe('runAnswer with tools', () => {
-  const STEP = { type: 'step-start' };
-  const INFO = {
-    pluginId: 'p1',
-    plugin: 'Wiki',
-    label: 'Đọc trang',
-    access: 'read',
-  };
-  const STOPPED = 'Stopped before it finished.';
-
-  const callTool = (
-    id: string,
-    input = '{"q":"a"}',
-    toolName = 'look',
-  ): Chunk => ({
-    type: 'tool-call',
-    toolCallId: id,
-    toolName,
-    input,
-    providerMetadata: { google: { thoughtSignature: `sig-${id}` } },
-  });
-  const finishTools = (input?: number, output?: number): Chunk => ({
-    ...(finishWith(input, output) as Extract<Chunk, { type: 'finish' }>),
-    finishReason: { unified: 'tool-calls', raw: undefined },
-  });
-  const say = (text: string): Chunk[] => [
-    { type: 'text-start', id: 't1' },
-    { type: 'text-delta', id: 't1', delta: text },
-    { type: 'text-end', id: 't1' },
-  ];
-  const streamOf = (chunks: Chunk[]) =>
-    simulateReadableStream({
-      chunks,
-      initialDelayInMs: null,
-      chunkDelayInMs: null,
-    });
-  /** The answer of each model call in turn; an Error refuses the call. */
-  const steps = (...answers: (Chunk[] | Error)[]) => {
-    let at = 0;
-    return new MockLanguageModelV4({
-      doStream: async () => {
-        const answer = answers[Math.min(at++, answers.length - 1)]!;
-        if (answer instanceof Error) throw answer;
-        return { stream: streamOf(answer) };
-      },
-    });
-  };
-  /** Says `chunks`, then nothing more and never ends. */
-  const hanging = (chunks: Chunk[]) =>
-    new ReadableStream<Chunk>({
-      start: (c) => chunks.forEach((chunk) => c.enqueue(chunk)),
-    });
-  const look = (
-    execute: (input: unknown, o: { abortSignal?: AbortSignal }) => unknown,
-  ): ToolSet => ({
-    look: dynamicTool({
-      description: 'Looks things up',
-      inputSchema: jsonSchema(
-        {
-          type: 'object',
-          properties: { q: { type: 'string' } },
-          required: ['q'],
-        },
-        {
-          validate: (value) =>
-            typeof (value as { q?: unknown })?.q === 'string'
-              ? { success: true, value }
-              : { success: false, error: new Error('q is required') },
-        },
-      ),
-      metadata: INFO,
-      execute: async (input, o) => execute(input, o),
-    }),
-  });
-  const toolPart = (over: Record<string, unknown> = {}) => ({
-    type: 'dynamic-tool',
-    toolName: 'look',
-    toolCallId: 'c1',
-    toolMetadata: INFO,
-    state: 'output-available',
-    input: { q: 'a' },
-    output: 'found',
-    callProviderMetadata: { google: { thoughtSignature: 'sig-c1' } },
-    ...over,
-  });
-  const promptOf = (model: MockLanguageModelV4, call: number) =>
-    model.doStreamCalls[call]!.prompt;
-  /** The tool results a model call was given, oldest first. */
-  const resultsOf = (model: MockLanguageModelV4, call: number) =>
-    promptOf(model, call).flatMap((m) =>
-      m.role === 'tool'
-        ? m.content.flatMap((p) =>
-            p.type === 'tool-result' && 'value' in p.output
-              ? [p.output.value as string]
-              : [],
-          )
-        : [],
-    );
-
   it('runs a tool and goes on with its result', async () => {
     const model = steps(
       [...say('Để xem.'), callTool('c1'), finishTools(10, 5)],

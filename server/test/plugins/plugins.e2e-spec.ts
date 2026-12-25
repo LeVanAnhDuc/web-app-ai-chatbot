@@ -199,6 +199,8 @@ describe.skipIf(!hasDb)('/api/plugins (e2e)', () => {
       enabled: true,
       status: 'ready',
       supported: true,
+      auth: 'none',
+      connectedAt: null,
       createdAt: expect.any(String),
     });
     const [row] = await rows();
@@ -297,7 +299,7 @@ describe.skipIf(!hasDb)('/api/plugins (e2e)', () => {
     expect(detail.plugin).toEqual({
       ...plugin,
       about: 'alpha at length',
-      tools: [{ name: 'open', label: 'Mở', access: 'read' }],
+      tools: [{ name: 'open', label: 'Mở', access: 'read', rule: 'auto' }],
     });
   });
 
@@ -411,6 +413,46 @@ describe.skipIf(!hasDb)('/api/plugins (e2e)', () => {
       plugin: { ...gone, about: '', tools: [] },
     });
     await del(cookieA, plugin.id).expect(204);
+  });
+
+  it('says when an app was connected, and drops its login and rules with it', async () => {
+    const plugin = await made(cookieA);
+    const pluginId = plugin.id;
+    const connectedAt = new Date('2026-12-20T03:00:00.000Z');
+    await prisma.pluginCredential.create({
+      data: { pluginId, secret: 'v1.x', connectedAt },
+    });
+    await prisma.pluginAuthFlow.create({
+      data: {
+        stateHash: 'a'.repeat(64),
+        pluginId,
+        secret: 'v1.y',
+        expiresAt: connectedAt,
+      },
+    });
+    await prisma.pluginToolRule.create({
+      data: { pluginId, toolName: 'search', rule: 'ask', fingerprint: 'f' },
+    });
+
+    const connected = {
+      ...plugin,
+      connectedAt: connectedAt.toISOString(),
+    };
+    expect((await get(cookieA).expect(200)).body).toEqual({
+      plugins: [connected],
+    });
+    expect((await install(cookieA, 'alpha').expect(200)).body).toEqual({
+      plugin: connected,
+    });
+    const off = await patch(cookieA, pluginId, { enabled: false }).expect(200);
+    expect(off.body.plugin).toEqual({ ...connected, enabled: false });
+    const detail = (await get(cookieA, `/${pluginId}`).expect(200)).body;
+    expect(detail.plugin.connectedAt).toBe(connectedAt.toISOString());
+
+    await del(cookieA, pluginId).expect(204);
+    expect(await prisma.pluginCredential.count()).toBe(0);
+    expect(await prisma.pluginAuthFlow.count()).toBe(0);
+    expect(await prisma.pluginToolRule.count()).toBe(0);
   });
 
   it('removes the rows with the user, the app and the conversation', async () => {

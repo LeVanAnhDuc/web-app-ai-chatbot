@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  declineOpen,
   hasTools,
   shrinkResults,
+  toStreamPart,
   withoutProviderData,
 } from './answer-parts.js';
-import type { AnswerPart } from './answer-parts.js';
+import type { AnswerPart, ToolPart } from './answer-parts.js';
 
 const google = { google: { thoughtSignature: 'sig' } };
 const found = (output: unknown): AnswerPart => ({
@@ -51,6 +53,21 @@ describe('withoutProviderData', () => {
   });
 });
 
+describe('what only the server needs to know of a tool', () => {
+  it('reaches the browser neither in a page nor in a stream', () => {
+    const { toolMetadata, ...rest } = found('ok') as ToolPart;
+    const part = {
+      ...rest,
+      toolMetadata: { ...toolMetadata, writesAsk: true },
+    } as ToolPart;
+    expect(withoutProviderData([part])).toMatchObject([{ toolMetadata }]);
+    expect(JSON.stringify(withoutProviderData([part]))).not.toContain('Ask');
+    expect(toStreamPart(part)).toMatchObject({ toolMetadata });
+    expect(JSON.stringify(toStreamPart(part))).not.toContain('Ask');
+    expect(part.toolMetadata).toHaveProperty('writesAsk');
+  });
+});
+
 describe('shrinkResults', () => {
   const outputOf = (part: AnswerPart | undefined) =>
     (part as { output: string }).output;
@@ -81,5 +98,29 @@ describe('shrinkResults', () => {
       const [part] = shrinkResults([found('👍'.repeat(200))], max);
       expect(outputOf(part).isWellFormed()).toBe(true);
     }
+  });
+});
+
+describe('declineOpen', () => {
+  it('declines what waits and leaves the rest and the original alone', () => {
+    const waiting: AnswerPart = {
+      type: 'dynamic-tool',
+      toolName: 'send',
+      toolCallId: 'c2',
+      toolMetadata: { plugin: 'Wiki', outcome: 'waiting' },
+      state: 'input-available',
+      input: { q: 'a' },
+      callProviderMetadata: google,
+    };
+    const parts = [text, found('ok'), failed('no'), waiting];
+    const out = declineOpen(parts);
+    expect(out.slice(0, 3)).toEqual(parts.slice(0, 3));
+    expect(out[3]).toEqual({
+      ...waiting,
+      toolMetadata: { plugin: 'Wiki', outcome: 'denied' },
+      state: 'output-error',
+      errorText: 'The user declined this call, so nothing was done.',
+    });
+    expect(waiting.state).toBe('input-available');
   });
 });

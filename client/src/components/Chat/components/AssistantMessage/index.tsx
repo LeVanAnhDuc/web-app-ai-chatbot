@@ -1,13 +1,18 @@
 'use client';
 
-import { CheckIcon, CopyIcon, RefreshCwIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, RefreshCwIcon, RotateCcwIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { ProviderId } from '@ai-chatbot/shared';
+import { canContinue, hasWrites, type ProviderId } from '@ai-chatbot/shared';
+import { Button } from '@/components/ui/button';
+import type { Approvals } from '../../hooks/useApprovals';
+import { isWaiting, stepInfo, waitingCalls } from '../../libs/answerState';
 import type { ChatErrorCode } from '../../libs/chatErrors';
 import type { ChatMessage } from '@/libs/chatTransport';
-import { answerBlocks, messageText } from '../../libs/messageText';
+import { answerBlocks, messageText, type AnswerBlock } from '../../libs/messageText';
 import { cn } from '@/libs/utils';
+import { ApprovalBox } from '../ApprovalBox';
 import { ErrorPanel } from '../ErrorPanel';
+import { LostConnection } from '../LostConnection';
 import { Markdown } from '../Markdown';
 import { ThinkingDots } from '../ThinkingDots';
 import { stepState, ToolStep } from '../ToolStep';
@@ -50,6 +55,23 @@ export interface AssistantMessageProps {
   failure?: { code: ChatErrorCode; provider: string; model?: string } | null;
   /** The reader pressed stop while this reply was running (stored replies carry `status`). */
   stopped?: boolean;
+  /** For the calls the last answer waits with. */
+  approvals?: Approvals;
+}
+
+/** The first use of each app that turned out to have lost its connection: that is said once. */
+function firstLost(blocks: AnswerBlock[]): Set<AnswerBlock> {
+  const seen = new Set<string>();
+  return new Set(
+    blocks.filter((block) => {
+      if (block.kind !== 'tool') return false;
+      const { outcome, pluginId, plugin } = stepInfo(block.part);
+      const app = pluginId ?? plugin ?? '';
+      if (outcome !== 'needs_auth' || seen.has(app)) return false;
+      seen.add(app);
+      return true;
+    }),
+  );
 }
 
 export function AssistantMessage({
@@ -63,6 +85,7 @@ export function AssistantMessage({
   onSwitchModel,
   failure,
   stopped,
+  approvals,
 }: AssistantMessageProps) {
   const t = useTranslations('chat');
   const tProviders = useTranslations('providers');
@@ -76,6 +99,11 @@ export function AssistantMessage({
     blocks.at(-1)?.kind !== 'text' &&
     !blocks.some((b) => b.kind === 'tool' && stepState(b.part, streaming) === 'running');
   const status = message.metadata?.status;
+  const waiting = isLast && !streaming ? waitingCalls(message) : [];
+  const waits = waiting.length > 0;
+  const lost = firstLost(blocks);
+  // What it did stays done: "Thử lại" goes on after it.
+  const goesOn = isLast && status !== undefined && canContinue({ status, parts: message.parts });
   const providerLabel = provider ? tProviders(provider) : null;
   const metaLabel = providerLabel ? `${modelLabel} · ${providerLabel}` : modelLabel;
 
@@ -99,14 +127,27 @@ export function AssistantMessage({
     >
       <Rail provider={provider} streaming={streaming} />
       <div className="space-y-2">
-        {blocks.map((block, i) =>
+        {blocks.map((block, i) => {
           // Blocks are only ever added at the end.
-          block.kind === 'text' ? (
-            <Markdown key={i} text={block.text} />
-          ) : (
-            <ToolStep key={i} part={block.part} streaming={streaming} />
-          ),
-        )}
+          if (block.kind === 'text') return <Markdown key={i} text={block.text} />;
+          const { part } = block;
+          if (waits && approvals && isWaiting(part)) {
+            return (
+              <ApprovalBox
+                key={i}
+                call={part}
+                several={waiting.length > 1}
+                choice={approvals.choices.get(part.toolCallId)}
+                onChoose={(approved) => approvals.choose(part.toolCallId, approved)}
+              />
+            );
+          }
+          if (lost.has(block)) {
+            const { plugin, pluginId } = stepInfo(part);
+            return <LostConnection key={i} name={plugin ?? t('step.app')} pluginId={pluginId} />;
+          }
+          return <ToolStep key={i} part={part} streaming={streaming} />;
+        })}
         {thinking && <ThinkingDots />}
       </div>
 
@@ -121,8 +162,14 @@ export function AssistantMessage({
               code={shownFailure.code}
               provider={shownFailure.provider}
               model={shownFailure.model}
-              onRetry={onRetry}
-              onSwitchModel={onSwitchModel}
+              title={
+                waits && shownFailure.code === 'MODEL_UNAVAILABLE'
+                  ? t('approval.modelGone')
+                  : undefined
+              }
+              // The box is the way to try again; anything else would drop what waits.
+              onRetry={waits ? undefined : onRetry}
+              onSwitchModel={waits ? undefined : onSwitchModel}
             />
           )}
           <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 text-xs">
@@ -143,7 +190,13 @@ export function AssistantMessage({
                 <CopyIcon_ aria-hidden="true" className="size-4" />
               </button>
             )}
-            {isLast && !shownFailure && (
+            {goesOn && !shownFailure && (
+              <Button type="button" variant="ghost" onClick={onRetry}>
+                <RotateCcwIcon aria-hidden="true" />
+                {t('retry')}
+              </Button>
+            )}
+            {isLast && !shownFailure && !goesOn && !waits && !hasWrites(message.parts) && (
               <button
                 type="button"
                 aria-label={t('regenerate')}

@@ -3,11 +3,13 @@ import { loadEnv } from './env.js';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
+const KEY = Buffer.alloc(32, 7).toString('base64');
 const valid = {
   DATABASE_URL: 'postgresql://u:p@localhost:5432/db',
   CLIENT_ORIGIN: 'http://localhost:3400',
   JWT_ACCESS_SECRET: A,
   JWT_REFRESH_SECRET: B,
+  CREDENTIALS_KEY: KEY,
 };
 
 describe('loadEnv', () => {
@@ -30,7 +32,7 @@ describe('loadEnv', () => {
 
   it('lists every problem at once', () => {
     expect(() => loadEnv({})).toThrow(
-      /DATABASE_URL[\s\S]*CLIENT_ORIGIN[\s\S]*JWT_ACCESS_SECRET[\s\S]*JWT_REFRESH_SECRET/,
+      /DATABASE_URL[\s\S]*CLIENT_ORIGIN[\s\S]*JWT_ACCESS_SECRET[\s\S]*JWT_REFRESH_SECRET[\s\S]*CREDENTIALS_KEY/,
     );
   });
 
@@ -39,6 +41,30 @@ describe('loadEnv', () => {
     expect(env.PORT).toBe(5400);
     expect(env.NODE_ENV).toBe('development');
     expect(env.COOKIE_DOMAIN).toBeUndefined();
+  });
+
+  it('throws naming a missing CREDENTIALS_KEY', () => {
+    const { CREDENTIALS_KEY: _omit, ...rest } = valid;
+    expect(() => loadEnv(rest)).toThrow(/CREDENTIALS_KEY is required/);
+  });
+
+  it.each([
+    ['not base64', `${'!'.repeat(43)}=`],
+    ['31 bytes', Buffer.alloc(31, 7).toString('base64')],
+    ['33 bytes', Buffer.alloc(33, 7).toString('base64')],
+  ])('rejects a CREDENTIALS_KEY that is %s, without the value', (_, value) => {
+    let message = '';
+    try {
+      loadEnv({ ...valid, CREDENTIALS_KEY: value });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain('CREDENTIALS_KEY must be 32 bytes in base64');
+    expect(message).not.toContain(value);
+  });
+
+  it('accepts a CREDENTIALS_KEY of 32 bytes', () => {
+    expect(loadEnv(valid).CREDENTIALS_KEY).toBe(KEY);
   });
 
   it('rejects an invalid PORT', () => {

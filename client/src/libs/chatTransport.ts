@@ -1,5 +1,10 @@
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import type { AssistantMetadata, ChatRequestBody, UserMetadata } from '@ai-chatbot/shared';
+import type {
+  ApprovalRequestBody,
+  AssistantMetadata,
+  ChatRequestBody,
+  UserMetadata,
+} from '@ai-chatbot/shared';
 import { API_URL, redirectToLogin, refreshOnce } from './api';
 
 /**
@@ -31,6 +36,16 @@ export const fetchWithRefresh: typeof fetch = async (input, init) => {
 export class NotSentError extends Error {}
 
 /**
+ * What a request does with the last answer, as `metadata` of `sendMessage` or `regenerate`:
+ * decide about the calls it waits with, or write it again (`continues`: go on with it). The
+ * version is the one the user was looking at.
+ */
+export type AnswerRequest =
+  | ({ kind: 'approve' } & Pick<ApprovalRequestBody, 'messageId' | 'version' | 'decisions'>)
+  | ({ kind: 'again' } & Required<Pick<ChatRequestBody, 'answerId' | 'answerVersion'>> &
+      Pick<ChatRequestBody, 'continues'>);
+
+/**
  * Transport for `useChat`. The server loads the history itself, so the request
  * carries only the newest user message (none when regenerating) — never the
  * `messages` array (design §5.4, FR-04).
@@ -49,10 +64,11 @@ export function createChatTransport(opts: {
    */
   ready?(): Promise<boolean>;
   /**
-   * Edit: the sent message a submit replaces, and the messages after it that go with it.
+   * Edit: the sent message a submit replaces, the messages after it that go with it, and the
+   * versions of the answers among them that used tools.
    * Until `onAccepted`; null for a plain send.
    */
-  getEdit(): { target: string; removes: string[] } | null;
+  getEdit(): { target: string; removes: string[]; versions?: Record<string, string> } | null;
   /** The server took the request (HTTP 200): the message is stored, the answer is on its way. */
   onAccepted?(): void;
 }): DefaultChatTransport<ChatMessage> {
@@ -64,19 +80,36 @@ export function createChatTransport(opts: {
       if (res.ok) opts.onAccepted?.();
       return res;
     },
-    prepareSendMessagesRequest: async ({ messages, trigger }) => {
+    prepareSendMessagesRequest: async ({ messages, trigger, requestMetadata }) => {
       if (opts.ready && !(await opts.ready())) throw new NotSentError();
+      const request = requestMetadata as AnswerRequest | undefined;
+      if (request?.kind === 'approve') {
+        const { messageId, version, decisions } = request;
+        const body: ApprovalRequestBody = {
+          conversationId: opts.conversationId,
+          messageId,
+          version,
+          decisions,
+        };
+        return { api: `${API_URL}/chat/approvals`, body };
+      }
       const body: ChatRequestBody = {
         conversationId: opts.conversationId,
         isNew: opts.isNew(),
         modelId: opts.getModelId(),
-        trigger,
+        // Going on is a submit without a message to useChat, which would drop the answer else.
+        trigger: request ? 'regenerate-message' : trigger,
       };
+      if (request) {
+        body.answerId = request.answerId;
+        body.answerVersion = request.answerVersion;
+        if (request.continues) body.continues = true;
+      }
       if (body.isNew && opts.projectId) body.projectId = opts.projectId;
       const pluginsOff = body.isNew ? opts.getPluginsOff?.() : undefined;
       if (pluginsOff?.length) body.pluginsOff = pluginsOff;
       const last = messages[messages.length - 1];
-      if (trigger === 'submit-message' && last?.role === 'user') {
+      if (body.trigger === 'submit-message' && last?.role === 'user') {
         body.message = {
           id: last.id,
           role: 'user',
@@ -91,6 +124,9 @@ export function createChatTransport(opts: {
         if (edit) {
           body.replaceFrom = edit.target;
           body.removes = edit.removes;
+          if (edit.versions && Object.keys(edit.versions).length > 0) {
+            body.versions = edit.versions;
+          }
           if (skillFrom === edit.target) body.keepSkill = true;
         }
       }

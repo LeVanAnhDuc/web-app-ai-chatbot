@@ -17,13 +17,15 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { makeTitle, type ModelInfo } from '@ai-chatbot/shared';
+import { answerVersion, makeTitle, type ModelInfo } from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/contexts/TopBarSlot';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/libs/api';
 import { getMessages } from '@/requests/conversations';
+import { anyWaits, declineWaiting, versionsOf } from '../../libs/answerState';
 import { markChanged, wasChangedHere } from '../../libs/changedConversations';
-import { chatErrorCode, usedUpModelIds, type ChatErrorCode } from '../../libs/chatErrors';
+import { chatErrorCode, isRefusal, usedUpModelIds } from '../../libs/chatErrors';
+import { LiveState, type LastRequest, type PendingEdit, type SentText } from '../../libs/liveState';
 import { registerChatStop } from '@/libs/chatStops';
 import {
   chatErrorStatus,
@@ -47,6 +49,7 @@ import { skillsKey } from '@/constants/queryKeys';
 import { useUsageToday } from '@/hooks/useUsage';
 import { usageTodayKey } from '@/constants/queryKeys';
 import { useAppsMenuItem } from '../../hooks/useAppsMenuItem';
+import { useAnswerRequests } from '../../hooks/useAnswerRequests';
 import { useCompare, type CompareFailure, type CompareQuestion } from '../../hooks/useCompare';
 import { useConversationTitle } from '@/hooks/useConversationTitle';
 import { useMounted } from '../../hooks/useMounted';
@@ -79,145 +82,12 @@ export interface ChatViewProps {
   onStreamEnd?(id: string): void;
 }
 
-/** What a user message says and the skill it calls, kept until the server has it. */
-interface SentText {
-  id: string;
-  text: string;
-  metadata?: ChatMessage['metadata'];
-}
-
-/** An edit the server has not accepted yet: every send still has to name what it replaces. */
-interface PendingEdit {
-  target: string;
-  /**
-   * Every message after the target the user knew of when editing, stored or not. Retries
-   * keep it: the server deletes nothing that is not listed (invariant 19).
-   */
-  removes: string[];
-  /** The edited message, then any typed after it while the edit was unconfirmed. */
-  sent: SentText[];
-  /** Unconfirmed texts the edit takes off the screen: given back if it does not happen. */
-  dropped: SentText[];
-  /** An attempt ended without an answer from the server, so it may have gone through. */
-  uncertain: boolean;
-  /** The server turned the first attempt down, or never got it: nothing was deleted. */
-  refused: ChatErrorCode | 'NOT_SENT' | null;
-  /** The models a QUOTA_EXCEEDED refusal named. */
-  usedUp: string[];
-}
-
 /** The two chosen models, always different; null when there are not two to choose from. */
 function pairOf(ids: [string, string], models: ModelInfo[]): [ModelInfo, ModelInfo] | null {
   const first = models.find((m) => m.id === ids[0]) ?? models.find((m) => m.id !== ids[1]);
   const second =
     models.find((m) => m.id === ids[1] && m !== first) ?? models.find((m) => m !== first);
   return first && second ? [first, second] : null;
-}
-
-/** Latest values the (build-once) transport and the useChat callbacks need to see. */
-class LiveState {
-  modelId = '';
-  /** The model in the newest request; `modelId` follows the picker, also during a turn. */
-  askedModelId = '';
-  hooks: Pick<ChatViewProps, 'onConversationActivity' | 'onStreamEnd'> = {};
-  private snapshot: ChatMessage[] | null = null;
-  private urlSynced = false;
-  private accepted = false;
-  private pendingActivity: { id: string; title: string } | null = null;
-  private pendingEdit: PendingEdit | null = null;
-  private sendingId: string | null = null;
-
-  constructor(
-    public isNew: boolean,
-    private readonly inProject: boolean,
-    private readonly startedNew: boolean = isNew,
-  ) {}
-
-  sync(modelId: string, hooks: LiveState['hooks']): void {
-    this.modelId = modelId;
-    this.hooks = hooks;
-  }
-
-  /** The model for a request that is being built. */
-  askModel(): string {
-    this.askedModelId = this.modelId;
-    return this.askedModelId;
-  }
-
-  /**
-   * The server answered 200 and started the stream, so the conversation exists. Never
-   * called for a failed request: a first send that failed before the server stored
-   * anything must be retried as new (isNew:false would 404). Staying `isNew` too long
-   * is safe, the server accepts isNew:true for a conversation the user already owns.
-   * Also the moment a new chat's URL becomes /c/<id>: a failed first send leaves it at /.
-   */
-  markAccepted(id: string): void {
-    this.isNew = false;
-    this.accepted = true;
-    // Part 3 hears about a send only now: a rejected one never reaches the history list.
-    const activity = this.pendingActivity;
-    this.pendingActivity = null;
-    if (activity) this.hooks.onConversationActivity?.(activity);
-    if (this.startedNew && !this.urlSynced) {
-      this.urlSynced = true;
-      // Not a navigation: the App Router follows the native history call and this
-      // component stays mounted, so useChat keeps its state and the stream. A project page
-      // keeps its own entry: "back" returns to it.
-      const url = `/c/${id}`;
-      if (this.inProject) window.history.pushState(null, '', url);
-      else window.history.replaceState(null, '', url);
-    }
-  }
-
-  /** A send waiting for the server to accept it; replaced by the next send. */
-  queueActivity(activity: { id: string; title: string }): void {
-    this.pendingActivity = activity;
-  }
-
-  get edit(): PendingEdit | null {
-    return this.pendingEdit;
-  }
-
-  setEdit(edit: PendingEdit | null): void {
-    this.pendingEdit = edit;
-  }
-
-  /** Classifies a request that failed or was stopped while an edit was waiting. */
-  failEdit(refused: PendingEdit['refused'], usedUp: string[] = []): void {
-    if (!this.pendingEdit) return;
-    if (refused !== null && !this.pendingEdit.uncertain) {
-      this.pendingEdit.refused = refused;
-      this.pendingEdit.usedUp = usedUp;
-    } else this.pendingEdit.uncertain = true;
-  }
-
-  /** The user message now on its way; null for a regenerate. */
-  setSending(messageId: string | null): void {
-    this.sendingId = messageId;
-  }
-
-  /** The message that was on its way, once: null when the server already accepted it. */
-  takeSending(): string | null {
-    const messageId = this.sendingId;
-    this.sendingId = null;
-    return messageId;
-  }
-
-  /** Messages as they were before a regenerate started, to restore if it fails. */
-  keepSnapshot(messages: ChatMessage[] | null): void {
-    this.snapshot = messages;
-  }
-
-  /** The kept messages, once; null when there is nothing to restore. */
-  takeSnapshot(): ChatMessage[] | null {
-    const kept = this.snapshot;
-    this.snapshot = null;
-    return kept;
-  }
-
-  get hasBeenAccepted(): boolean {
-    return this.accepted;
-  }
 }
 
 export function ChatView({
@@ -351,6 +221,7 @@ export function ChatView({
       ready,
       getEdit: () => live.edit,
       onAccepted: () => {
+        live.markTaken();
         live.setEdit(null);
         setExists(true);
         confirmSent();
@@ -364,6 +235,7 @@ export function ChatView({
       messages: initialMessages,
       transport,
       onError: (e) => {
+        live.markFailed(chatErrorCode(e));
         if (e instanceof NotSentError) {
           // An earlier attempt of this edit may have gone through: that stays open.
           if (live.edit && !live.edit.uncertain) live.failEdit('NOT_SENT');
@@ -379,17 +251,15 @@ export function ChatView({
           const http = chatErrorStatus(e);
           const code = chatErrorCode(e);
           if (http === 404) setStaleEdit(e);
-          const refused =
-            http === 400 || (http === 409 && code === 'CHAT_BUSY') || code === 'QUOTA_EXCEEDED';
-          live.failEdit(refused ? code : null, usedUp);
+          live.failEdit(isRefusal(e) ? code : null, usedUp);
         }
       },
       // ai 7 also calls onFinish for failed requests and aborts (flags say which).
-      onFinish: ({ isError, isAbort }) => {
+      onFinish: ({ message, isError, isAbort }) => {
         if (isAbort) live.failEdit(null);
         settleSent();
         if (!isError && !isAbort) live.markAccepted(id);
-        if (!isError) live.keepSnapshot(null);
+        live.endAnswer(message, { isError, isAbort });
         // A request that failed before streaming changed nothing on the server.
         if (live.hasBeenAccepted || isAbort) live.hooks.onStreamEnd?.(id);
       },
@@ -475,19 +345,62 @@ export function ChatView({
   // If loading the stored answer fails, the normal error panel (with retry) takes over.
   // The same goes for an edit whose target is gone (the 404 is about that message, so look
   // at what is stored before saying the whole conversation is gone) and for one made on
-  // out-of-date messages (CONVERSATION_CHANGED, nothing deleted).
+  // out-of-date messages (CONVERSATION_CHANGED, nothing deleted), and for an answer that was
+  // approved elsewhere (APPROVAL_GONE) or wrote without this page knowing (ANSWER_HAS_WRITES).
   const [reloadFailure, setReloadFailure] = useState<{ error: unknown; gone: boolean } | null>(
     null,
   );
   const reloadFailed = reloadFailure !== null && reloadFailure.error === error;
   const targetGone = error !== undefined && staleEdit === error;
-  const conflict = error !== undefined && chatErrorCode(error) === 'CONVERSATION_CHANGED';
+  const conflict =
+    error !== undefined &&
+    ['CONVERSATION_CHANGED', 'APPROVAL_GONE', 'ANSWER_HAS_WRITES'].includes(chatErrorCode(error));
   // Compared in another tab: the pair has to be on screen before anything else can be asked.
   const pickFirst = error !== undefined && chatErrorCode(error) === 'COMPARE_PENDING';
   const reloading =
     error !== undefined &&
     (chatErrorCode(error) === 'CHAT_DUPLICATE' || targetGone || conflict || pickFirst) &&
     !reloadFailed;
+
+  const titledBySend = useRef(false);
+  // A comparison that was turned down and dealt with: it ended without an answer or an error.
+  const [turnedDown, setTurnedDown] = useState(false);
+
+  /** `messageId`: the user message to confirm; null when it is already stored. */
+  function startRequest(messageId: string | null, request: LastRequest | null) {
+    switching.current = null;
+    setPickerOpen(false);
+    setTurnedDown(false);
+    setAskedModelId(null);
+    live.startRequest(request);
+    live.setSending(messageId);
+    // Before any answer: a request whose response is lost may still have been stored.
+    markChanged(id);
+  }
+
+  /** What every new question does to the screen, before it is sent. */
+  function beginQuestion(text: string) {
+    const chatTitle = title ?? makeTitle(text);
+    titledBySend.current = title === null;
+    if (title === null) setTitle(chatTitle);
+    live.keepSnapshot(null);
+    setStopped(false);
+    setFailedModelId(null);
+    setEditing(null);
+    compare.clear();
+    live.queueActivity({ id, title: chatTitle });
+  }
+
+  /** Resolves once the answer has ended, one way or another. */
+  function submit(text: string, metadata?: ChatMessage['metadata']): Promise<void> {
+    beginQuestion(text);
+    const messageId = generateId();
+    startRequest(messageId, { added: { id: messageId, text, metadata } });
+    live.edit?.sent.push({ id: messageId, text, metadata });
+    // `parts` rather than `text`: the message then joins the list in this very tick, so an
+    // edit of the first message never shows an empty chat in between.
+    return sendMessage({ id: messageId, role: 'user', parts: [{ type: 'text', text }], metadata });
+  }
 
   /** Unsent texts go back to the composer, with the skill of the first one that calls any. */
   function giveBack(texts: SentText[]): void {
@@ -565,6 +478,7 @@ export function ChatView({
         clearError();
         if (edit) void recoverTexts(res.messages, edit);
         else if (pickFirst) returnUnsent(res.messages);
+        else if (conflict) toast(t('changedElsewhere'));
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -573,12 +487,11 @@ export function ChatView({
     return () => {
       cancelled = true;
     };
-  }, [reloading, error, pickFirst, id, live, clearError]);
+  }, [reloading, error, pickFirst, conflict, id, live, clearError, t]);
 
   // SKILL_NOT_FOUND: the skill was deleted since the list was loaded, and the server stored
   // nothing. Take the message back into the box instead of leaving one that cannot be retried.
   const skillGone = error !== undefined && chatErrorCode(error) === 'SKILL_NOT_FOUND';
-  const titledBySend = useRef(false);
   const takeBackUnsent = useEffectEvent(() => {
     const last = messages.at(-1);
     if (last?.role === 'user') {
@@ -603,11 +516,8 @@ export function ChatView({
   // Not sent, because a project setting or an app switch it had to wait for could not be saved
   // (a toast said so). A new message goes back into the box; anything else is left as it was before.
   const notSent = error instanceof NotSentError;
-  // The message `submit` just added, or whether a repeated request had no answer to replace.
-  const lastRequest = useRef<{ added: SentText } | { unanswered: boolean } | null>(null);
   const undoUnsent = useEffectEvent(() => {
-    const request = lastRequest.current;
-    const { edit } = live;
+    const { request, edit } = live;
     clearError();
     // The first attempt of an edit: submitEdit puts everything back, with its box.
     if (edit?.refused) return;
@@ -630,9 +540,16 @@ export function ChatView({
   // Browser back/forward shows this page with the messages it first had. Skipped once
   // something else happened here: the server checks an edit made on old messages anyway.
   const takeIfNewer = useEffectEvent((page: MessagePage) => {
-    // A pick changes no id, only which of the two answers counts.
-    const end = (list: ChatMessage[]) =>
-      `${list.at(-1)?.id}|${list.at(-1)?.metadata?.compare?.picked}`;
+    // A pick changes no id, only which of the two answers counts; an answer also goes on
+    // under its id.
+    const end = (list: ChatMessage[]) => {
+      const last = list.at(-1);
+      if (!last) return '';
+      const { compare, status } = last.metadata ?? {};
+      return [last.id, compare?.picked, status, answerVersion(last.parts), messageText(last)].join(
+        '|',
+      );
+    };
     if (busy || editing || end(messages) !== end(initialMessages)) return;
     if (end(page.messages) !== end(messages)) takeStored(page);
   });
@@ -649,12 +566,38 @@ export function ChatView({
     };
   }, [id, isNew]);
 
+  const requests = useAnswerRequests({
+    live,
+    chat: { messages, setMessages, sendMessage, regenerate, stop, clearError },
+    running: status === 'submitted' || status === 'streaming' || compareRunning,
+    error: reloading || skillGone || notSent ? undefined : error,
+    modelId: selected?.id ?? null,
+    isUnsaved: (messageId) => unsaved.has(messageId),
+    onStart: (messageId, request) => {
+      compare.clear();
+      setEditing(null);
+      setStopped(false);
+      setFailedModelId(null);
+      startRequest(messageId, request);
+    },
+    onAsked: setAskedModelId,
+    onDecided: focusComposer, // the button is gone
+    onStopped: (known) => (known ? setStopped(true) : setTurnedDown(true)),
+    onRefused: (refusal, texts) => {
+      sayRefused(refusal);
+      giveBack(texts);
+    },
+    onNotStored: (texts) => {
+      toast(t('putBack'));
+      giveBack(texts);
+    },
+    loadStored,
+  });
+  const { approvals, busy, retry } = requests;
+
   // Announce completion once instead of per token (the reply text is not a live region).
-  const busy = status === 'submitted' || status === 'streaming' || compareRunning;
   const [wasBusy, setWasBusy] = useState(false);
   const [announcement, setAnnouncement] = useState('');
-  // A comparison that was turned down and dealt with: it ended without an answer or an error.
-  const [turnedDown, setTurnedDown] = useState(false);
   if (busy !== wasBusy) {
     setWasBusy(busy);
     setAnnouncement(
@@ -682,42 +625,6 @@ export function ChatView({
   }
 
   const canSend = !busy && selected !== null;
-
-  /** `messageId`: the user message to confirm; null when it is already stored. */
-  function startRequest(messageId: string | null) {
-    switching.current = null;
-    setPickerOpen(false);
-    setTurnedDown(false);
-    setAskedModelId(null);
-    live.setSending(messageId);
-    // Before any answer: a request whose response is lost may still have been stored.
-    markChanged(id);
-  }
-
-  /** What every new question does to the screen, before it is sent. */
-  function beginQuestion(text: string) {
-    const chatTitle = title ?? makeTitle(text);
-    titledBySend.current = title === null;
-    if (title === null) setTitle(chatTitle);
-    live.keepSnapshot(null);
-    setStopped(false);
-    setFailedModelId(null);
-    setEditing(null);
-    compare.clear();
-    live.queueActivity({ id, title: chatTitle });
-  }
-
-  /** Resolves once the answer has ended, one way or another. */
-  function submit(text: string, metadata?: ChatMessage['metadata']): Promise<void> {
-    beginQuestion(text);
-    const messageId = generateId();
-    startRequest(messageId);
-    live.edit?.sent.push({ id: messageId, text, metadata });
-    lastRequest.current = { added: { id: messageId, text, metadata } };
-    // `parts` rather than `text`: the message then joins the list in this very tick, so an
-    // edit of the first message never shows an empty chat in between.
-    return sendMessage({ id: messageId, role: 'user', parts: [{ type: 'text', text }], metadata });
-  }
 
   function send(text: string, skill: SkillRef | null = null) {
     const clean = text.trim();
@@ -747,22 +654,32 @@ export function ChatView({
    */
   async function askBoth(question: CompareQuestion, again = false) {
     const { message } = question;
-    startRequest(message.id);
+    startRequest(message.id, null);
     let accepted = false; // of this attempt
+    let dealtWith = false;
+    const overBox = anyWaits(messages);
     const stopped = await compare.ask(question, live.isNew, {
       onAccepted: () => {
         accepted = true;
+        setMessages(declineWaiting);
         setExists(true);
         confirmSent();
         live.markAccepted(id);
       },
       onReady: (answers) => setMessages((now) => [...now, ...answers]),
-      onRefused: (refusal) => {
+      onRefused: async (refusal) => {
         setTurnedDown(true);
-        return comparisonRefused(question, refusal, again);
+        const outcome = await comparisonRefused(question, refusal, again);
+        dealtWith = outcome === true;
+        return outcome;
       },
     });
     settleSent();
+    if (overBox && !accepted && !dealtWith) {
+      // Whether the calls that wait were declined is not known.
+      const text = { id: message.id, text: messageText(message), metadata: message.metadata };
+      if (await requests.readAgain([text])) compare.clear();
+    }
     // Stopped before the server answered: it may have stored the question all the same.
     if (accepted || stopped) live.hooks.onStreamEnd?.(id);
   }
@@ -804,6 +721,11 @@ export function ChatView({
       setGone(true);
       return true;
     }
+    if (code === 'CHAT_BUSY' && !again && anyWaits(messages)) {
+      sayRefused(refusal);
+      takeOff(text); // the boxes are back
+      return true;
+    }
     if (code !== 'COMPARE_PENDING' && code !== 'CHAT_DUPLICATE') return { code, stopped: false };
     const stored = await loadStored();
     if (stored === null) return { code: 'NETWORK', stopped: false };
@@ -814,6 +736,12 @@ export function ChatView({
       giveBack([text]);
     }
     return true;
+  }
+
+  function sayRefused(refusal: unknown) {
+    const code = chatErrorCode(refusal);
+    if (code === 'QUOTA_EXCEEDED') toastUsedUp(usedUpModelIds(refusal, [live.askedModelId]));
+    else toast.error(tErrors(code, { provider: '' }));
   }
 
   function toastUsedUp(modelIds: string[]) {
@@ -833,15 +761,18 @@ export function ChatView({
     giveBack([question]);
   }
 
-  /** Replaces what is shown by what is stored; null when that could not be read, or for nobody. */
-  async function loadStored(): Promise<ChatMessage[] | null> {
+  /**
+   * Replaces what is shown by what is stored; null when that could not be read, or for nobody:
+   * the page was left, or the caller gave up and the user may have gone on.
+   */
+  async function loadStored(gaveUp?: AbortSignal): Promise<ChatMessage[] | null> {
     try {
       const page = await readStored();
-      if (!mounted.current) return null;
+      if (!mounted.current || gaveUp?.aborted) return null;
       showStored(page);
       return page.messages;
     } catch (err) {
-      if (!(err instanceof ApiError && err.status === 404)) return null;
+      if (gaveUp?.aborted || !(err instanceof ApiError && err.status === 404)) return null;
       setGone(true);
       return [];
     }
@@ -889,6 +820,8 @@ export function ChatView({
         // An unconfirmed edit took these off the screen; the server may still have them.
         ...(previous ? [previous.target, ...previous.removes] : []),
       ],
+      // What was seen first counts, as in `removes`.
+      versions: { ...versionsOf(later), ...previous?.versions },
       sent: [],
       dropped: [
         ...(previous?.dropped ?? []),
@@ -918,70 +851,6 @@ export function ChatView({
     if (edit.refused === 'QUOTA_EXCEEDED') toastUsedUp(edit.usedUp);
     // NOT_SENT: the setting that could not be saved already has its own toast.
     else if (edit.refused !== 'NOT_SENT') toast.error(tErrors(edit.refused, { provider: '' }));
-  }
-
-  function regenerateLast() {
-    if (!canSend) return;
-    const last = messages.at(-1);
-    // Never confirmed by the server: its last message may still be an earlier answer, which a
-    // request for a new answer would replace. Send the message (or the edit) again instead.
-    if (last?.role === 'user' && (live.edit || unsaved.has(last.id))) return resend(last);
-    live.keepSnapshot(messages);
-    compare.clear();
-    startRequest(null);
-    lastRequest.current = { unanswered: last?.role === 'user' };
-    setEditing(null);
-    setStopped(false);
-    setFailedModelId(null);
-    // Of a pair both answers go: useChat drops everything from this message on.
-    const pair = last?.metadata?.compare?.id;
-    const from = pair ? messages.find((m) => m.metadata?.compare?.id === pair) : last;
-    void regenerate(from?.role === 'assistant' ? { messageId: from.id } : undefined);
-  }
-
-  /**
-   * The server may not have stored it (failed first send): send the same message again
-   * under the same id, so a stored copy is reused instead of duplicated.
-   */
-  function resend(message: ChatMessage) {
-    setStopped(false);
-    setFailedModelId(null);
-    setEditing(null);
-    compare.clear();
-    startRequest(message.id);
-    lastRequest.current = { unanswered: true };
-    void sendMessage({
-      text: messageText(message),
-      messageId: message.id,
-      metadata: message.metadata,
-    });
-  }
-
-  function retry() {
-    const last = messages.at(-1);
-    if (!canSend || !last) return;
-    if (last.role === 'user') {
-      resend(last);
-    } else {
-      regenerateLast();
-    }
-  }
-
-  async function stopAnswer() {
-    if (compareRunning) {
-      compare.stop();
-      return;
-    }
-    const last = messages.at(-1);
-    const kept = live.takeSnapshot();
-    // Nothing of the new reply was received yet: the server keeps the old answer (it only
-    // replaces it with a stopped reply that has text), so put it back instead of showing
-    // an empty reply labelled "Đã dừng".
-    const nothingReceived = last === undefined || last.role === 'user' || messageText(last) === '';
-    const restorable = kept !== null && kept.at(-1)?.role === 'assistant' && nothingReceived;
-    if (!restorable) setStopped(true);
-    await stop();
-    if (restorable) setMessages(kept);
   }
 
   /** "Gửi bằng model khác": open the picker, and resend once another model is picked. */
@@ -1101,7 +970,7 @@ export function ChatView({
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
   const failure =
-    error && !reloading && !skillGone && !notSent
+    error && !reloading && !skillGone && !notSent && !requests.settling
       ? {
           code: chatErrorCode(error),
           provider: failedModel ? tProviders(failedModel.provider) : '',
@@ -1154,7 +1023,7 @@ export function ChatView({
           topBarSlot,
         )}
       <div role="status" className="sr-only">
-        {announcement}
+        {approvals.notice || (approvals.waits ? '' : announcement)}
       </div>
       {atHome ? (
         home.above
@@ -1187,10 +1056,11 @@ export function ChatView({
           models={models}
           selected={selected}
           asked={models.find((m) => m.id === askedModelId) ?? selected}
-          status={status}
+          // Still busy with the last request: what is stored is being read.
+          status={requests.settling ? 'submitted' : status}
           stopped={stopped}
           failure={failure}
-          onRegenerate={regenerateLast}
+          onRegenerate={requests.regenerateLast}
           onRetry={retry}
           onSwitchModel={
             failure?.code === 'QUOTA_EXCEEDED' && models.length < 2
@@ -1211,6 +1081,7 @@ export function ChatView({
             onPick: (answer) => void pickAnswer(answer),
             onRetry: retryCompare,
           }}
+          approvals={approvals}
           unanswered={unanswered}
         />
       )}
@@ -1223,10 +1094,11 @@ export function ChatView({
         <Composer
           ref={composer}
           onSend={send}
-          onStop={() => void stopAnswer()}
+          onStop={() => (compareRunning ? compare.stop() : void requests.stopAnswer())}
           streaming={busy}
           disabled={selected === null}
           locked={compareRunning || waitingForPick ? t('pickFirst') : null}
+          note={approvals.waits ? t('approval.elsewise') : null}
           belowSlot={picker}
           menuItems={[
             {

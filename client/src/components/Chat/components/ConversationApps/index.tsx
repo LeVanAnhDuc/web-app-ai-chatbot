@@ -1,6 +1,7 @@
 'use client';
 
-import { PlusIcon } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ExternalLinkIcon, PlusIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import {
@@ -9,16 +10,18 @@ import {
   DropdownMenuSwitchItem,
 } from '@/components/ui/dropdown-menu';
 import { PluginTile } from '@/components/PluginTile';
+import { installedKey } from '@/constants/queryKeys';
 import type { useConversationPlugins } from '@/hooks/useConversationPlugins';
 
 export type ConversationAppsProps = Pick<
   ReturnType<typeof useConversationPlugins>,
-  'plugins' | 'anyInstalled' | 'failed' | 'retry' | 'off' | 'setOff'
+  'plugins' | 'lost' | 'anyInstalled' | 'failed' | 'retry' | 'off' | 'setOff'
 >;
 
 /** The apps of one conversation, inside the "+" menu: a switch each, and the way to more. */
 export function ConversationApps({
   plugins,
+  lost,
   anyInstalled,
   failed,
   retry,
@@ -27,11 +30,12 @@ export function ConversationApps({
 }: ConversationAppsProps) {
   const t = useTranslations('plugins');
   const tChat = useTranslations('chat');
+  const qc = useQueryClient();
   const note = failed
     ? t('loadFailed')
     : !plugins
       ? t('loading')
-      : plugins.length === 0
+      : plugins.length + lost.length === 0
         ? t(anyInstalled ? 'noneUsable' : 'emptyInstalled')
         : null;
   return (
@@ -57,6 +61,27 @@ export function ConversationApps({
             <PluginTile name={name} size="sm" />
             <span className="min-w-0 truncate">{name}</span>
           </DropdownMenuSwitchItem>
+        ))}
+        {lost.map(({ id, name }) => (
+          <DropdownMenuItem
+            key={id}
+            asChild
+            // It may be connected again when this menu is next opened.
+            onSelect={() =>
+              void qc.invalidateQueries({ queryKey: installedKey, refetchType: 'none' })
+            }
+          >
+            {/* A new tab: the text in the box stays. */}
+            <Link href={`/plugins/${id}`} target="_blank">
+              <PluginTile name={name} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{name}</span>{' '}
+                <span className="text-destructive block text-xs">{t('lost')}</span>{' '}
+                <span className="sr-only">{t('opensNewTab')}</span>
+              </span>
+              <ExternalLinkIcon aria-hidden="true" />
+            </Link>
+          </DropdownMenuItem>
         ))}
       </div>
       <DropdownMenuSeparator className="shrink-0" />

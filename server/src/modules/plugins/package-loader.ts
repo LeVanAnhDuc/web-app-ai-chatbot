@@ -23,8 +23,6 @@ export const MARKETPLACE_DIR = fileURLToPath(
 
 const text = z.string().min(1);
 
-// Login and non-read tools are part of the format but have nothing to run them
-// yet, so a package that needs them is refused instead of half working.
 const schema = z.strictObject({
   // Tool names start with it, and some providers want a letter there.
   id: z.string().regex(/^[a-z][a-z0-9-]{0,19}$/),
@@ -33,18 +31,14 @@ const schema = z.strictObject({
   description: text,
   about: text,
   url: z.url({ protocol: /^https$/ }),
-  auth: z
-    .enum(['none', 'oauth'])
-    .refine((auth) => auth === 'none', 'oauth is not supported yet'),
+  auth: z.enum(['none', 'oauth']),
   authOrigins: z.array(z.url({ protocol: /^https$/ })),
   tools: z
     .array(
       z.strictObject({
         name: text,
         label: text,
-        access: z
-          .enum(['read', 'write', 'delete'])
-          .refine((access) => access === 'read', 'only read is supported yet'),
+        access: z.enum(['read', 'write', 'delete']),
       }),
     )
     .min(1)
@@ -59,6 +53,10 @@ export function parsePackage(folder: string, raw: unknown): PluginPackage {
     .refine((pkg) => pkg.id === folder, {
       path: ['id'],
       message: 'must equal the folder name',
+    })
+    .refine((pkg) => pkg.auth === 'none' || pkg.authOrigins.length > 0, {
+      path: ['authOrigins'],
+      message: 'oauth needs at least one',
     })
     .safeParse(raw);
   if (!result.success) {
