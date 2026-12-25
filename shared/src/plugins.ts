@@ -1,5 +1,9 @@
 /** Apps one account may have installed. */
 export const PLUGINS_MAX = 20;
+/** Tools an app added by its address may have. */
+export const CUSTOM_TOOLS_MAX = 40;
+/** The name the user gives such an app, in code points after `cleanText`. */
+export const CUSTOM_NAME_MAX = 60;
 /** Tools of all apps together that one turn may offer to the model. */
 export const TURN_TOOLS_MAX = 64;
 
@@ -19,6 +23,8 @@ export interface PluginToolInfo {
   name: string;
   label: string;
   access: 'read' | 'write' | 'delete';
+  /** An app added by its address claims this only reads. Shown as a claim, never a right. */
+  declaredReadOnly?: true;
 }
 
 /** One package of the marketplace, as seen by one user. */
@@ -37,6 +43,7 @@ export interface CatalogPlugin {
 
 export interface InstalledPlugin {
   id: string;
+  /** Null for an app the user added by its address. */
   catalogId: string | null;
   name: string;
   description: string;

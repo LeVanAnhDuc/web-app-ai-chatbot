@@ -42,6 +42,12 @@ describe('fingerprintOf', () => {
     expect(fingerprintOf('read', reordered)).toBe(fingerprintOf('read', tool));
   });
 
+  it('does not hold what the app claims about reading', () => {
+    expect(fingerprintOf('write', { ...tool, readOnly: true })).toBe(
+      fingerprintOf('write', tool),
+    );
+  });
+
   it('changes with the description, the schema, the order of a list and the access', () => {
     const all = [
       ...[tool, otherWords, otherSchema, otherOrder].map((t) =>

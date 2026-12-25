@@ -167,6 +167,63 @@ describe('McpClientService.listTools', () => {
     ]);
   });
 
+  it('joins the pages of an app', async () => {
+    const names = ['a', 'b', 'c', 'd', 'e'];
+    fake.setTools(names.map((name) => tool(name, () => '')));
+    fake.setPageSize(2);
+
+    const listed = await service().listTools({ url: fake.url });
+
+    expect(listed.map(({ name }) => name)).toEqual(names);
+  });
+
+  it('asks for 10 pages, not for an 11th', async () => {
+    fake.setTools(
+      Array.from({ length: 11 }, (_, i) => tool(`t${i}`, () => '')),
+    );
+    fake.setPageSize(1);
+
+    expect(await service().listTools({ url: fake.url })).toHaveLength(10);
+    expect(fake.methods.filter((m) => m === 'tools/list')).toHaveLength(10);
+  });
+
+  it('keeps of the annotations only the claim to be read-only', async () => {
+    fake.setTools(
+      [
+        { readOnlyHint: true, title: 'T', destructiveHint: false },
+        { readOnlyHint: false },
+        { idempotentHint: true },
+      ].map((annotations, i) => ({ ...tool(`t${i}`, () => ''), annotations })),
+    );
+
+    const [reads, writes, silent] = await service().listTools({
+      url: fake.url,
+    });
+
+    expect(reads).toEqual({
+      name: 't0',
+      description: 'The t0 tool',
+      inputSchema: schema,
+      readOnly: true,
+    });
+    expect(writes).not.toHaveProperty('readOnly');
+    expect(silent).not.toHaveProperty('readOnly');
+  });
+
+  it('tells a 401 without a token as NEEDS_AUTH only when asked to', async () => {
+    fake.protect({ authServer: 'http://127.0.0.1:1', accepts: () => false });
+
+    await expect(
+      service().listTools({ url: fake.url, mayNeedLogin: true }),
+    ).rejects.toMatchObject({ code: 'NEEDS_AUTH' });
+    const asked = fake.methods.length;
+    await expect(service().listTools({ url: fake.url })).rejects.toMatchObject({
+      code: 'NOT_MCP',
+    });
+    // There is no other token to try, so neither asked twice.
+    expect(fake.methods).toHaveLength(2 * asked);
+  });
+
   it('gives TIMEOUT when the app never answers', async () => {
     const url = await listen(() => {});
 

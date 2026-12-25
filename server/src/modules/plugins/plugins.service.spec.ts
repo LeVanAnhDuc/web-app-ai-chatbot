@@ -2,6 +2,8 @@ import { Logger } from '@nestjs/common';
 import type { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { PluginCallError } from './mcp-client.service.js';
 import type { McpClientService } from './mcp-client.service.js';
+import { packageSource } from './app-source.js';
+import type { AppSource } from './app-source.js';
 import type { PluginPackage } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
 import type { PluginAuthService } from './plugin-auth.service.js';
@@ -41,7 +43,7 @@ function setup() {
     { find } as unknown as PackagesService,
     { listTools } as unknown as McpClientService,
     {
-      target: (_id: string, { url }: PluginPackage) => ({ url }),
+      target: (_id: string, { url }: AppSource) => ({ url }),
     } as unknown as PluginAuthService,
   );
   const warn = vi
@@ -49,7 +51,7 @@ function setup() {
     .mockImplementation(() => undefined);
   /** Asks for a refresh and lets it end. */
   const refresh = async (id = 'row') => {
-    service.refreshTools(id, pkg);
+    service.refreshTools(id, packageSource(pkg));
     await vi.advanceTimersByTimeAsync(0);
   };
   return { service, listTools, updateMany, findFirst, warn, refresh };

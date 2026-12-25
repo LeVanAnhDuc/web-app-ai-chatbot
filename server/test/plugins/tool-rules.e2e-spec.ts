@@ -16,6 +16,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { ToolSet } from 'ai';
 import type { InstalledPluginDetail, ToolRule } from '@ai-chatbot/shared';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
+import { packageSource } from '../../src/modules/plugins/app-source.js';
 import { PackagesService } from '../../src/modules/plugins/packages.service.js';
 import { PluginToolsService } from '../../src/modules/plugins/plugin-tools.service.js';
 import { PluginsService } from '../../src/modules/plugins/plugins.service.js';
@@ -80,7 +81,7 @@ describe.skipIf(!hasDb)('rights of tools (e2e)', () => {
       where: { id },
     });
     const pkg = app.get(PackagesService).find('alpha')!;
-    app.get(PluginsService).refreshTools(id, pkg);
+    app.get(PluginsService).refreshTools(id, packageSource(pkg));
     await vi.waitFor(async () => {
       const row = await prisma.userPlugin.findUniqueOrThrow({ where: { id } });
       expect(row.toolsAt).not.toEqual(toolsAt);

@@ -10,6 +10,8 @@ import { ENV } from '../../config/env.token.js';
 import type { Env } from '../../config/env.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
+import { packageSource } from './app-source.js';
+import type { AppSource } from './app-source.js';
 import { claimApp, fetchTools } from './installed-app.js';
 import { McpClientService, PluginCallError } from './mcp-client.service.js';
 import type { McpTarget } from './mcp-client.service.js';
@@ -22,7 +24,6 @@ import {
 } from './oauth-provider.js';
 import type { AppLogin, PendingLogin } from './oauth-provider.js';
 import { createOutboundFetch } from './outbound-fetch.js';
-import type { PluginPackage } from './package-loader.js';
 import { PackagesService } from './packages.service.js';
 import { SecretBox } from './secret-box.js';
 
@@ -39,9 +40,9 @@ const sha256 = (text: string) =>
 const needsAuth = () =>
   new PluginCallError('NEEDS_AUTH', 'the user has to log in to the app again');
 
-/** Where the requests about the login of a package may go. */
-const originsOf = (pkg: PluginPackage): ReadonlySet<string> =>
-  new Set([pkg.url, ...pkg.authOrigins].map((url) => new URL(url).origin));
+/** Where the requests about the login of an app may go. */
+const originsOf = ({ url, authOrigins }: AppSource): ReadonlySet<string> =>
+  new Set([url, ...(authOrigins ?? [])].map((u) => new URL(u).origin));
 
 /**
  * The logins of the users to their apps (ADR-0018). An access token leaves this
@@ -80,11 +81,11 @@ export class PluginAuthService {
   }
 
   /** How to call an installed app, with its login when it has one. */
-  target(pluginId: string, pkg: PluginPackage): McpTarget {
-    if (pkg.auth === 'none') return { url: pkg.url };
+  target(pluginId: string, source: AppSource): McpTarget {
+    if (source.auth === 'none') return { url: source.url };
     return {
-      url: pkg.url,
-      token: (rejected) => this.accessToken(pluginId, pkg, rejected),
+      url: source.url,
+      token: (rejected) => this.accessToken(pluginId, source, rejected),
     };
   }
 
@@ -94,20 +95,27 @@ export class PluginAuthService {
    * PLUGIN_UNREACHABLE, and a login the app already has stays as it is.
    */
   async begin(
-    pkg: PluginPackage,
+    source: AppSource,
     plugin: { id: string } | { userId: string },
   ): Promise<{ pluginId: string; authorizationUrl: string }> {
+    if (!source.authOrigins) {
+      throw new ApiException(502, { code: 'PLUGIN_AUTH_UNSUPPORTED' });
+    }
     const state = randomBytes(32).toString('base64url');
-    const provider = new BeginProvider(this.redirectUrl, originsOf(pkg), state);
+    const provider = new BeginProvider(
+      this.redirectUrl,
+      originsOf(source),
+      state,
+    );
     try {
       await auth(provider, {
-        serverUrl: pkg.url,
-        fetchFn: this.fetchFor(pkg, AbortSignal.timeout(AUTH_MS)),
+        serverUrl: source.url,
+        fetchFn: this.fetchFor(source, AbortSignal.timeout(AUTH_MS)),
       });
     } catch (error) {
       this.logFailure(
         'Starting a login',
-        pkg,
+        source,
         error instanceof ForeignOriginError ? 'FOREIGN_ORIGIN' : 'UNREACHABLE',
       );
       throw new ApiException(502, { code: 'PLUGIN_UNREACHABLE' });
@@ -119,7 +127,7 @@ export class PluginAuthService {
         id = plugin.id;
         if (!(await lockApp(tx, id))) throw notFound();
       } else {
-        id = (await claimApp(tx, plugin.userId, pkg)).id;
+        id = (await claimApp(tx, plugin.userId, source)).id;
       }
       const now = Date.now();
       await tx.pluginAuthFlow.deleteMany({
@@ -159,7 +167,7 @@ export class PluginAuthService {
    */
   async accessToken(
     pluginId: string,
-    pkg: PluginPackage,
+    source: AppSource,
     rejected?: string,
   ): Promise<string> {
     for (;;) {
@@ -169,7 +177,7 @@ export class PluginAuthService {
       // It may have begun before the app refused that token.
       if (token !== rejected) return token;
     }
-    const started = this.currentToken(pluginId, pkg, rejected).finally(() =>
+    const started = this.currentToken(pluginId, source, rejected).finally(() =>
       this.refreshing.delete(pluginId),
     );
     this.refreshing.set(pluginId, started);
@@ -182,19 +190,19 @@ export class PluginAuthService {
    */
   async refused(
     pluginId: string,
-    pkg: PluginPackage,
+    source: AppSource,
     token: string,
   ): Promise<void> {
     await this.refreshing.get(pluginId)?.catch(() => undefined);
     const { secret, login } = await this.read(pluginId);
     if (login?.tokens.access_token !== token) return;
     if (await this.forget(pluginId, secret)) {
-      this.revokeSealed(pluginId, pkg, secret);
+      this.revokeSealed(pluginId, source, secret);
     }
   }
 
   /** Forgets the token and every login in progress, then revokes in the background. */
-  async disconnect(pluginId: string, pkg: PluginPackage): Promise<void> {
+  async disconnect(pluginId: string, source: AppSource): Promise<void> {
     const secret = await this.prisma.$transaction(async (tx) => {
       await lockApp(tx, pluginId);
       await tx.pluginAuthFlow.deleteMany({ where: { pluginId } });
@@ -208,18 +216,18 @@ export class PluginAuthService {
       });
       return takeSecret(tx, pluginId);
     });
-    this.revokeSealed(pluginId, pkg, secret);
+    this.revokeSealed(pluginId, source, secret);
   }
 
   /** Deletes the app with its login, then revokes that. False when it was gone. */
-  async uninstall(pluginId: string, pkg: PluginPackage): Promise<boolean> {
+  async uninstall(pluginId: string, source: AppSource): Promise<boolean> {
     const { removed, secret } = await this.prisma.$transaction(async (tx) => {
       const found = await lockApp(tx, pluginId);
       const taken = await takeSecret(tx, pluginId);
       await tx.userPlugin.deleteMany({ where: { id: pluginId } });
       return { removed: found, secret: taken };
     });
-    this.revokeSealed(pluginId, pkg, secret);
+    this.revokeSealed(pluginId, source, secret);
     return removed;
   }
 
@@ -245,24 +253,25 @@ export class PluginAuthService {
     const { pluginId } = flow;
     if (input.error === 'access_denied') return { pluginId, result: 'denied' };
     const pkg = flow.catalogId ? this.packages.find(flow.catalogId) : null;
+    const source = pkg && packageSource(pkg);
     const pending = this.box.open<PendingLogin>(pluginId, flow.secret);
-    if (!pkg || !pending) return { pluginId, result: 'failed' };
+    if (!source || !pending) return { pluginId, result: 'failed' };
 
     const failure = await this.connect(
       pluginId,
-      pkg,
+      source,
       pending,
       input,
       disconnected,
     );
-    if (failure) this.logFailure('Login', pkg, failure);
+    if (failure) this.logFailure('Login', source, failure);
     return { pluginId, result: failure ? 'failed' : 'connected' };
   }
 
   /** Exchanges the code and stores what it gave. Undefined when it went well. */
   private async connect(
     pluginId: string,
-    pkg: PluginPackage,
+    source: AppSource,
     pending: PendingLogin,
     { code, iss, error }: { code?: string; iss?: string; error?: string },
     disconnected: ReadonlySet<string>,
@@ -270,15 +279,15 @@ export class PluginAuthService {
     if (error !== undefined || !code) return 'REFUSED';
     const provider = new FinishProvider(
       this.redirectUrl,
-      originsOf(pkg),
+      originsOf(source),
       pending,
     );
     try {
       await auth(provider, {
-        serverUrl: pkg.url,
+        serverUrl: source.url,
         authorizationCode: code,
         callbackIssuer: iss,
-        fetchFn: this.fetchFor(pkg, AbortSignal.timeout(AUTH_MS)),
+        fetchFn: this.fetchFor(source, AbortSignal.timeout(AUTH_MS)),
       });
     } catch {
       return 'EXCHANGE';
@@ -288,8 +297,8 @@ export class PluginAuthService {
     let stored = false;
     let replaced: string | undefined;
     try {
-      const tools = await fetchTools(this.mcp, pkg, {
-        url: pkg.url,
+      const tools = await fetchTools(this.mcp, source, {
+        url: source.url,
         token: async (rejected) => {
           if (rejected) throw needsAuth();
           return login.tokens.access_token;
@@ -317,22 +326,22 @@ export class PluginAuthService {
         return true;
       });
       if (!stored) return 'CANCELLED';
-      this.revokeSealed(pluginId, pkg, replaced);
+      this.revokeSealed(pluginId, source, replaced);
       return undefined;
     } finally {
-      if (!stored) this.revoke(pkg, login);
+      if (!stored) this.revoke(source, login);
     }
   }
 
   private async currentToken(
     pluginId: string,
-    pkg: PluginPackage,
+    source: AppSource,
     rejected: string | undefined,
   ): Promise<string> {
     const { secret, login } = await this.read(pluginId);
     if (login && isUsable(login, rejected)) return login.tokens.access_token;
 
-    const renewed = login && (await this.renew(pkg, login));
+    const renewed = login && (await this.renew(source, login));
     if (!renewed) {
       if (await this.forget(pluginId, secret)) throw needsAuth();
     } else {
@@ -342,7 +351,7 @@ export class PluginAuthService {
         data: { secret: this.box.seal(pluginId, renewed) },
       });
       if (count > 0) return renewed.tokens.access_token;
-      this.revoke(pkg, renewed);
+      this.revoke(source, renewed);
     }
     const now = await this.read(pluginId);
     if (!now.login) throw needsAuth();
@@ -363,22 +372,22 @@ export class PluginAuthService {
 
   /** Null when the auth server refused, which is final. */
   private async renew(
-    pkg: PluginPackage,
+    source: AppSource,
     login: AppLogin,
   ): Promise<AppLogin | null> {
     if (!login.tokens.refresh_token) return null;
     // The library does not tell a refusal it does not know from a server that is
     // down, so the answer itself is looked at.
     let refused = false;
-    const send = this.fetchFor(pkg, AbortSignal.timeout(AUTH_MS));
+    const send = this.fetchFor(source, AbortSignal.timeout(AUTH_MS));
     const provider = new RefreshProvider(
       this.redirectUrl,
-      originsOf(pkg),
+      originsOf(source),
       login,
     );
     try {
       await auth(provider, {
-        serverUrl: pkg.url,
+        serverUrl: source.url,
         fetchFn: async (input, init) => {
           const response = await send(input, init);
           if (isRefresh(init?.body)) refused = await isRefusal(response);
@@ -389,7 +398,11 @@ export class PluginAuthService {
       // Told apart below.
     }
     if (provider.login) return provider.login;
-    this.logFailure('Token refresh', pkg, refused ? 'REFUSED' : 'UNREACHABLE');
+    this.logFailure(
+      'Token refresh',
+      source,
+      refused ? 'REFUSED' : 'UNREACHABLE',
+    );
     if (refused) return null;
     throw new PluginCallError(
       'UNREACHABLE',
@@ -423,20 +436,20 @@ export class PluginAuthService {
 
   private revokeSealed(
     pluginId: string,
-    pkg: PluginPackage,
+    source: AppSource,
     secret: string | undefined,
   ): void {
     const login = secret && this.box.open<AppLogin>(pluginId, secret);
-    if (login) this.revoke(pkg, login);
+    if (login) this.revoke(source, login);
   }
 
   /** In the background, when the app has a way to do it. */
-  private revoke(pkg: PluginPackage, { client, tokens }: AppLogin): void {
-    const send = this.fetchFor(pkg, AbortSignal.timeout(REVOKE_MS));
+  private revoke(source: AppSource, { client, tokens }: AppLogin): void {
+    const send = this.fetchFor(source, AbortSignal.timeout(REVOKE_MS));
     const run = async () => {
       const endpoint = await findRevocationEndpoint(
         send,
-        client.authorization_server ?? pkg.url,
+        client.authorization_server ?? source.url,
       );
       if (!endpoint) return;
       const post = async (hint: 'refresh_token' | 'access_token') => {
@@ -457,13 +470,13 @@ export class PluginAuthService {
       await Promise.all([post('refresh_token'), post('access_token')]);
     };
     run().catch(() => {
-      this.logger.warn(`Revoking the login of ${pkg.id} failed`);
+      this.logger.warn(`Revoking the login of ${source.logName} failed`);
     });
   }
 
   /** The only way a request about a login leaves. */
-  private fetchFor(pkg: PluginPackage, signal: AbortSignal): typeof fetch {
-    const allowed = originsOf(pkg);
+  private fetchFor(source: AppSource, signal: AbortSignal): typeof fetch {
+    const allowed = originsOf(source);
     return async (input, init) => {
       assertOrigin(input instanceof Request ? input.url : input, allowed);
       return this.outbound(input, { ...init, signal });
@@ -471,8 +484,8 @@ export class PluginAuthService {
   }
 
   /** Logs ids and codes only (NFR-SEC-02). */
-  private logFailure(what: string, pkg: PluginPackage, code: string): void {
-    this.logger.warn(`${what} of ${pkg.id} failed: ${code}`);
+  private logFailure(what: string, source: AppSource, code: string): void {
+    this.logger.warn(`${what} of ${source.logName} failed: ${code}`);
   }
 }
 

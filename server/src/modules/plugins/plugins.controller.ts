@@ -82,10 +82,11 @@ export class PluginsController {
     @Body() body: InstallPluginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<InstallResult> {
-    const { created, ...result } = await this.plugins.install(
-      userId,
-      body.catalogId,
-    );
+    const { catalogId, name, url } = body;
+    const { created, ...result } =
+      catalogId !== undefined
+        ? await this.plugins.install(userId, catalogId)
+        : await this.plugins.addCustom(userId, { name: name!, url: url! });
     if (!created) res.status(200);
     return result;
   }

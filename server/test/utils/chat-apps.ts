@@ -108,6 +108,9 @@ export async function startChatWithApps() {
   const post = (path: string, body: object, as = cookie) =>
     request(server).post(`/api${path}`).set('Cookie', as).send(body);
 
+  const send = (method: 'get' | 'patch' | 'delete', path: string) =>
+    request(server)[method](`/api${path}`).set('Cookie', cookie);
+
   const chat = {
     app,
     prisma,
@@ -117,6 +120,9 @@ export async function startChatWithApps() {
     conv: '',
     pluginId: '',
     post,
+    get: (path: string) => send('get', path),
+    patch: (path: string, body: object) => send('patch', path).send(body),
+    del: (path: string) => send('delete', path),
 
     /** Nothing said yet, `alpha` freshly installed; `run` is what its tools do. */
     async reset(run: FakeTool['run'] = () => 'ok') {

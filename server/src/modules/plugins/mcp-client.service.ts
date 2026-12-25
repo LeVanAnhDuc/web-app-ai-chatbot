@@ -15,6 +15,7 @@ import { createOutboundFetch } from './outbound-fetch.js';
 
 const RESULT_MAX = 16_000;
 const APP_ERROR_MAX = 500;
+const LIST_PAGES_MAX = 10;
 /** How the transport of the library starts the messages it writes itself. */
 const TRANSPORT_ERROR = 'MCP HTTP Transport Error';
 
@@ -22,6 +23,8 @@ export interface ToolDefinition {
   name: string;
   description: string;
   inputSchema: JSONSchema7;
+  /** The app claims the tool only reads. Shown as that, and never a right. */
+  readOnly?: true;
 }
 
 /** Where an app is, and how to log in to it. */
@@ -29,6 +32,8 @@ export interface McpTarget {
   url: string;
   /** The access token; `rejected` is the one the app just refused. */
   token?: (rejected?: string) => Promise<string>;
+  /** Without a token: a 401 is NEEDS_AUTH, not a server that is no app. */
+  mayNeedLogin?: true;
 }
 
 /** The message never holds the address of the app, so it is safe to show. */
@@ -76,14 +81,28 @@ export class McpClientService {
     };
   }
 
+  /** All pages as one, as far as LIST_PAGES_MAX. */
   listTools(target: McpTarget): Promise<ToolDefinition[]> {
     return this.withClient(target, undefined, async (client, signal) => {
-      const { tools } = await client.listTools({ options: { signal } });
-      return tools.map((tool) => ({
-        name: tool.name,
-        description: storable(tool.description ?? ''),
-        inputSchema: storableJson(tool.inputSchema) as JSONSchema7,
-      }));
+      const listed: ToolDefinition[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < LIST_PAGES_MAX; page++) {
+        const { tools, nextCursor } = await client.listTools({
+          ...(cursor ? { params: { cursor } } : {}),
+          options: { signal },
+        });
+        for (const tool of tools) {
+          listed.push({
+            name: tool.name,
+            description: storable(tool.description ?? ''),
+            inputSchema: storableJson(tool.inputSchema) as JSONSchema7,
+            ...(tool.annotations?.readOnlyHint ? { readOnly: true } : {}),
+          });
+        }
+        cursor = nextCursor;
+        if (!cursor) break;
+      }
+      return listed;
     });
   }
 
@@ -157,7 +176,7 @@ export class McpClientService {
         return await use(client, signal);
       } catch (error) {
         const known = failure(error, (raw) =>
-          token && once.unauthorized
+          (token || target.mayNeedLogin) && once.unauthorized
             ? new PluginCallError(
                 'NEEDS_AUTH',
                 'the user has to log in to the app again',
@@ -188,6 +207,7 @@ export class McpClientService {
       return await connect(token);
     } catch (error) {
       const refused =
+        token !== undefined &&
         error instanceof PluginCallError &&
         error.code === 'NEEDS_AUTH' &&
         !error.sent;

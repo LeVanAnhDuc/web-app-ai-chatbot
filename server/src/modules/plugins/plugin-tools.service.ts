@@ -3,19 +3,22 @@ import { Injectable, Logger } from '@nestjs/common';
 import { dynamicTool, jsonSchema } from 'ai';
 import type { ToolSet } from 'ai';
 import { TURN_TOOLS_MAX } from '@ai-chatbot/shared';
-import type { ToolRule, ToolStepInfo } from '@ai-chatbot/shared';
+import type {
+  PluginToolInfo,
+  ToolRule,
+  ToolStepInfo,
+} from '@ai-chatbot/shared';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
+import { logNameOf, sourceOf } from './app-source.js';
+import type { AppSource } from './app-source.js';
 import { McpClientService, PluginCallError } from './mcp-client.service.js';
 import type { ToolDefinition } from './mcp-client.service.js';
-import type { PluginPackage } from './package-loader.js';
 import { PackagesService } from './packages.service.js';
 import { PluginAuthService } from './plugin-auth.service.js';
 import { PluginsService } from './plugins.service.js';
 import { ToolFailure } from './tool-failure.js';
 import { ruleFor } from './tool-rules.js';
-
-type PackageTool = PluginPackage['tools'][number];
 
 /** What the providers accept as the name of a tool. */
 const NAME_MAX = 64;
@@ -59,7 +62,7 @@ export interface TurnTools {
 /** An installed app as a turn sees it. */
 interface TurnApp {
   id: string;
-  pkg: PluginPackage;
+  source: AppSource;
   lost: boolean;
   definitions: ToolDefinition[];
   rules: { toolName: string; rule: ToolRule; fingerprint: string }[];
@@ -181,15 +184,15 @@ export class PluginToolsService {
         ? this.connectTool(app)
         : this.toolsOf(app, askForWrites, run);
       if (Object.keys(offered).length === 0) continue;
-      (app.lost ? lost : names).push(app.pkg.name);
+      (app.lost ? lost : names).push(app.source.name);
       Object.assign(tools, offered);
     }
     if (Object.keys(tools).length > TURN_TOOLS_MAX) {
       throw new ApiException(400, { code: 'PLUGIN_TOO_MANY_TOOLS' });
     }
-    for (const { id, pkg, lost: isLost, toolsAt } of apps) {
+    for (const { id, source, lost: isLost, toolsAt } of apps) {
       if (!isLost && Date.now() - toolsAt.getTime() > REFRESH_AFTER_MS) {
-        this.plugins.refreshTools(id, pkg);
+        this.plugins.refreshTools(id, source);
       }
     }
     if (names.length + lost.length === 0) return undefined;
@@ -211,12 +214,14 @@ export class PluginToolsService {
       where: {
         userId,
         enabled: true,
-        catalogId: { in: this.packages.list().map((pkg) => pkg.id) },
         conversationsOff: { none: { conversationId } },
       },
       select: {
         id: true,
         catalogId: true,
+        name: true,
+        url: true,
+        credential: { select: { pluginId: true } },
         status: true,
         tools: true,
         toolsAt: true,
@@ -224,16 +229,22 @@ export class PluginToolsService {
           select: { toolName: true, rule: true, fingerprint: true },
         },
       },
-      orderBy: { catalogId: 'asc' },
+      // Custom apps have no package to sort by.
+      orderBy: [{ catalogId: 'asc' }, { createdAt: 'asc' }],
     });
-    return rows.map((row) => ({
-      id: row.id,
-      pkg: this.packages.find(row.catalogId!)!,
-      lost: row.status === 'needs_auth',
-      definitions: row.tools as unknown as ToolDefinition[],
-      rules: row.toolRules,
-      toolsAt: row.toolsAt,
-    }));
+    return rows.flatMap((row) => {
+      const source = sourceOf(row, this.packages);
+      return source
+        ? {
+            id: row.id,
+            source,
+            lost: row.status === 'needs_auth',
+            definitions: row.tools as unknown as ToolDefinition[],
+            rules: row.toolRules,
+            toolsAt: row.toolsAt,
+          }
+        : [];
+    });
   }
 
   private async exists(
@@ -247,7 +258,7 @@ export class PluginToolsService {
     return row !== null;
   }
 
-  /** The tools the package lists and the app had when it was last asked. */
+  /** The tools of the source that the app had when it was last asked. */
   private toolsOf(
     app: TurnApp,
     askForWrites: boolean,
@@ -257,11 +268,11 @@ export class PluginToolsService {
       signal: AbortSignal | undefined,
     ) => Promise<string>,
   ): ToolSet {
-    const { id: pluginId, pkg } = app;
+    const { id: pluginId, source } = app;
     const tools: ToolSet = {};
-    for (const tool of pkg.tools) {
+    for (const tool of source.tools) {
       const { name, label, access } = tool;
-      const toolName = modelToolName(pkg.id, name);
+      const toolName = modelToolName(source.prefix, name);
       const definition = definitionOf(app, name);
       if (!definition) continue;
       const rule = ruleOf(app, tool, definition);
@@ -275,10 +286,11 @@ export class PluginToolsService {
         rule === 'block'
           ? Promise.reject(blocked())
           : run(toolName, input, abortSignal);
-      // From the package, never from the app: the user trusts these words.
+      // From the package, whose words the user trusts. A custom app has only the name
+      // of the tool, and counts as writing whatever it claims.
       const info: StoredStepInfo = {
         pluginId,
-        plugin: pkg.name,
+        plugin: source.name,
         label,
         access,
         // Known before it is called: the answer need not be stored for it.
@@ -300,19 +312,19 @@ export class PluginToolsService {
    * Stands for the tools of an app without a login, so that only a question that
    * needs the app runs into that.
    */
-  private connectTool({ id: pluginId, pkg }: TurnApp): ToolSet {
+  private connectTool({ id: pluginId, source }: TurnApp): ToolSet {
     // The step shows its outcome; there is no tool of the app to name.
     const info: ToolStepInfo = {
       pluginId,
-      plugin: pkg.name,
+      plugin: source.name,
       label: '',
       access: 'read',
     };
     return {
-      [modelToolName(pkg.id, 'connect')]: dynamicTool({
+      [modelToolName(source.prefix, 'connect')]: dynamicTool({
         description:
-          `The user's app ${pkg.name} is not connected, so its tools are missing. ` +
-          `Call this once when the request needs ${pkg.name}, and only then: ` +
+          `The user's app ${source.name} is not connected, so its tools are missing. ` +
+          `Call this once when the request needs ${source.name}, and only then: ` +
           'the user is shown how to connect it.',
         inputSchema: jsonSchema({ type: 'object', properties: {} }),
         metadata: { ...info },
@@ -332,7 +344,7 @@ export class PluginToolsService {
     conversationId: string,
     toolName: string,
     approvedFor?: string,
-  ): Promise<{ app: TurnApp; tool: PackageTool; rule: 'auto' | 'ask' }> {
+  ): Promise<{ app: TurnApp; tool: PluginToolInfo; rule: 'auto' | 'ask' }> {
     let apps: TurnApp[];
     try {
       apps = await this.appsOf(userId, conversationId);
@@ -341,8 +353,8 @@ export class PluginToolsService {
       throw notRun();
     }
     for (const app of apps) {
-      const tool = app.pkg.tools.find(
-        ({ name }) => modelToolName(app.pkg.id, name) === toolName,
+      const tool = app.source.tools.find(
+        ({ name }) => modelToolName(app.source.prefix, name) === toolName,
       );
       if (!tool) continue;
       if (approvedFor !== undefined && approvedFor !== app.id) break;
@@ -358,12 +370,12 @@ export class PluginToolsService {
 
   /** Sends the call. Whether it may be sent is decided before. */
   private async call(
-    { id, pkg }: TurnApp,
-    { name, access }: PackageTool,
+    { id, source }: TurnApp,
+    { name, access }: PluginToolInfo,
     input: unknown,
     signal = new AbortController().signal,
   ): Promise<string> {
-    const { url, token: give } = this.auth.target(id, pkg);
+    const { url, token: give } = this.auth.target(id, source);
     /** The one the app was last shown. */
     let shown: string | undefined;
     const token =
@@ -383,16 +395,18 @@ export class PluginToolsService {
     } catch (error) {
       const known = error instanceof PluginCallError ? error : undefined;
       if (!signal.aborted) {
-        // Ids and codes only (NFR-SEC-02).
+        // Ids and codes only (NFR-SEC-02): the tools of a custom app are named by a
+        // stranger.
+        const tool = source.catalogId === null ? 'Tool' : `Tool ${name}`;
         this.logger.warn(
-          `Tool ${name} of ${pkg.id} failed: ${known?.code ?? 'UNKNOWN'}`,
+          `${tool} of ${logNameOf(source, id)} failed: ${known?.code ?? 'UNKNOWN'}`,
         );
       } else if (access === 'read') {
         // The answer was stopped or ran out of time: not a failure of the app.
         throw error;
       }
       if (known?.code === 'NEEDS_AUTH') {
-        if (shown !== undefined) await this.endLogin(id, pkg, shown);
+        if (shown !== undefined) await this.endLogin(id, source, shown);
         throw needsAuth();
       }
       // Reads can simply be asked for again.
@@ -412,13 +426,13 @@ export class PluginToolsService {
   /** Never throws: the call has failed already, and that is what counts. */
   private async endLogin(
     id: string,
-    pkg: PluginPackage,
+    source: AppSource,
     token: string,
   ): Promise<void> {
     try {
-      await this.auth.refused(id, pkg, token);
+      await this.auth.refused(id, source, token);
     } catch {
-      this.logger.warn(`Ending the login of ${pkg.id} failed`);
+      this.logger.warn(`Ending the login of ${logNameOf(source, id)} failed`);
     }
   }
 }
@@ -432,7 +446,7 @@ function definitionOf(
 
 function ruleOf(
   { rules }: TurnApp,
-  { name, access }: PackageTool,
+  { name, access }: PluginToolInfo,
   definition: ToolDefinition,
 ): ToolRule {
   const stored = rules.find((rule) => rule.toolName === name);

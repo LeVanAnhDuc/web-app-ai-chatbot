@@ -17,6 +17,7 @@ import { getStorageToken } from '@nestjs/throttler';
 import type { ThrottlerStorageService } from '@nestjs/throttler';
 import type { InstallResult } from '@ai-chatbot/shared';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
+import { packageSource } from '../../src/modules/plugins/app-source.js';
 import type { PluginPackage } from '../../src/modules/plugins/package-loader.js';
 import { PackagesService } from '../../src/modules/plugins/packages.service.js';
 import { PluginAuthService } from '../../src/modules/plugins/plugin-auth.service.js';
@@ -135,7 +136,7 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
     });
   const revoked = () => auth.revocations.map((form) => form.token);
   const token = (id: string, rejected?: string) =>
-    app.get(PluginAuthService).accessToken(id, pkg(), rejected);
+    app.get(PluginAuthService).accessToken(id, packageSource(pkg()), rejected);
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -470,7 +471,7 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
       });
       try {
         await expect(
-          other.get(PluginAuthService).accessToken(id, pkg()),
+          other.get(PluginAuthService).accessToken(id, packageSource(pkg())),
         ).rejects.toMatchObject({ code: 'NEEDS_AUTH' });
       } finally {
         await other.close();
@@ -537,13 +538,15 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
     it('leaves a login that replaced it meanwhile', async () => {
       const id = await connected();
       const secret = sealed(id, 'newer');
-      const target = app.get(PluginAuthService).target(id, pkg());
+      const target = app
+        .get(PluginAuthService)
+        .target(id, packageSource(pkg()));
       const old = await target.token!();
       await prisma.pluginCredential.update({
         where: { pluginId: id },
         data: { secret },
       });
-      await app.get(PluginAuthService).refused(id, pkg(), old);
+      await app.get(PluginAuthService).refused(id, packageSource(pkg()), old);
       expect(await row(id)).toMatchObject({
         status: 'ready',
         credential: { secret },
