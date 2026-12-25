@@ -234,8 +234,8 @@ describe.skipIf(!hasDb)('rights of tools (e2e)', () => {
     expect(runs).toEqual([true, false, true]);
     const [, save, wipe] = Object.keys(tools);
     const { signal } = new AbortController();
-    expect(await given.run(save!, { q: 'x' }, signal)).toBe('done');
-    await expect(given.run(wipe!, {}, signal)).rejects.toMatchObject({
+    expect(await given.run(id, save!, { q: 'x' }, signal)).toBe('done');
+    await expect(given.run(id, wipe!, {}, signal)).rejects.toMatchObject({
       outcome: 'blocked',
     });
     expect(fake.calls).toEqual([{ name: 'pages/save', args: { q: 'x' } }]);
@@ -279,7 +279,7 @@ describe.skipIf(!hasDb)('rights of tools (e2e)', () => {
     const wipe = Object.keys(given.tools)[2]!;
     await change(conversation.id);
     await expect(
-      given.run(wipe, {}, new AbortController().signal),
+      given.run(id, wipe, {}, new AbortController().signal),
     ).rejects.toMatchObject({ name: '' });
     await expect(executed(given.tools, wipe)).rejects.toMatchObject({
       name: '',
@@ -305,6 +305,6 @@ describe.skipIf(!hasDb)('rights of tools (e2e)', () => {
     expect(fake.calls).toHaveLength(1);
     // What the user approves runs.
     const { signal } = new AbortController();
-    expect(await given.run(wipe, {}, signal)).toBe('done');
+    expect(await given.run(id, wipe, {}, signal)).toBe('done');
   });
 });

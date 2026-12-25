@@ -44,9 +44,11 @@ const originsOf = (pkg: PluginPackage): ReadonlySet<string> =>
   new Set([pkg.url, ...pkg.authOrigins].map((url) => new URL(url).origin));
 
 /**
- * The logins of the users to their apps (ADR-0018). A token leaves this service only
- * through `accessToken`, for the header of a request to the app. Errors of the MCP
- * library may quote tokens, so none is ever logged or passed on.
+ * The logins of the users to their apps (ADR-0018). An access token leaves this
+ * service only through `accessToken`, for the header of a request to the app; besides
+ * that it is only sent to the auth server, to revoke it. A refresh token only ever goes
+ * to the auth server. Errors of the MCP library may quote tokens, so none is ever logged
+ * or passed on.
  */
 @Injectable()
 export class PluginAuthService {

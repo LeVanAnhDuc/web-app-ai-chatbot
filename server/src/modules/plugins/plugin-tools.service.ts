@@ -44,10 +44,16 @@ export interface TurnTools {
   lost: string[];
   /**
    * Runs a call the user approved, with the rights of now: throws ToolFailure when
-   * the tool is blocked, or its app off, gone or lost. A read that is stopped
-   * rejects with the reason of `signal`.
+   * the tool is blocked, or its app off, gone or lost. `pluginId` is the installation
+   * the call was made for: one made since may belong to another account. A read that
+   * is stopped rejects with the reason of `signal`.
    */
-  run(toolName: string, input: unknown, signal: AbortSignal): Promise<string>;
+  run(
+    pluginId: string,
+    toolName: string,
+    input: unknown,
+    signal: AbortSignal,
+  ): Promise<string>;
 }
 
 /** An installed app as a turn sees it. */
@@ -90,6 +96,11 @@ const asks = () =>
   new ToolFailure(
     "this tool now needs the user's approval, so nothing was done",
   );
+const undecided = () =>
+  new ToolFailure(
+    'it is not known whether an earlier call of this answer was done, so nothing ' +
+      'was done now: tell the user, who has to decide how to go on',
+  );
 const notRun = () => new ToolFailure('the tool could not be run');
 
 /** Which tools a chat turn gets, and how they run. */
@@ -110,13 +121,17 @@ export class PluginToolsService {
    * the turn writes anything: too many tools refuse the turn (invariant 24).
    * `pluginsOff` comes from the request and only counts while the conversation does
    * not exist; after that the stored ones do. `askForWrites`: no write or delete
-   * runs without a question, whatever the user allowed.
+   * runs without a question, whatever the user allowed. `outcomeUnknown`: the answer
+   * that goes on holds a write or delete of which nobody knows whether it was done.
    */
   async forTurn(
     userId: string,
     conversationId: string,
     pluginsOff: string[] = [],
-    { askForWrites = false }: { askForWrites?: boolean } = {},
+    {
+      askForWrites = false,
+      outcomeUnknown = false,
+    }: { askForWrites?: boolean; outcomeUnknown?: boolean } = {},
   ): Promise<TurnTools | undefined> {
     // Before the apps are read: a doubled first message may be creating the
     // conversation right now, and what it stores must not be missed.
@@ -129,15 +144,33 @@ export class PluginToolsService {
       (app) => !off.has(app.id),
     );
 
+    // From then on nothing is written unasked: the model may well try the same again.
+    let unsure = outcomeUnknown;
     const run = async (
       toolName: string,
       input: unknown,
       signal: AbortSignal | undefined,
-      approved: boolean,
+      approvedFor?: string,
     ) => {
-      const now = await this.resolve(userId, conversationId, toolName);
-      if (!approved && now.rule !== 'auto') throw asks();
-      return this.call(now.app, now.tool, input, signal);
+      const { app, tool, rule } = await this.resolve(
+        userId,
+        conversationId,
+        toolName,
+        approvedFor,
+      );
+      if (approvedFor === undefined) {
+        if (rule !== 'auto') throw asks();
+        if (unsure && tool.access !== 'read') throw undecided();
+      }
+      try {
+        return await this.call(app, tool, input, signal);
+      } catch (error) {
+        // Never that of a read.
+        if (error instanceof ToolFailure && error.outcome === 'unknown') {
+          unsure = true;
+        }
+        throw error;
+      }
     };
 
     const tools: ToolSet = {};
@@ -164,7 +197,8 @@ export class PluginToolsService {
       tools,
       names,
       lost,
-      run: (toolName, input, signal) => run(toolName, input, signal, true),
+      run: (pluginId, toolName, input, signal) =>
+        run(toolName, input, signal, pluginId),
     };
   }
 
@@ -221,7 +255,6 @@ export class PluginToolsService {
       toolName: string,
       input: unknown,
       signal: AbortSignal | undefined,
-      approved: boolean,
     ) => Promise<string>,
   ): ToolSet {
     const { id: pluginId, pkg } = app;
@@ -241,7 +274,7 @@ export class PluginToolsService {
       ) =>
         rule === 'block'
           ? Promise.reject(blocked())
-          : run(toolName, input, abortSignal, false);
+          : run(toolName, input, abortSignal);
       // From the package, never from the app: the user trusts these words.
       const info: StoredStepInfo = {
         pluginId,
@@ -291,12 +324,14 @@ export class PluginToolsService {
   /**
    * The tool behind a name, with the rights of now. Read again for every call: the
    * turn, and an approval even more, may have begun long ago. Throws ToolFailure
-   * when it may not run even with the user's approval.
+   * when it may not run even with the user's approval, which was given for the
+   * installation `approvedFor`.
    */
   private async resolve(
     userId: string,
     conversationId: string,
     toolName: string,
+    approvedFor?: string,
   ): Promise<{ app: TurnApp; tool: PackageTool; rule: 'auto' | 'ask' }> {
     let apps: TurnApp[];
     try {
@@ -310,6 +345,7 @@ export class PluginToolsService {
         ({ name }) => modelToolName(app.pkg.id, name) === toolName,
       );
       if (!tool) continue;
+      if (approvedFor !== undefined && approvedFor !== app.id) break;
       if (app.lost) throw needsAuth();
       const definition = definitionOf(app, tool.name);
       if (!definition) break;

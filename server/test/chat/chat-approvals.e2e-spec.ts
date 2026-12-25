@@ -239,6 +239,53 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
     },
   );
 
+  it('does not run a call for the app when that was installed again', async () => {
+    const { model, row } = await waiting([['c1', 'save']]);
+    await chat.prisma.userPlugin.deleteMany();
+    await chat.post('/plugins', { catalogId: 'alpha' }).expect(201);
+    await chat.approve(row, { c1: true }).expect(200);
+    // It could be another account there.
+    expect(chat.fake.calls).toEqual([]);
+    const [call] = callsOf((await chat.answer()).parts);
+    expect(call!.state).toBe('output-error');
+    expect(call!.toolMetadata).not.toHaveProperty('outcome');
+    expect(resultsOf(model, 1)[0]).toContain('nothing was done');
+  });
+
+  describe('lets no write run on its own once the outcome of one is not known', () => {
+    beforeEach(() => chat.setRule('send', 'auto').expect(200));
+
+    it('when that was approved just now', async () => {
+      const { model, row } = await waiting(
+        [['c1', 'save', 'treo']],
+        wants(['c2', 'send']),
+        concludes(),
+      );
+      chat.someHang();
+      await chat.approve(row, { c1: true }).expect(200);
+      expect(chat.fake.calls.map((c) => c.name)).toEqual(['save']);
+      expect(resultsOf(model, 2).at(-1)).toContain('nothing was done');
+    });
+
+    it('when that was before the approval', async () => {
+      chat.someHang();
+      const model = chat.useModel(
+        steps(
+          wants(['c1', 'send', 'treo']),
+          wants(['c2', 'save']),
+          wants(['c3', 'send']),
+          concludes(),
+        ),
+      );
+      await chat.ask().expect(200);
+      await chat.approve(await chat.answer(), { c2: true }).expect(200);
+      // What the user allows still runs.
+      expect(chat.fake.calls.map((c) => c.name)).toEqual(['send', 'save']);
+      expect(resultsOf(model, 3).at(-1)).toContain('nothing was done');
+      expect((await chat.answer()).status).toBe('complete');
+    });
+  });
+
   describe('leaves the box as it was', () => {
     const expectUntouched = async (
       row: Awaited<ReturnType<ChatWithApps['answer']>>,

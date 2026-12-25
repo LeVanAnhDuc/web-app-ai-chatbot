@@ -493,7 +493,7 @@ describe('PluginToolsService.forTurn', () => {
       const turn = (await t.service.forTurn('u', 'c'))!;
       for (const work of [
         execute(turn.tools, 'wiki__look', {}),
-        turn.run('wiki__look', {}, new AbortController().signal),
+        turn.run('row-wiki', 'wiki__look', {}, new AbortController().signal),
       ]) {
         const failure = await failureOf(work);
         expect(failure.outcome).toBe(outcome);
@@ -501,6 +501,76 @@ describe('PluginToolsService.forTurn', () => {
         expect(failure.message.includes('not known')).toBe(!!outcome);
       }
       expect(t.callTool).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('once the outcome of a call is not known', () => {
+    const { signal } = new AbortController();
+    beforeEach(() => {
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    const turnWith = async (outcomeUnknown?: boolean) => {
+      const wiki = pkg('wiki', ['save', 'wipe', 'look']);
+      wiki.tools[0]!.access = 'write';
+      wiki.tools[1]!.access = 'delete';
+      const toolRules = [
+        ...ruled('write', 'save', 'auto').toolRules!,
+        ...ruled('delete', 'wipe', 'auto').toolRules!,
+      ];
+      const t = setup(
+        [wiki],
+        [row('wiki', ['save', 'wipe', 'look'], 0, { toolRules })],
+      );
+      t.callTool.mockResolvedValue('done');
+      const turn = (await t.service.forTurn('u', 'c', undefined, {
+        outcomeUnknown,
+      }))!;
+      return { ...t, turn };
+    };
+    const lost = () => new PluginCallError('TIMEOUT', 'too slow', true);
+    /** Only what the user approves, and reads. */
+    const expectNoneUnasked = async ({
+      turn,
+      callTool,
+    }: Awaited<ReturnType<typeof turnWith>>) => {
+      callTool.mockClear();
+      for (const name of ['wiki__save', 'wiki__wipe']) {
+        const failure = await failureOf(execute(turn.tools, name, {}));
+        expect(failure.outcome).toBeUndefined();
+        expect(failure.message).toContain('nothing was done');
+      }
+      expect(callTool).not.toHaveBeenCalled();
+      expect(await execute(turn.tools, 'wiki__look', {})).toBe('done');
+      expect(await turn.run('row-wiki', 'wiki__save', {}, signal)).toBe('done');
+    };
+
+    it('writes nothing more unasked after one that ran on its own', async () => {
+      const t = await turnWith();
+      t.callTool.mockRejectedValueOnce(lost());
+      await failureOf(execute(t.turn.tools, 'wiki__save', {}));
+      await expectNoneUnasked(t);
+    });
+
+    it('nor after one the user approved', async () => {
+      const t = await turnWith();
+      t.callTool.mockRejectedValueOnce(lost());
+      await failureOf(t.turn.run('row-wiki', 'wiki__save', {}, signal));
+      await expectNoneUnasked(t);
+    });
+
+    it('nor when that was so before the turn', async () => {
+      await expectNoneUnasked(await turnWith(true));
+    });
+
+    it('goes on after a failure that is known, and after that of a read', async () => {
+      const t = await turnWith();
+      t.callTool
+        .mockRejectedValueOnce(new PluginCallError('APP_ERROR', 'no', true))
+        .mockRejectedValueOnce(lost());
+      await failureOf(execute(t.turn.tools, 'wiki__save', {}));
+      await failureOf(execute(t.turn.tools, 'wiki__look', {}));
+      expect(await execute(t.turn.tools, 'wiki__save', {})).toBe('done');
     });
   });
 
@@ -530,7 +600,7 @@ describe('PluginToolsService.forTurn', () => {
       const work =
         through === 'execute'
           ? execute(turn.tools, 'wiki__look', {}, abort.signal)
-          : turn.run('wiki__look', {}, abort.signal);
+          : turn.run('row-wiki', 'wiki__look', {}, abort.signal);
       return { work, error };
     };
 
@@ -621,7 +691,7 @@ describe('PluginToolsService.forTurn', () => {
       const { signal } = new AbortController();
       for (const work of [
         execute(turn.tools, 'wiki__look', {}),
-        turn.run('wiki__look', {}, signal),
+        turn.run('row-wiki', 'wiki__look', {}, signal),
       ]) {
         expect((await failureOf(work)).message).not.toContain('SECRET');
       }
@@ -644,7 +714,9 @@ describe('PluginToolsService.forTurn', () => {
       const t = await asking();
       const name = modelToolName('wiki', 'a.b');
       expect(t.turn.tools[name]!.execute).toBeUndefined();
-      expect(await t.turn.run(name, { q: 'a' }, signal)).toBe('done');
+      expect(await t.turn.run('row-wiki', name, { q: 'a' }, signal)).toBe(
+        'done',
+      );
       expect(t.callTool).toHaveBeenCalledExactlyOnceWith(
         { url: 'https://wiki.example/mcp' },
         'a.b',
@@ -667,17 +739,35 @@ describe('PluginToolsService.forTurn', () => {
       ],
       ['off, disabled or removed', [], undefined],
       ['without the tool', [row('wiki', ['a.b'])], undefined],
+      // Maybe with another account; whether that is logged in does not matter.
+      [
+        'installed again',
+        [{ ...row('wiki', ['look']), id: 'row-new' }],
+        undefined,
+      ],
+      [
+        'installed again without a login',
+        [
+          {
+            ...row('wiki', ['look'], 0, { status: 'needs_auth' }),
+            id: 'row-new',
+          },
+        ],
+        undefined,
+      ],
     ])('refuses when the app is by now %s', async (_what, rows, outcome) => {
       const t = await asking();
       t.findMany.mockResolvedValue(rows);
-      const failure = await failureOf(t.turn.run('wiki__look', {}, signal));
+      const failure = await failureOf(
+        t.turn.run('row-wiki', 'wiki__look', {}, signal),
+      );
       expect(failure.outcome).toBe(outcome);
       expect(t.callTool).not.toHaveBeenCalled();
     });
 
     it('refuses a name nobody has', async () => {
       const t = await asking();
-      await failureOf(t.turn.run('wiki__nope', {}, signal));
+      await failureOf(t.turn.run('row-wiki', 'wiki__nope', {}, signal));
       expect(t.callTool).not.toHaveBeenCalled();
     });
   });

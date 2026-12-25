@@ -20,6 +20,7 @@ import {
   failCall,
   finishCall,
   isOpenCall,
+  isToolPart,
   NOT_RUN,
   toStreamPart,
   UNCERTAIN,
@@ -85,7 +86,10 @@ export class ChatApprovalService {
       userId,
       conversationId,
       undefined,
-      { askForWrites: madeAskingForWrites(seen.parts) },
+      {
+        askForWrites: madeAskingForWrites(seen.parts),
+        outcomeUnknown: seen.parts.some(isUnknownWrite),
+      },
     );
 
     const release = this.lock(conversationId);
@@ -175,6 +179,14 @@ function madeAskingForWrites(parts: AnswerPart[]): boolean {
   );
 }
 
+/** A write or delete that may have been done. */
+function isUnknownWrite(part: AnswerPart): boolean {
+  if (!isToolPart(part)) return false;
+  const { access, outcome } = (part.toolMetadata ??
+    {}) as Partial<StoredStepInfo>;
+  return access !== 'read' && outcome === 'unknown';
+}
+
 /** 400 unless the decisions name every call that waits exactly once. */
 function decide(
   waiting: AnswerPart[],
@@ -256,13 +268,15 @@ async function runCall(
   apps: TurnTools | undefined,
   signal: AbortSignal,
 ): Promise<ToolPart> {
+  const { toolName, input } = call;
+  const { access, pluginId } = (call.toolMetadata ??
+    {}) as Partial<StoredStepInfo>;
   try {
-    if (!apps) throw gone();
-    return finishCall(call, await apps.run(call.toolName, call.input, signal));
+    if (!apps || !pluginId) throw gone();
+    return finishCall(call, await apps.run(pluginId, toolName, input, signal));
   } catch (error) {
     if (error instanceof ToolFailure) return failCall(call, error);
     // Only a read that was stopped; anything else may have done something.
-    const { access } = call.toolMetadata as Partial<StoredStepInfo>;
     return access === 'read'
       ? endCall(call, UNFINISHED)
       : endCall(call, UNCERTAIN, 'unknown');

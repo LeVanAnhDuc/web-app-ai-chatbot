@@ -126,6 +126,32 @@ describe.skipIf(!hasDb)('"Thử lại" and "Tạo lại" after tools (e2e)', () 
       expect(chat.fake.calls).toHaveLength(1);
     });
 
+    it('are not repeated by the model once the outcome of one is not known', async () => {
+      await chat.setRule('send', 'auto').expect(200);
+      chat.someHang();
+      const model = chat.useModel(
+        steps(
+          wants(['c1', 'save', 'treo']),
+          wants(['c2', 'save', 'treo']),
+          wants(['c3', 'send']),
+          wants(['c4', 'search']),
+          concludes(),
+        ),
+      );
+      await chat.ask().expect(200);
+      // Reading, to find out what happened, still works.
+      expect(chat.fake.calls.map((c) => c.name)).toEqual(['save', 'search']);
+      const { status, parts } = await chat.answer();
+      expect(status).toBe('complete');
+      const calls = callsOf(parts);
+      expect(calls[0]).toMatchObject({ toolMetadata: { outcome: 'unknown' } });
+      for (const refused of [calls[1]!, calls[2]!]) {
+        expect(refused.state).toBe('output-error');
+        expect(refused.toolMetadata).not.toHaveProperty('outcome');
+      }
+      expect(resultsOf(model, 2).at(-1)).toContain('nothing was done');
+    });
+
     it('ask when the answer goes on, and still after that is approved', async () => {
       const { id } = await answered(wants(['c1', 'search']), [error(500)]);
       const model = chat.useModel(

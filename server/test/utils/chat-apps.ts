@@ -9,6 +9,7 @@ import type { DynamicToolUIPart, UIMessage, UIMessageChunk } from 'ai';
 import type { MockLanguageModelV4 } from 'ai/test';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
 import { ModelCatalog } from '../../src/modules/ai/model-catalog.service.js';
+import { McpClientService } from '../../src/modules/plugins/mcp-client.service.js';
 import { PackagesService } from '../../src/modules/plugins/packages.service.js';
 import { callTool, finishTools, finishWith, say } from './answer-run.js';
 import type { Chunk } from './answer-run.js';
@@ -91,6 +92,8 @@ export async function startChatWithApps() {
   });
   const prisma = app.get(PrismaService);
   const fake = await startFakeMcp();
+  const mcp = app.get(McpClientService) as unknown as { timeoutMs: number };
+  const { timeoutMs } = mcp;
   await resetDb(prisma);
   const cookie = await registerUser(app, 'approve-a@example.com');
   const otherCookie = await registerUser(app, 'approve-b@example.com');
@@ -123,6 +126,7 @@ export async function startChatWithApps() {
       await prisma.providerUsageDaily.deleteMany();
       await prisma.userModelLimit.deleteMany();
       fake.calls.length = 0;
+      mcp.timeoutMs = timeoutMs;
       const tools = [
         { name: 'search', label: 'Tìm', access: 'read' as const },
         { name: 'save', label: 'Lưu', access: 'write' as const },
@@ -163,6 +167,15 @@ export async function startChatWithApps() {
     toolsDo(run: FakeTool['run']) {
       fake.setTools(
         ['search', 'save', 'send', 'wipe'].map((name) => fakeTool(name, run)),
+      );
+    },
+    /** Until the next reset a call with `q` 'treo' gets no answer in time. */
+    someHang() {
+      mcp.timeoutMs = 300;
+      chat.toolsDo((args) =>
+        (args as { q?: string }).q === 'treo'
+          ? new Promise(() => undefined)
+          : 'ok',
       );
     },
     useModel(model: MockLanguageModelV4, other?: MockLanguageModelV4) {
