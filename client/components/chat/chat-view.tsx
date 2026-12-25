@@ -4,7 +4,7 @@ import { useChat } from '@ai-sdk/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { generateId } from 'ai';
 import { Columns2Icon } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import {
   useContext,
@@ -22,7 +22,7 @@ import { TopBarSlotContext } from '@/components/app/top-bar-slot';
 import { Button } from '@/components/ui/button';
 import { ApiError, apiFetch } from '@/lib/api';
 import { markChanged, wasChangedHere } from '@/lib/changed-conversations';
-import { chatErrorCode, type ChatErrorCode } from '@/lib/chat-errors';
+import { chatErrorCode, usedUpModelIds, type ChatErrorCode } from '@/lib/chat-errors';
 import { registerChatStop } from '@/lib/chat-stops';
 import {
   chatErrorStatus,
@@ -30,6 +30,8 @@ import {
   NotSentError,
   type ChatMessage,
 } from '@/lib/chat-transport';
+import { isSigningOut } from '@/lib/conversations';
+import { quotaResetTime } from '@/lib/format-time';
 import { initialModel, lastAnswerModel } from '@/lib/initial-model';
 import { messageText } from '@/lib/message-text';
 import { useModels, useSelectedModel } from '@/lib/models';
@@ -38,6 +40,7 @@ import { useOlderMessages, type MessagePage } from '@/lib/older-messages';
 import { projectSettled } from '@/lib/projects';
 import { markRateLimited } from '@/lib/rate-limited-models';
 import { skillsKey, skillsQuery } from '@/lib/skills';
+import { usageTodayKey, useUsageToday } from '@/lib/usage';
 import { useCompare, type CompareFailure, type CompareQuestion } from '@/lib/use-compare';
 import { useConversationTitle } from '@/lib/use-conversation-title';
 import { useMounted } from '@/lib/use-mounted';
@@ -91,6 +94,8 @@ interface PendingEdit {
   uncertain: boolean;
   /** The server turned the first attempt down, or never got it: nothing was deleted. */
   refused: ChatErrorCode | 'NOT_SENT' | null;
+  /** The models a QUOTA_EXCEEDED refusal named. */
+  usedUp: string[];
 }
 
 /** The two chosen models, always different; null when there are not two to choose from. */
@@ -104,6 +109,8 @@ function pairOf(ids: [string, string], models: ModelInfo[]): [ModelInfo, ModelIn
 /** Latest values the (build-once) transport and the useChat callbacks need to see. */
 class LiveState {
   modelId = '';
+  /** The model in the newest request; `modelId` follows the picker, also during a turn. */
+  askedModelId = '';
   hooks: Pick<ChatViewProps, 'onConversationActivity' | 'onStreamEnd'> = {};
   private snapshot: ChatMessage[] | null = null;
   private urlSynced = false;
@@ -121,6 +128,12 @@ class LiveState {
   sync(modelId: string, hooks: LiveState['hooks']): void {
     this.modelId = modelId;
     this.hooks = hooks;
+  }
+
+  /** The model for a request that is being built. */
+  askModel(): string {
+    this.askedModelId = this.modelId;
+    return this.askedModelId;
   }
 
   /**
@@ -162,10 +175,12 @@ class LiveState {
   }
 
   /** Classifies a request that failed or was stopped while an edit was waiting. */
-  failEdit(refused: PendingEdit['refused']): void {
+  failEdit(refused: PendingEdit['refused'], usedUp: string[] = []): void {
     if (!this.pendingEdit) return;
-    if (refused !== null && !this.pendingEdit.uncertain) this.pendingEdit.refused = refused;
-    else this.pendingEdit.uncertain = true;
+    if (refused !== null && !this.pendingEdit.uncertain) {
+      this.pendingEdit.refused = refused;
+      this.pendingEdit.usedUp = usedUp;
+    } else this.pendingEdit.uncertain = true;
   }
 
   /** The user message now on its way; null for a regenerate. */
@@ -213,9 +228,11 @@ export function ChatView({
   const tApp = useTranslations('app');
   const tProviders = useTranslations('providers');
   const tErrors = useTranslations('errors');
+  const format = useFormatter();
   const qc = useQueryClient();
   const topBarSlot = useContext(TopBarSlotContext);
   const { models, status: modelsStatus, retry: retryModels } = useModels();
+  const usage = useUsageToday().data?.models;
   const [globalModel, selectGlobalModel] = useSelectedModel(models);
   // A pick inside a project is for this chat only and leaves the remembered choice alone.
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -234,6 +251,8 @@ export function ChatView({
   const [title, setTitle] = useConversationTitle(id, initialTitle);
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
+  // `live.askedModelId` for the screen; null until the request of this turn is built.
+  const [askedModelId, setAskedModelId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   // Set while the picker is open from the error panel; `model` is what the user chose there,
   // which then resends (FR-07). Any other change of the selected model never does.
@@ -286,7 +305,11 @@ export function ChatView({
   const [transport] = useState(() =>
     createChatTransport({
       conversationId: id,
-      getModelId: () => live.modelId,
+      getModelId: () => {
+        const modelId = live.askModel();
+        setAskedModelId(modelId);
+        return modelId;
+      },
       isNew: () => live.isNew,
       projectId: project?.id,
       ready,
@@ -309,15 +332,21 @@ export function ChatView({
           if (live.edit && !live.edit.uncertain) live.failEdit('NOT_SENT');
           return;
         }
-        setFailedModelId(live.modelId);
+        // Another model may have been picked since the request left.
+        const asked = live.askedModelId;
+        const usedUp = usedUpModelIds(e, [asked]);
+        setFailedModelId(usedUp[0] ?? asked);
         // The model is flagged so the picker can warn about it for a minute (FR-05).
-        if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(live.modelId);
+        if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(asked);
         if (live.edit) {
           const http = chatErrorStatus(e);
           const code = chatErrorCode(e);
           if (http === 404) setStaleEdit(e);
-          const refused = http === 400 || (http === 409 && code === 'CHAT_BUSY');
-          live.failEdit(refused ? code : null);
+          const refused =
+            http === 400 ||
+            (http === 409 && code === 'CHAT_BUSY') ||
+            code === 'QUOTA_EXCEEDED';
+          live.failEdit(refused ? code : null, usedUp);
         }
       },
       // ai 7 also calls onFinish for failed requests and aborts (flags say which).
@@ -588,6 +617,8 @@ export function ChatView({
   const busy = status === 'submitted' || status === 'streaming' || compareRunning;
   const [wasBusy, setWasBusy] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  // A comparison that was turned down and dealt with: it ended without an answer or an error.
+  const [turnedDown, setTurnedDown] = useState(false);
   if (busy !== wasBusy) {
     setWasBusy(busy);
     setAnnouncement(
@@ -595,10 +626,23 @@ export function ChatView({
         ? t('answering')
         : waitingForPick
           ? t('compareReady')
-          : error || stopped || compare.failure
+          : error || stopped || compare.failure || turnedDown
             ? ''
             : t('answered'),
     );
+  }
+
+  // However a turn ended, it may have used tokens.
+  useEffect(() => {
+    if (!busy) return;
+    return () => {
+      if (!isSigningOut(qc)) void qc.invalidateQueries({ queryKey: usageTodayKey });
+    };
+  }, [busy, qc]);
+  /** A picker opens: the server may have recorded a stopped turn only after the fetch above. */
+  function refreshUsage() {
+    if (isSigningOut(qc)) return;
+    void qc.invalidateQueries({ queryKey: usageTodayKey }, { cancelRefetch: false });
   }
 
   const canSend = !busy && selected !== null;
@@ -607,6 +651,8 @@ export function ChatView({
   function startRequest(messageId: string | null) {
     switching.current = null;
     setPickerOpen(false);
+    setTurnedDown(false);
+    setAskedModelId(null);
     live.setSending(messageId);
     // Before any answer: a request whose response is lost may still have been stored.
     markChanged(id);
@@ -674,7 +720,10 @@ export function ChatView({
         live.markAccepted(id);
       },
       onReady: (answers) => setMessages((now) => [...now, ...answers]),
-      onRefused: (refusal) => comparisonRefused(question, refusal, again),
+      onRefused: (refusal) => {
+        setTurnedDown(true);
+        return comparisonRefused(question, refusal, again);
+      },
     });
     settleSent();
     // Stopped before the server answered: it may have stored the question all the same.
@@ -683,7 +732,7 @@ export function ChatView({
 
   /** See `CompareCallbacks.onRefused`. Nothing typed is lost whatever the reason is. */
   async function comparisonRefused(
-    { message }: CompareQuestion,
+    { message, modelIds }: CompareQuestion,
     refusal: unknown,
     again: boolean,
   ): Promise<true | CompareFailure> {
@@ -693,6 +742,11 @@ export function ChatView({
       // A toast already said which setting was not saved.
       if (again) return { code: null, stopped: true };
       takeOff(text);
+      return true;
+    }
+    if (code === 'QUOTA_EXCEEDED') {
+      toastUsedUp(usedUpModelIds(refusal, modelIds));
+      if (!again) takeOff(text); // else it may be stored, so it stays
       return true;
     }
     if (code === 'MODEL_UNAVAILABLE' || code === 'SKILL_NOT_FOUND') {
@@ -723,6 +777,13 @@ export function ChatView({
       giveBack([text]);
     }
     return true;
+  }
+
+  function toastUsedUp(modelIds: string[]) {
+    const labels = modelIds.map((modelId) => models.find((m) => m.id === modelId)?.label ?? modelId);
+    toast.error(tErrors('QUOTA_EXCEEDED', { model: format.list(labels) }), {
+      description: t('quotaResets', { time: quotaResetTime() }),
+    });
   }
 
   /** A compared question that is not stored: off the screen and back into the box. */
@@ -798,6 +859,7 @@ export function ChatView({
       ],
       uncertain: false,
       refused: null,
+      usedUp: [],
     };
     const at = messages.findIndex((m) => m.id === target);
     const undoOlder = olderPages.truncateFrom(target);
@@ -814,8 +876,9 @@ export function ChatView({
     clearError();
     setFailedModelId(null);
     setEditing({ id: target, text, metadata });
+    if (edit.refused === 'QUOTA_EXCEEDED') toastUsedUp(edit.usedUp);
     // NOT_SENT: the setting that could not be saved already has its own toast.
-    if (edit.refused !== 'NOT_SENT') toast.error(tErrors(edit.refused, { provider: '' }));
+    else if (edit.refused !== 'NOT_SENT') toast.error(tErrors(edit.refused, { provider: '' }));
   }
 
   function regenerateLast() {
@@ -887,16 +950,23 @@ export function ChatView({
     setCompareIds(null); // the picker of one model takes the place of the two
     switching.current = { model: null };
     setPickerOpen(true);
+    refreshUsage();
   }
 
   function pickModel(modelId: string) {
     if (switching.current && modelId !== selected?.id) switching.current.model = modelId;
     selectModel(modelId);
+    // Already changed by hand after the failure: nothing changes now that would resend.
+    if (switching.current?.model === null && failedModelId !== null && modelId !== failedModelId) {
+      switching.current = null;
+      retry();
+    }
   }
 
   // Radix reports the choice first, then that the menu closed.
   function onPickerOpenChange(open: boolean) {
     setPickerOpen(open);
+    if (open) refreshUsage();
     if (!open && switching.current?.model === null) switching.current = null;
   }
 
@@ -948,8 +1018,10 @@ export function ChatView({
   const picker = comparing ? (
     <ComparePickers
       models={models}
+      usage={usage}
       value={comparing}
       onChange={setCompareIds}
+      onOpen={refreshUsage}
       onClose={() => {
         setCompareIds(null);
         focusComposer();
@@ -965,6 +1037,7 @@ export function ChatView({
   ) : (
     <ModelPicker
       models={models}
+      usage={usage}
       value={selected}
       onChange={pickModel}
       open={pickerOpen}
@@ -981,6 +1054,7 @@ export function ChatView({
     ? {
         code: chatErrorCode(error),
         provider: failedModel ? tProviders(failedModel.provider) : '',
+        model: failedModel?.label ?? failedModelId ?? '',
       }
     : null;
 
@@ -1061,12 +1135,17 @@ export function ChatView({
           older={olderPages}
           models={models}
           selected={selected}
+          asked={models.find((m) => m.id === askedModelId) ?? selected}
           status={status}
           stopped={stopped}
           failure={failure}
           onRegenerate={regenerateLast}
           onRetry={retry}
-          onSwitchModel={switchModelAndResend}
+          onSwitchModel={
+            failure?.code === 'QUOTA_EXCEEDED' && models.length < 2
+              ? undefined
+              : switchModelAndResend
+          }
           editing={editing}
           canEdit={(m) => !busy && !unsaved.has(m.id)}
           onEdit={(m) => setEditing({ id: m.id, text: messageText(m), metadata: m.metadata })}

@@ -129,3 +129,42 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Chỉ còn một model dùng được → không bật được so sánh, nói rõ lý do.
 
 **Chức năng liên quan:** FR-20
+
+---
+
+## US-06 · Biết mình đã dùng bao nhiêu
+
+**Bối cảnh:** Người dùng muốn biết hôm nay còn hỏi được bao nhiêu, hoặc vừa bị báo hết hạn mức.
+
+**Các bước:**
+1. Mở Cài đặt → Mức dùng: thấy token hôm nay của từng model, giờ làm mới và 30 ngày qua.
+2. Khi chọn model trong ô chat, thấy model nào còn bao nhiêu.
+3. Hết trần của một model → gửi lại chính câu đó bằng model khác.
+
+**Kết quả mong đợi:** Không bao giờ bị chặn mà không biết vì sao và khi nào dùng lại được.
+
+**Điều gì có thể sai:**
+- Hết trần khi đang sửa tin → không tin nào bị xoá, chữ đang sửa còn nguyên.
+- Mọi model đều hết → nói rõ giờ làm mới.
+
+**Chức năng liên quan:** FR-21 · FR-22
+
+---
+
+## US-07 · Quản trị hạn mức
+
+**Bối cảnh:** Admin giữ cho key miễn phí đủ dùng cho mọi người.
+
+**Các bước:**
+1. Mở Quản trị từ menu tài khoản, xem key còn bao nhiêu ở từng nhà cung cấp.
+2. Đặt trần mặc định cho từng model.
+3. Tìm một tài khoản, xem mức dùng, đặt trần riêng hoặc cấp quyền admin.
+
+**Kết quả mong đợi:** Trần mới có hiệu lực từ lượt hỏi kế tiếp; mỗi con số ghi rõ từ đâu và lúc nào.
+
+**Điều gì có thể sai:**
+- Một nhà cung cấp không trả lời → chỉ thẻ của nó báo lỗi.
+- Bị gỡ quyền khi đang mở trang → thao tác kế tiếp bị từ chối.
+- Muốn gỡ quyền của chính mình → không được, phải nhờ admin khác.
+
+**Chức năng liên quan:** FR-23 · FR-24 · FR-25

@@ -1,0 +1,78 @@
+/** Token usage, daily limits and the admin screens (FR-21 to FR-25). */
+import type { ProviderId } from './chat';
+import type { PublicUser, UserRole } from './user';
+
+/** A limit is a whole number from 0 (model blocked) to this. */
+export const LIMIT_TOKENS_MAX = 1_000_000_000;
+/** How many UTC days the history covers, today included. */
+export const USAGE_DAYS = 30;
+export const USER_PAGE_SIZES = [25, 50, 100] as const;
+
+export interface ModelUsage {
+  modelId: string;
+  label: string;
+  provider: ProviderId | null;
+  used: number;
+  limit: number | null;
+  turns: number;
+}
+
+export interface UsageToday {
+  resetsAt: string;
+  models: ModelUsage[];
+}
+
+export interface UsageDay {
+  day: string;
+  models: { modelId: string; tokens: number; turns: number }[];
+}
+
+export interface UsageHistory {
+  days: UsageDay[];
+  models: { modelId: string; label: string; provider: ProviderId | null }[];
+}
+
+export interface QuotaMetric {
+  kind: 'requests' | 'tokens';
+  window: 'day' | 'minute';
+  modelId?: string;
+  modelLabel?: string;
+  used: number;
+  limit: number | null;
+  source: 'provider' | 'counted';
+  observedAt: string;
+  resetsAt: string | null;
+  editable: boolean;
+}
+
+export interface ProviderQuota {
+  provider: ProviderId;
+  status: 'ok' | 'unavailable';
+  metrics: QuotaMetric[];
+}
+
+export interface ModelLimitRow {
+  modelId: string;
+  label: string;
+  provider: ProviderId;
+  dailyTokens: number | null;
+}
+
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  role: UserRole;
+  tokensToday: number;
+}
+
+export interface AdminUserPage {
+  items: AdminUserRow[];
+  total: number;
+}
+
+export interface AdminUserDetail {
+  user: PublicUser & { createdAt: string };
+  today: UsageToday;
+  limits: (ModelLimitRow & { defaultTokens: number | null })[];
+  history: UsageHistory;
+}

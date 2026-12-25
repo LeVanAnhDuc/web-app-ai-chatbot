@@ -22,6 +22,14 @@ export function replaceUrl(url: string): void {
 }
 
 /**
+ * Adds a history entry for this same page. On top of a guard it is one more guard, so that
+ * coming off it goes back past all of them to the base.
+ */
+export function pushUrl(url: string): void {
+  window.history.pushState(currentMark() === 'guard' ? { [MARK]: 'guard' } : null, '', url);
+}
+
+/**
  * Asks before unsaved work is lost, however the page is left: a link, the back button, or
  * closing the tab. `asking` drives the dialog; `leave` carries on with what was stopped.
  *

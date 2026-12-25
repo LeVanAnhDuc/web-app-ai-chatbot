@@ -19,6 +19,9 @@
 | [ADR-0009](0009-project-documents-sent-whole.md) | Gửi toàn bộ tài liệu project trong system prompt, trần 20 000 ký tự, không RAG | 2026-12-23 | accepted |
 | [ADR-0010](0010-compare-one-stream-two-answers.md) | So sánh hai model bằng một request, một stream, hai câu trả lời lưu như hai tin | 2026-12-23 | accepted |
 | [ADR-0011](0011-message-pages-outside-usechat.md) | Trang tin cũ nằm ngoài `useChat`, màn hình hiện `[...tin cũ, ...tin của useChat]` | 2026-12-23 | accepted |
+| [ADR-0012](0012-daily-token-quota-per-model.md) | Đặt trần token mỗi ngày theo từng model cho từng tài khoản, trần mềm, đếm bằng bộ đếm ngày | 2026-12-24 | accepted |
+| [ADR-0013](0013-admin-role-read-per-request.md) | Lưu role trong DB, đọc lại ở mỗi request quản trị, không đưa vào JWT | 2026-12-24 | accepted |
+| [ADR-0014](0014-provider-quota-adapters.md) | Đọc hạn mức nhà cung cấp qua một lớp adapter, mỗi con số mang theo nguồn của nó | 2026-12-24 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`

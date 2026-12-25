@@ -5,6 +5,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ApiException } from '../common/api-exception.js';
 import { PasswordHasher } from './password-hasher.js';
 
+/** The only fields of a row that may leave the server. */
+function toPublicUser({ id, email, role }: PublicUser): PublicUser {
+  return { id, email, role };
+}
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -19,7 +24,7 @@ export class UsersService {
       const row = await this.prisma.user.create({
         data: { email, passwordHash },
       });
-      return { id: row.id, email: row.email };
+      return toPublicUser(row);
     } catch (error) {
       // No pre-check query: the unique index is the only race-free arbiter.
       if (
@@ -43,12 +48,12 @@ export class UsersService {
       return null;
     }
     if (!(await this.hasher.verify(row.passwordHash, password))) return null;
-    return { id: row.id, email: row.email };
+    return toPublicUser(row);
   }
 
   async findById(id: string): Promise<PublicUser | null> {
     const row = await this.prisma.user.findUnique({ where: { id } });
-    return row ? { id: row.id, email: row.email } : null;
+    return row ? toPublicUser(row) : null;
   }
 
   /** FR-15. '' when the user never wrote any (or no longer exists). */

@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
-import type { ModelInfo } from '@ai-chatbot/shared';
+import type { ModelInfo, ModelUsage } from '@ai-chatbot/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/messages/vi.json';
 import { clearRateLimited, markRateLimited } from '@/lib/rate-limited-models';
@@ -93,5 +93,50 @@ describe('ModelPicker', () => {
     await screen.findByRole('menu');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  describe('daily quota (FR-22)', () => {
+    const of = (m: ModelInfo, used: number, limit: number | null): ModelUsage => ({
+      modelId: m.id,
+      label: m.label,
+      provider: m.provider,
+      used,
+      limit,
+      turns: 1,
+    });
+    const trigger = () => screen.getByRole('button', { name: /Gemini Flash Lite/ });
+
+    it('says what is left of each model that has a limit', async () => {
+      const { user } = setup({ usage: [of(A, 31_000, 50_000), of(B, 9_000, null)] });
+      expect(trigger()).not.toHaveTextContent('token');
+      await user.click(trigger());
+      const item = await screen.findByRole('menuitemradio', { name: /Gemini Flash Lite/ });
+      expect(item).toHaveTextContent('Còn 19.000 token hôm nay');
+      expect(screen.getByRole('menuitemradio', { name: /Nemotron/ })).not.toHaveTextContent(
+        /hôm nay/,
+      );
+    });
+
+    it('a used-up model says until when, and can still be picked', async () => {
+      const { user, onChange } = setup({ usage: [of(B, 60_000, 50_000)] });
+      expect(trigger()).not.toHaveTextContent('Đã hết hôm nay');
+      await user.click(trigger());
+      const item = await screen.findByRole('menuitemradio', { name: /Nemotron/ });
+      expect(within(item).getByText('Đã hết hôm nay · làm mới lúc 07:00')).toHaveClass(
+        'text-destructive',
+      );
+      await user.click(item);
+      expect(onChange).toHaveBeenCalledWith(B.id);
+    });
+
+    it('the button says so when the chosen model is used up', () => {
+      setup({ usage: [of(A, 50_000, 50_000)] });
+      expect(trigger()).toHaveTextContent('Đã hết hôm nay');
+    });
+
+    it('but not as one of two pickers, where there is no room', () => {
+      setup({ usage: [of(A, 50_000, 50_000)], label: 'Model thứ nhất' });
+      expect(trigger()).not.toHaveTextContent('Đã hết hôm nay');
+    });
   });
 });

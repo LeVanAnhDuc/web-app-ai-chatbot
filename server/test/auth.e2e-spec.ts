@@ -99,7 +99,11 @@ describe.skipIf(!hasDb)('register (e2e)', () => {
       .send({ email: ' Minh.Tran@Outlook.com ', password: PASSWORD })
       .expect(201);
     expect(res.body).toEqual({
-      user: { id: expect.any(String), email: 'minh.tran@outlook.com' },
+      user: {
+        id: expect.any(String),
+        email: 'minh.tran@outlook.com',
+        role: 'user',
+      },
     });
     expect(JSON.stringify(res.body)).not.toContain('passwordHash');
     const cookies = setCookies(res);
@@ -165,6 +169,7 @@ describe.skipIf(!hasDb)('login (e2e)', () => {
       .send({ email: '  MINH.TRAN@outlook.com ', password: PASSWORD })
       .expect(200);
     expect(res.body.user.email).toBe('minh.tran@outlook.com');
+    expect(res.body.user.role).toBe('user');
     expect(setCookies(res).access_token).toBeDefined();
     expect(setCookies(res).refresh_token).toBeDefined();
   });
@@ -211,7 +216,21 @@ describe.skipIf(!hasDb)('me (e2e)', () => {
       .get('/api/auth/me')
       .set('Cookie', cookieHeader({ access_token: access }))
       .expect(200);
-    expect(res.body).toEqual({ user: { id, email: 'minh@example.com' } });
+    expect(res.body).toEqual({
+      user: { id, email: 'minh@example.com', role: 'user' },
+    });
+  });
+
+  // The role is read from the row, not from the token.
+  it('reports a role granted after the cookie was issued', async () => {
+    const { id, access } = await register(http);
+    await prisma()
+      .$executeRaw`UPDATE "User" SET role = 'admin' WHERE id = ${id}::uuid`;
+    const res = await http()
+      .get('/api/auth/me')
+      .set('Cookie', cookieHeader({ access_token: access }))
+      .expect(200);
+    expect(res.body.user.role).toBe('admin');
   });
 
   it('401 UNAUTHENTICATED without a cookie', async () => {
@@ -259,6 +278,7 @@ describe.skipIf(!hasDb)('refresh (e2e)', () => {
       .set('Cookie', cookieHeader({ refresh_token: refresh }))
       .expect(200);
     expect(res.body.user.id).toBe(id);
+    expect(res.body.user.role).toBe('user');
     const cookies = setCookies(res);
     expect(cookies.access_token).toContain('HttpOnly');
     expect(cookies.refresh_token).toContain('Path=/api/auth');

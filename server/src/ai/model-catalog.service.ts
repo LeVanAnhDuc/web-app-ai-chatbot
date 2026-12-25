@@ -16,7 +16,7 @@ export class ModelCatalog {
   private readonly overrides = new Map<string, LanguageModel>();
 
   constructor(@Inject(ENV) env: Env) {
-    // Keys stay inside the provider factories; nothing else reads them.
+    // Keys stay inside the provider factories and the quota adapters.
     if (env.GEMINI_API_KEY) {
       const google = createGoogleGenerativeAI({ apiKey: env.GEMINI_API_KEY });
       this.factories.gemini = (id) => google(id);

@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import messages from '@/messages/vi.json';
 import { getNewChatNonce } from '@/lib/new-chat';
+import type { PublicUser } from '@ai-chatbot/shared';
 
 const { apiFetch, replace, pathname } = vi.hoisted(() => ({
   apiFetch: vi.fn(),
@@ -20,12 +21,12 @@ vi.mock('next/navigation', () => ({
 
 import { AppShell } from './app-shell';
 
-const user = { id: '1', email: 'minh.tran@outlook.com' };
+const user = { id: '1', email: 'minh.tran@outlook.com', role: 'user' as const };
 
-function setup() {
+function setup(as: PublicUser = user) {
   render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <AppShell user={user}>
+      <AppShell user={as}>
         <p>page content</p>
       </AppShell>
     </NextIntlClientProvider>,
@@ -263,6 +264,16 @@ describe('AppShell', () => {
     expect(within(menu).getByRole('menuitem', { name: messages.app.settings })).toHaveAttribute(
       'href',
       '/settings',
+    );
+  });
+
+  it('offers "Quản trị" to an admin only', async () => {
+    const u = setup({ ...user, role: 'admin' });
+    await u.click(account());
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: messages.app.admin })).toHaveAttribute(
+      'href',
+      '/admin',
     );
   });
 

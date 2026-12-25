@@ -18,7 +18,31 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
-Không có việc nào dở. **Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20) đã xong cả năm nhóm A–E. Key dev Gemini + OpenRouter chép tạm từ Match CV
+**Mức dùng và quản trị** (nhánh `feat/usage`, `docs/specs/usage/design.md`, FR-21…25): code xong, đã review cả nhánh
+và không còn điểm bắt buộc sửa. **Còn lại: merge vào `main`.** Làm tiếp ở máy khác:
+
+*Trước khi merge*
+
+- [ ] `git fetch origin && git switch feat/usage && git pull`; nếu `main` đã có commit mới thì `git merge origin/main`.
+- [ ] Node ≥ 22.19 (test client không chạy được với bản thấp hơn), rồi `pnpm install --frozen-lockfile`.
+- [ ] Tạo `server/.env` và `client/.env.local` từ file `.env.example` cùng thư mục. File thật không có trên git: tự điền
+      `DATABASE_URL`, `DATABASE_URL_TEST` (database riêng, test sẽ xoá dữ liệu trong đó), hai JWT secret, và
+      `GEMINI_API_KEY` / `OPENROUTER_API_KEY`.
+- [ ] `pnpm build:shared`, rồi `pnpm --filter @ai-chatbot/server prisma:migrate` (migration `add_usage` chỉ thêm bảng và cột).
+- [ ] `pnpm type-check`, `pnpm lint`, `pnpm test` lần lượt, rồi `pnpm --filter @ai-chatbot/server test:e2e`. Thiếu
+      `DATABASE_URL_TEST` thì e2e bị bỏ qua chứ không báo lỗi.
+- [ ] Chọn: có thêm lệnh `admin:grant` và câu "usage đã xong" vào `CLAUDE.md` không (chưa làm, chờ chủ dự án đồng ý).
+- [ ] Tạo Pull Request `feat/usage` → `main` rồi merge trên GitHub. Không commit thẳng vào `main`.
+
+*Sau khi merge, ở mỗi môi trường*
+
+- [ ] Chạy migration trước khi khởi động server mới (production: `prisma migrate deploy`).
+- [ ] Tạo admin đầu tiên từ một tài khoản đã đăng ký: `pnpm --filter @ai-chatbot/server admin:grant <email>`.
+- [ ] Đăng nhập admin, đặt trần ở tab Trần. Chưa đặt thì không ai bị giới hạn. Trần của Nemotron nên cao hơn Gemini
+      nhiều: nó tính cả token suy luận ẩn.
+- [ ] Xoá mục này khỏi "Đang làm".
+
+**Đợt 2** (`docs/specs/wave-2/design.md`, FR-12…20) đã xong cả năm nhóm A–E. Key dev Gemini + OpenRouter chép tạm từ Match CV
 `server/.env`; Groq + danh mục model đầy đủ vẫn còn nợ (bảng dưới).
 
 ## Việc tiếp theo
@@ -47,7 +71,7 @@ Không có việc nào dở. **Đợt 2** (`docs/specs/wave-2/design.md`, FR-12�
 | Dừng trước khi server tạo cuộc chat mới, rồi tạo lại | Cuộc chat mới chưa kịp có trên server → "tạo lại" báo cuộc chat không còn (cửa sổ hẹp) | Cửa sổ rất hẹp (dừng ngay giây đầu của tin đầu tiên); sửa cần đồng bộ thêm trạng thái tạo cuộc chat | Khi có người gặp, hoặc khi làm lại luồng tạo cuộc chat ở phần 3 |
 | Client — tạo lại thất bại rồi khôi phục câu cũ | Nhấp nháy một khung hình khi khôi phục câu trả lời cũ sau một lần tạo lại lỗi | Chỉ là thẩm mỹ, dữ liệu đúng | Khi dọn UI chat |
 | Client — dừng sát lúc server lưu xong (stop-race) | Có thể hiện câu trả lời cũ cho tới khi tải lại trang | Cửa sổ hẹp, tải lại là đúng; khoá thật cần giao thức xác nhận dừng | Khi có người gặp, hoặc khi thêm hàng đợi/resume stream |
-| `POST /chat` — rate limit theo người dùng | Không có giới hạn theo tài khoản: một tài khoản gửi liên tục có thể đốt hết hạn mức key miễn phí dùng chung của mọi người; khoá chỉ theo từng cuộc chat (một stream mỗi cuộc) nên mở nhiều cuộc chat là né được | Bản đầu ít người dùng, đã có rate limit theo IP cho auth; hạn mức riêng cần chọn con số theo dữ liệu dùng thật | Trước khi mở app cho người ngoài dùng |
+| `POST /chat`, `POST /chat/compare` — nhịp gửi theo người dùng | Không giới hạn số request trong một khoảng thời gian: gửi dồn dập ở nhiều cuộc chat (khoá chỉ theo từng cuộc) vẫn có thể chạm hạn mức request của key dùng chung. Trần token mỗi ngày (FR-22, FR-23) đã có nhưng **chưa có tác dụng cho tới khi admin đặt**: không có trần nghĩa là không giới hạn | Bản đầu ít người dùng, đã có rate limit theo IP cho auth; con số cần chọn theo dữ liệu dùng thật | Trước khi mở app cho người ngoài dùng: đặt trần mặc định cho từng model và thêm giới hạn nhịp |
 | Client — dừng sớm rồi báo "Đã trả lời xong" | Dừng trước khi có chữ nào: vùng đọc cho trình đọc màn hình vẫn thông báo "Đã trả lời xong" dù câu trả lời bị dừng | Chỉ lệch thông báo phụ trợ; nhãn "Đã dừng" trên màn hình đúng | Khi dọn a11y của khung chat |
 | Khung lỗi `MODEL_UNAVAILABLE` | Khung không có nút nào (không phải lỗi gửi lại được, cũng không phải lỗi nhà cung cấp nên không có "Gửi bằng model khác") — người dùng phải tự mở bộ chọn model | Model bị gỡ khỏi danh mục là hiếm; danh sách model tải lại sẽ tự bỏ model chết | Khi model đổi thường xuyên, hoặc có người bị kẹt ở khung này |
 | Kiểm tra live khung lỗi `RATE_LIMITED` / `UNAVAILABLE` | Hai khung này mới kiểm bằng test, chưa thử thật với key hỏng/hết hạn mức | Key miễn phí khó ép đúng lỗi theo ý; khung `PROVIDER_TIMEOUT` đã thấy thật | Khi có dịp key hết hạn mức, hoặc trước khi mở cho người ngoài |
@@ -71,3 +95,10 @@ Không có việc nào dở. **Đợt 2** (`docs/specs/wave-2/design.md`, FR-12�
 | `GET /search` — từ khoá, cursor, limit sai (đợt 2) | Cũng báo mã trường `REQUIRED`, như dòng trên | Client không gửi từ khoá dưới 2 hoặc trên 100 ký tự | Cùng lúc với dòng trên |
 | `GET /search` — tìm trong tin nhắn (đợt 2) | Đi qua từng cuộc chat của người dùng rồi lọc tin, Postgres không chắc dùng index trigram; từ 1–2 ký tự thì index không giúp được | Đo một lần trên máy dev với 1 000 cuộc chat, 20 000 tin (khoảng 1 500 ký tự mỗi tin): chậm nhất 100ms, trong ngưỡng NFR-PERF-02 | Khi một tài khoản vượt xa mức đó, hoặc đo thấy p95 > 300ms |
 | `server/src/prisma/prisma.service.ts` — múi giờ (phát hiện ở đợt 2) | `@prisma/adapter-pg` 7.10.1 bỏ phần lệch múi giờ khi đọc và ghi `timestamptz`: phiên Postgres không ở UTC (máy dev: Asia/Bangkok) thì giá trị lưu sớm 7 giờ. App đọc lại vẫn đúng vì hai lỗi bù nhau; SQL thô dùng `now()`, chuỗi ISO và công cụ ngoài thì sai | Lỗi có từ trước, người dùng không thấy; sửa cần migration trên dữ liệu thật | Trước khi viết SQL thô so ngày giờ, hoặc trước khi chuyển DB sang máy khác. Cách sửa: `options: '-c TimeZone=UTC'` cho `PrismaPg` **kèm** một migration sửa dữ liệu cũ, chạy đúng một lần khi server đã dừng |
+| Trần token là trần mềm (FR-22, ADR-0012) | Lượt đang chạy luôn chạy hết; gửi song song ở nhiều cuộc chat thì cùng vượt trần | Không biết trước câu trả lời dài bao nhiêu | Khi dùng key trả phí, hoặc thấy có người cố ý vượt |
+| Token của câu bị dừng là ước tính (FR-21) | Chỉ ước tính từ chữ nhìn thấy, trong khi nhà cung cấp tính cả token suy luận ẩn → đếm thiếu. Thấy thật: câu trả lời OpenRouter 6 ký tự tốn 458 token đầu ra | Dừng rồi thì không có số của nhà cung cấp | Khi có người lợi dụng nút dừng, hoặc dùng key trả phí |
+| Trang Quản trị (FR-23, FR-24) | Không ghi lại ai đã đổi trần hay quyền (ADR-0013) | Ngoài phạm vi đợt này | Khi có hơn một người quản trị cần đối chiếu |
+| Client — câu hỏi bị từ chối vì hết trần (FR-22) | Câu vẫn nằm trong khung chat, không có dấu gì, tải lại thì mất | Server không lưu câu bị từ chối | Khi có người mất chữ |
+| Client — "hỏi lại cả hai" bị từ chối vì hết trần (FR-20, FR-22) | Bấm thử lại sau đó chỉ hỏi một model trong khi chế độ so sánh vẫn bật | Câu hỏi có thể đã được lưu nên phải giữ lại | Khi có người gặp |
+| Client — tải lại trang Quản trị khi đang có chốt "chưa lưu" | Dấu chốt còn sót trong lịch sử trình duyệt: bấm Back có thể về tab Trần thay vì trang người dùng | Cần đúng chuỗi thao tác tải lại rồi Back | Khi có người gặp |
+| Client — đăng xuất | Query project, chỉ dẫn, skill có thể tải lại một lần trong lúc đang đăng xuất | Chỉ thừa một request, không hiện gì sai | Khi dọn luồng đăng xuất |

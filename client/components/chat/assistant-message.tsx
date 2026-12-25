@@ -44,9 +44,9 @@ export interface AssistantMessageProps {
   streaming: boolean;
   onRegenerate(): void;
   onRetry(): void;
-  onSwitchModel(): void;
+  onSwitchModel?(): void;
   /** A live error to show under this reply (the provider that failed may differ from its writer). */
-  failure?: { code: ChatErrorCode; provider: string } | null;
+  failure?: { code: ChatErrorCode; provider: string; model?: string } | null;
   /** The reader pressed stop while this reply was running (stored replies carry `status`). */
   stopped?: boolean;
 }
@@ -72,7 +72,7 @@ export function AssistantMessage({
   const providerLabel = provider ? tProviders(provider) : null;
   const metaLabel = providerLabel ? `${modelLabel} · ${providerLabel}` : modelLabel;
 
-  const shownFailure: { code: ChatErrorCode; provider: string } | null =
+  const shownFailure: { code: ChatErrorCode; provider: string; model?: string } | null =
     failure ??
     (status === 'error'
       ? { code: message.metadata?.errorCode ?? 'PROVIDER_UNAVAILABLE', provider: providerLabel ?? modelLabel }
@@ -104,6 +104,7 @@ export function AssistantMessage({
             <ErrorPanel
               code={shownFailure.code}
               provider={shownFailure.provider}
+              model={shownFailure.model}
               onRetry={onRetry}
               onSwitchModel={onSwitchModel}
             />

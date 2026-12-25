@@ -10,6 +10,11 @@ export class ApiException extends HttpException {
   }
 }
 
+/** Also for what exists but is not the caller's to know about. */
+export function notFound(): ApiException {
+  return new ApiException(404, { code: 'NOT_FOUND' });
+}
+
 /**
  * ValidationPipe `exceptionFactory`: DTO decorators carry a FieldErrorCode as
  * their `message`, so the first failing constraint's message is the field code.

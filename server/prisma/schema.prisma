@@ -8,6 +8,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum UserRole {
+  user
+  admin
+}
+
 // Invariant #1: every timestamp is stored as UTC Timestamptz.
 model User {
   id           String   @id @default(uuid()) @db.Uuid
@@ -19,9 +24,16 @@ model User {
   // Account instructions, sent with every turn; '' means none.
   instructions String @default("")
 
+  role UserRole @default(user)
+
   conversations Conversation[]
   skills        Skill[]
   projects      Project[]
+  usageDays     UsageDaily[]
+  modelLimits   UserModelLimit[]
+
+  // The admin's user search.
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
 enum MessageRole {
@@ -139,4 +151,53 @@ model ProjectDocument {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([projectId, createdAt, id])
+}
+
+// Tokens and turns of one user, one model, one UTC day (ADR-0012). Kept apart from
+// Message, so deleting a conversation never lowers it. Model ids are those of
+// models.config.ts, so no table here has a foreign key to a model. `day` columns are
+// written from a YYYY-MM-DD string computed in code, never from SQL now().
+model UsageDaily {
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  modelId      String
+  day          DateTime @db.Date
+  inputTokens  BigInt   @default(0)
+  outputTokens BigInt   @default(0)
+  turns        Int      @default(0)
+
+  @@id([userId, day, modelId])
+}
+
+// Default daily limit of a model. No row means unlimited.
+model ModelLimit {
+  modelId     String @id
+  dailyTokens Int
+}
+
+// One user's own limit. No row means the default applies.
+model UserModelLimit {
+  userId      String @db.Uuid
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  modelId     String
+  dailyTokens Int
+
+  @@id([userId, modelId])
+}
+
+// What the shared key was used for; `day` is in the provider's own time zone.
+model ProviderUsageDaily {
+  modelId  String
+  day      DateTime @db.Date
+  requests Int      @default(0)
+  tokens   BigInt   @default(0)
+
+  @@id([modelId, day])
+}
+
+// The key's limits at the provider, typed in by an admin.
+model ProviderLimit {
+  modelId        String @id
+  requestsPerDay Int?
+  tokensPerDay   Int?
 }

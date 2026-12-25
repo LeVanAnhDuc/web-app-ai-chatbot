@@ -51,4 +51,38 @@ describe('ErrorPanel', () => {
     expect(screen.getByRole('button', { name: messages.chat.retry })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: messages.chat.switchModel })).toBeNull();
   });
+
+  describe('QUOTA_EXCEEDED', () => {
+    const show = (onSwitchModel?: () => void) =>
+      render(
+        <NextIntlClientProvider locale="vi" messages={messages}>
+          <ErrorPanel
+            code="QUOTA_EXCEEDED"
+            provider="Gemini"
+            model="Gemini Flash"
+            onRetry={vi.fn()}
+            onSwitchModel={onSwitchModel}
+          />
+        </NextIntlClientProvider>,
+      );
+
+    it('names the model and the local reset time, and offers only another model', async () => {
+      const onSwitchModel = vi.fn();
+      show(onSwitchModel);
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('Bạn đã dùng hết hạn mức hôm nay của Gemini Flash');
+      expect(alert).toHaveTextContent(
+        'Hạn mức làm mới lúc 07:00. Bạn có thể gửi câu này bằng model khác.',
+      );
+      expect(screen.queryByRole('button', { name: messages.chat.retry })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: messages.chat.switchModel }));
+      expect(onSwitchModel).toHaveBeenCalledTimes(1);
+    });
+
+    it('without another model it only says when', () => {
+      show();
+      expect(screen.getByText('Hạn mức làm mới lúc 07:00.')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+  });
 });

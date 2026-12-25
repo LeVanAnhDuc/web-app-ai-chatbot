@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
-import { replaceUrl, useLeaveGuard } from './use-leave-guard';
+import { pushUrl, replaceUrl, useLeaveGuard } from './use-leave-guard';
 
 // Real jsdom history: every test starts on /settings, reached from /start by way of /before.
 // What counts is where the user ends up, so the location is asserted, never a spy.
@@ -268,5 +268,21 @@ describe('an attempt that does not leave the page', () => {
     expect(page.asking()).toBe(true);
     expect(here()).toBe('/settings');
     expect(fireEvent(window, new Event('beforeunload', { cancelable: true }))).toBe(false);
+  });
+});
+
+describe('pushUrl', () => {
+  it('pages added with pushUrl lie under the same guard, and saving goes back past them', async () => {
+    const page = mount(true);
+    await settle();
+    act(() => pushUrl('/settings?page=2'));
+    act(() => pushUrl('/settings?page=3'));
+    await go(-1);
+    expect(here()).toBe('/settings?page=2');
+    expect(page.asking()).toBe(false);
+    await page.setDirty(false);
+    expect(here()).toBe('/settings');
+    await go(-1);
+    expect(here()).toBe('/before');
   });
 });

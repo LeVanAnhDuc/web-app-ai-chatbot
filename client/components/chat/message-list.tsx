@@ -25,15 +25,18 @@ export interface MessageListProps {
   messages: ChatMessage[];
   older: Pick<ReturnType<typeof useOlderMessages>, 'hasMore' | 'status' | 'loadMore' | 'retry'>;
   models: ModelInfo[];
-  /** The model the next reply will come from (rail colour while waiting). */
+  /** The model the next question goes to. */
   selected: ModelInfo | null;
+  /** The model of the newest turn, whatever was picked since. */
+  asked: ModelInfo | null;
   status: 'submitted' | 'streaming' | 'ready' | 'error';
   /** The reader pressed stop since the last send. */
   stopped: boolean;
-  failure: { code: ChatErrorCode; provider: string } | null;
+  failure: { code: ChatErrorCode; provider: string; model: string } | null;
   onRegenerate(): void;
   onRetry(): void;
-  onSwitchModel(): void;
+  /** Absent when there is no other model to send with. */
+  onSwitchModel?(): void;
   /** The sent message being edited, with the text and skill its box opens on. */
   editing: { id: string; text: string; metadata?: ChatMessage['metadata'] } | null;
   canEdit(message: ChatMessage): boolean;
@@ -76,6 +79,7 @@ export function MessageList({
   older,
   models,
   selected,
+  asked,
   status,
   stopped,
   failure,
@@ -101,8 +105,8 @@ export function MessageList({
   const last = messages.at(-1);
   // Sending always brings the new message into view, even if the reader had scrolled up.
   // Two answers appear together with their question.
-  const asked = compare.running ? messages.at(-3) : last;
-  const lastUserId = asked?.role === 'user' ? asked.id : null;
+  const question = compare.running ? messages.at(-3) : last;
+  const lastUserId = question?.role === 'user' ? question.id : null;
   useEffect(() => {
     if (lastUserId) scrollToBottom();
   }, [lastUserId, scrollToBottom]);
@@ -130,14 +134,14 @@ export function MessageList({
   // Stopped before the first token: nothing was streamed, but the reader still needs to
   // see that it stopped and be able to regenerate.
   const shown: ChatMessage[] =
-    stopped && last?.role === 'user' && status !== 'submitted' && selected
+    stopped && last?.role === 'user' && status !== 'submitted' && asked
       ? [
           ...messages,
           {
             id: STOPPED_ID,
             role: 'assistant',
             parts: [],
-            metadata: { modelId: selected.id, status: 'stopped' },
+            metadata: { modelId: asked.id, status: 'stopped' },
           },
         ]
       : messages;
@@ -264,10 +268,10 @@ export function MessageList({
           })}
           {waiting && (
             <div className="relative pl-4">
-              <Rail provider={selected?.provider ?? null} streaming />
+              <Rail provider={asked?.provider ?? null} streaming />
               <ThinkingDots />
               <p className="text-muted-foreground mt-1 text-xs">
-                {selected ? t('answeringBy', { model: selected.label }) : t('answering')}
+                {asked ? t('answeringBy', { model: asked.label }) : t('answering')}
               </p>
             </div>
           )}
@@ -288,6 +292,7 @@ export function MessageList({
               <ErrorPanel
                 code={failure.code}
                 provider={failure.provider}
+                model={failure.model}
                 onRetry={onRetry}
                 onSwitchModel={onSwitchModel}
               />

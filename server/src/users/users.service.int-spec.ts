@@ -43,9 +43,9 @@ describe.skipIf(!hasDb)('UsersService (DB)', () => {
     await app.close();
   });
 
-  it('create returns {id,email} and stores only a hash', async () => {
+  it('create returns {id,email,role} and stores only a hash', async () => {
     const user = await users.create('a@example.com', 'matkhau2026');
-    expect(Object.keys(user).sort()).toEqual(['email', 'id']);
+    expect(Object.keys(user).sort()).toEqual(['email', 'id', 'role']);
     expect(user.email).toBe('a@example.com');
     const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(row.passwordHash).not.toBe('matkhau2026');

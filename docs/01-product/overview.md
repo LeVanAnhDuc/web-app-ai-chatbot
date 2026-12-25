@@ -2,7 +2,7 @@
 
 > **Trả lời:** Sản phẩm này là gì, cho ai, và **KHÔNG** làm gì?
 > **Trạng thái:** 🟡 một phần — §6 chưa có chỉ số, trần chi phí hạ tầng chưa chốt
-> **Cập nhật:** 2026-12-23 · commit —
+> **Cập nhật:** 2026-12-24 · commit —
 > **Cập nhật khi:** định vị đổi · thêm/bớt một Non-Goal · trần chi phí đổi
 
 <!-- CÁCH ĐIỀN
@@ -35,8 +35,8 @@ học, lập trình. Bản đầu chỉ dùng API key miễn phí của bên mì
 
 ## 4. Non-Goals — dứt khoát không làm
 
-- **Không giới hạn số tin nhắn theo từng người dùng.** Khi nhà cung cấp báo hết hạn mức thì
-  báo rõ cho người dùng — không tự đặt quota riêng (quyết định 2026-12-21).
+- ~~Không giới hạn số tin nhắn theo từng người dùng~~ (bỏ 2026-12-24, ADR-0012): app có trần token
+  mỗi ngày theo model, do admin đặt.
 - **Không chat giữa người với người, không realtime nhiều người.** Đây là chat với AI.
 - **Không dùng logo hay màu thương hiệu của nhà cung cấp.** Tránh bị hiểu là sản phẩm chính thức của họ (ADR-0001).
 - **Không cho dùng app khi chưa đăng nhập.** Lịch sử gắn với tài khoản; không có chế độ khách.

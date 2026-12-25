@@ -4,11 +4,14 @@ import { AlertCircleIcon, ArrowLeftRightIcon, RotateCcwIcon } from 'lucide-react
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import type { ChatErrorCode } from '@/lib/chat-errors';
+import { quotaResetTime } from '@/lib/format-time';
 
 export interface ErrorPanelProps {
   code: ChatErrorCode;
   /** Display label of the provider that failed ("Gemini"), used inside the ICU title. */
   provider: string;
+  /** Label of the model that was refused; only QUOTA_EXCEEDED names it. */
+  model?: string;
   /** Without it there is no such button, e.g. on one of two compared answers. */
   onRetry?(): void;
   onSwitchModel?(): void;
@@ -19,16 +22,29 @@ const NOT_RETRYABLE: ReadonlySet<ChatErrorCode> = new Set([
   'MESSAGE_EMPTY',
   'MESSAGE_TOO_LONG',
   'MODEL_UNAVAILABLE',
+  'QUOTA_EXCEEDED',
   'VALIDATION_FAILED',
 ]);
 
 /** Inline, under the failed reply (MASTER "Error panel"): what happened, what to do. */
-export function ErrorPanel({ code, provider, onRetry, onSwitchModel }: ErrorPanelProps) {
+export function ErrorPanel({
+  code,
+  provider,
+  model = '',
+  onRetry,
+  onSwitchModel,
+}: ErrorPanelProps) {
   const t = useTranslations();
   const retry = !NOT_RETRYABLE.has(code) && onRetry;
-  const switchModel = code.startsWith('PROVIDER_') && onSwitchModel;
+  const usedUp = code === 'QUOTA_EXCEEDED';
+  const switchModel = (usedUp || code.startsWith('PROVIDER_')) && onSwitchModel;
   // The body says what the buttons do.
-  const hasBody = (retry || switchModel) && t.has(`errorBodies.${code}`);
+  const body =
+    (retry || switchModel) && t.has(`errorBodies.${code}`)
+      ? t(`errorBodies.${code}`, { time: quotaResetTime() })
+      : usedUp
+        ? t('chat.quotaResets', { time: quotaResetTime() })
+        : null;
 
   return (
     <div
@@ -37,9 +53,9 @@ export function ErrorPanel({ code, provider, onRetry, onSwitchModel }: ErrorPane
     >
       <p className="text-destructive flex items-start gap-2 text-sm font-medium">
         <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>{t(`errors.${code}`, { provider })}</span>
+        <span>{t(`errors.${code}`, { provider, model })}</span>
       </p>
-      {hasBody && <p className="mt-1 text-sm">{t(`errorBodies.${code}`)}</p>}
+      {body && <p className="mt-1 text-sm">{body}</p>}
       {(retry || switchModel) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {retry && (

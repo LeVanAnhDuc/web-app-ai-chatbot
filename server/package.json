@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:migrate": "prisma migrate dev",
+    "admin:grant": "node scripts/grant-admin.mjs"
   },
   "dependencies": {
     "@ai-chatbot/shared": "workspace:*",

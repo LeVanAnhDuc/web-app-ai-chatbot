@@ -2,7 +2,7 @@
 
 > **Trả lời:** Sửa gì thì hệ thống sai **âm thầm** — test vẫn xanh mà kết quả vẫn sai?
 > **Trạng thái:** 🟡 mặc định đề xuất, chưa rà theo dự án
-> **Cập nhật:** 2026-12-23 · commit —
+> **Cập nhật:** 2026-12-24 · commit —
 > **Cập nhật khi:** phát hiện một bất biến mới — thường là ngay sau khi ai đó vừa phá nó
 
 <!-- CÁCH ĐIỀN
@@ -44,3 +44,7 @@ KHÔNG chứa: quy ước format/naming (-> lint config), kiến trúc (-> archi
 | 20 | Skill của một lượt luôn lấy từ **bản chép trên tin người dùng đang được trả lời**, không từ bảng `Skill`, không từ tin cũ hơn; `skillInstructions` không bao giờ ra khỏi server (ADR-0008) | Skill dính sang các tin sau, hoặc "tạo lại" cho câu trả lời theo skill đã sửa — vẫn có câu trả lời nên không ai thấy lỗi |
 | 21 | Project của một lượt chat luôn lấy từ **`Conversation.projectId` trong DB**, đọc trong khoá, không từ `projectId` client gửi (chỉ dùng lúc tạo cuộc chat). `GET /conversations` không có `projectId` phải lọc `projectId = null` | Chỉ dẫn, tài liệu của project này lọt vào project khác hoặc ra ngoài — AI vẫn trả lời nên không ai thấy lỗi |
 | 22 | Câu trả lời so sánh **chưa được chọn** (`compareId` có, `picked` khác `true`) không bao giờ vào ngữ cảnh, tìm kiếm hay phép hỏi "tin cuối" (ADR-0010). Riêng danh sách tin sắp bị xoá (bất biến 19) thì luôn tính cả hai câu | AI nhớ cả câu người dùng đã bỏ, hoặc trả lời lại chính câu của nó; tìm ra chữ không có trong cuộc chat — câu trả lời vẫn hợp lý nên không ai thấy lỗi |
+| 23 | Mọi lần gọi model đều đi qua `UsageService.record` đúng một lần, **kể cả khi bị dừng**, quá hạn hay lỗi, và ghi trước khi client nhận tín hiệu kết thúc (ADR-0012) | Có đường gọi model không tính token: bấm dừng sát lúc xong là dùng miễn phí mãi — câu trả lời vẫn đúng nên không ai thấy lỗi |
+| 24 | Kiểm trần (`assertWithinQuota`) chạy **trước mọi lệnh ghi** của lượt, với cùng `startedAt` mà `record` dùng | Hết trần mà tin đang sửa đã bị xoá, hoặc để lại cuộc chat không có câu trả lời; kiểm một ngày mà tính vào ngày khác quanh 00:00 UTC |
+| 25 | Mọi route dưới `/admin` có **cả hai** guard theo thứ tự `AccessGuard`, `AdminGuard`. Guard gắn trên từng controller, không phải toàn cục (ADR-0013) | Controller admin mới quên một guard thì người dùng thường đọc và đổi được dữ liệu của mọi tài khoản — test của các route cũ vẫn xanh |
+| 26 | `ProviderUsageDaily.day` là ngày theo **múi giờ của nhà cung cấp** (Gemini: giờ Pacific, còn lại UTC), lúc ghi (`UsageService.record`) và lúc đọc (adapter) phải cùng một cách tính (ADR-0014) | Số "còn lại" sai vài giờ mỗi ngày — ngoài khung giờ lệch thì vẫn đúng nên test không bắt được |

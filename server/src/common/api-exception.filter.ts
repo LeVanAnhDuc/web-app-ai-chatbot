@@ -6,7 +6,7 @@ import type { ApiErrorBody } from '@ai-chatbot/shared';
 import { ApiException } from './api-exception.js';
 
 /**
- * Global filter. The response body is always `{ code, fields?, retryAfterSeconds? }`
+ * Global filter. The response body is always `{ code, fields?, retryAfterSeconds?, modelIds? }`
  * - never a stack, message or SQL (NFR-SEC-06).
  */
 @Catch()

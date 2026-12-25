@@ -8,13 +8,25 @@ const DOT_CLASS: Record<ProviderId, string> = {
   openrouter: 'bg-provider-openrouter',
 };
 
+/**
+ * Background class of a provider's colour; muted when there is none, or when the server knows a
+ * provider before this client does.
+ */
+export function providerColor(provider: ProviderId | null): string {
+  return (provider && DOT_CLASS[provider]) ?? 'bg-muted-foreground';
+}
+
 /** Decorative: the provider name is always written next to it. */
 export function ProviderDot({ provider, className }: { provider: ProviderId; className?: string }) {
   return (
     <span
       aria-hidden="true"
       data-provider={provider}
-      className={cn('inline-block size-2 shrink-0 rounded-full', DOT_CLASS[provider], className)}
+      className={cn(
+        'inline-block size-2 shrink-0 rounded-full',
+        providerColor(provider),
+        className,
+      )}
     />
   );
 }

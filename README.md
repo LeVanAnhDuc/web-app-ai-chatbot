@@ -16,6 +16,7 @@ chat, and conversation history — are done.
 - Search projects by name, and conversations by name or by any message in them, no accents needed, from the sidebar.
 - Long conversations open on the newest messages and load older ones as you scroll up; a link can open one at a given message.
 - Edit a sent message and ask again: everything after it is replaced by the new answer.
+- Daily token limits per model: everyone sees their own usage; admins set limits, manage roles and watch what is left of the provider keys.
 
 ## Setup
 
@@ -32,6 +33,9 @@ pnpm --filter @ai-chatbot/shared dev      # terminal 1
 pnpm --filter @ai-chatbot/server start:dev   # terminal 2, http://localhost:5400
 pnpm --filter @ai-chatbot/client dev         # terminal 3, http://localhost:3400
 ```
+
+The first admin is made on the server, from an account that already exists:
+`pnpm --filter @ai-chatbot/server admin:grant <email>`.
 
 Tests: stop the `shared dev` watcher first, then `pnpm test` (it rebuilds `shared`); or with the
 watcher running, use per-package `pnpm --filter @ai-chatbot/<shared|server|client> test`. Full command list and conventions: [`CLAUDE.md`](CLAUDE.md). Product and
