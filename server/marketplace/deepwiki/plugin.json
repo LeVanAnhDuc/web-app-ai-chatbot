@@ -1,0 +1,13 @@
+{
+  "id": "deepwiki",
+  "name": "DeepWiki",
+  "description": "Hỏi đáp về mã nguồn của một repo GitHub công khai.",
+  "about": "AI đọc mục lục tài liệu của một repo GitHub công khai và hỏi về mã nguồn của repo đó. Tên repo và câu hỏi được gửi tới DeepWiki.",
+  "url": "https://mcp.deepwiki.com/mcp",
+  "auth": "none",
+  "authOrigins": [],
+  "tools": [
+    { "name": "read_wiki_structure", "label": "Xem mục lục", "access": "read" },
+    { "name": "ask_wiki_question", "label": "Hỏi về repo", "access": "read" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "context7",
+  "name": "Context7",
+  "description": "Tra tài liệu mới nhất của các thư viện lập trình.",
+  "about": "AI tìm thư viện bạn đang hỏi và đọc phần tài liệu mới nhất của nó trước khi trả lời. Tên thư viện và nội dung cần tra được gửi tới Context7.",
+  "url": "https://mcp.context7.com/mcp",
+  "auth": "none",
+  "authOrigins": [],
+  "tools": [
+    { "name": "resolve-library-id", "label": "Tìm thư viện", "access": "read" },
+    { "name": "query-docs", "label": "Tra tài liệu", "access": "read" }
+  ]
+}

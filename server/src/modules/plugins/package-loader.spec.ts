@@ -1,0 +1,101 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  loadPackages,
+  MARKETPLACE_DIR,
+  parsePackage,
+} from './package-loader.js';
+
+const valid = {
+  id: 'demo',
+  name: 'Demo',
+  description: 'A demo package.',
+  about: 'What it does and where the data goes.',
+  url: 'https://mcp.example.com/mcp',
+  auth: 'none',
+  authOrigins: [],
+  tools: [{ name: 'search', label: 'Tìm kiếm', access: 'read' }],
+};
+const [tool] = valid.tools;
+
+describe('parsePackage', () => {
+  it('returns a valid package', () => {
+    expect(parsePackage('demo', valid)).toEqual(valid);
+  });
+
+  it.each([
+    ['an id that differs from the folder', { id: 'other' }, 'id'],
+    ['an id with capitals', { id: 'Demo' }, 'id'],
+    ['an id longer than 20', { id: 'a'.repeat(21) }, 'id'],
+    ['an http url', { url: 'http://mcp.example.com/mcp' }, 'url'],
+    ['an unknown auth', { auth: 'basic' }, 'auth'],
+    ['oauth, not supported yet', { auth: 'oauth' }, 'auth'],
+    ['no tools', { tools: [] }, 'tools'],
+    ['a duplicate tool name', { tools: [tool, tool] }, 'tools'],
+    [
+      'an unknown access',
+      { tools: [{ ...tool, access: 'admin' }] },
+      'tools.0.access',
+    ],
+    [
+      'a write tool, not supported yet',
+      { tools: [{ ...tool, access: 'write' }] },
+      'tools.0.access',
+    ],
+    ['an unknown key', { icon: 'x.png' }, 'icon'],
+    ['an unknown tool key', { tools: [{ ...tool, extra: true }] }, 'extra'],
+  ])('refuses %s, naming folder and field', (_, change, field) => {
+    const folder = 'id' in change && change.id !== 'other' ? change.id : 'demo';
+
+    expect(() => parsePackage(folder, { ...valid, ...change })).toThrow(
+      new RegExp(`${folder}.*${field.replaceAll('.', '\\.')}`, 's'),
+    );
+  });
+});
+
+describe('loadPackages', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'marketplace-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function add(folder: string, content: string): void {
+    mkdirSync(join(dir, folder));
+    writeFileSync(join(dir, folder, 'plugin.json'), content);
+  }
+
+  it('sorts packages by name', () => {
+    add('aaa', JSON.stringify({ ...valid, id: 'aaa', name: 'Zulu' }));
+    add('bbb', JSON.stringify({ ...valid, id: 'bbb', name: 'Alpha' }));
+
+    expect(loadPackages(dir).map((p) => p.id)).toEqual(['bbb', 'aaa']);
+  });
+
+  it('names the folder of a file that is not JSON', () => {
+    add('broken', '{');
+
+    expect(() => loadPackages(dir)).toThrow(/broken/);
+  });
+
+  it('loads the packages of this repo', () => {
+    const packages = loadPackages(MARKETPLACE_DIR);
+
+    expect(
+      packages.map((p) => [p.id, p.url, p.tools.map((t) => t.name)]),
+    ).toEqual([
+      [
+        'context7',
+        'https://mcp.context7.com/mcp',
+        ['resolve-library-id', 'query-docs'],
+      ],
+      [
+        'deepwiki',
+        'https://mcp.deepwiki.com/mcp',
+        ['read_wiki_structure', 'ask_wiki_question'],
+      ],
+    ]);
+  });
+});
