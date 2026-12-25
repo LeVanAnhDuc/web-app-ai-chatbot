@@ -147,7 +147,7 @@ Behaviour:
 
 ```ts
 // tool-rules.ts
-export function fingerprintOf(tool: ToolDefinition): string; // sha256 of description + schema, keys sorted at every level
+export function fingerprintOf(access: ToolAccess, tool: ToolDefinition): string; // sha256 of access + description + schema, keys sorted at every level
 export function ruleFor(access: ToolAccess, tool: ToolDefinition, stored?: { rule: ToolRule; fingerprint: string }): ToolRule;
 
 // plugin-tools.service.ts
@@ -163,7 +163,7 @@ export class ToolFailure extends Error { constructor(message: string, readonly o
 forTurn(userId, conversationId, pluginsOff?, opts?: { askForWrites?: boolean }): Promise<TurnTools | undefined>;
 ```
 
-- `PUT /plugins/:id/tools/:name` `{ rule }` → `{ tool }`; a tool not in the package or without a stored definition is 404. It stores the fingerprint of the definition of that moment.
+- `PUT /plugins/:id/tools/:name` `{ rule }` → `{ tool }`; a tool not in the package or without a stored definition is 404. It stores the fingerprint of the definition and the access of that moment, so an `auto` given to a read does not carry over when the package makes it a write.
 - `askForWrites` (regenerate): `auto` counts as `ask` for write and delete.
 - A lost app offers one tool of ours instead of its own; its description says when to call it, and calling it fails with `needs_auth`. A `NEEDS_AUTH` from a real call does the same and sets the status. The 64-tool limit counts blocked tools and this one.
 - A write or delete call whose `PluginCallError` has `sent` and is not `APP_ERROR` reported by the app fails with `unknown`; a read simply fails.

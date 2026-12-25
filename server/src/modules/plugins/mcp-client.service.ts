@@ -87,13 +87,18 @@ export class McpClientService {
     });
   }
 
+  /**
+   * Rejects with the reason of `signal` when that stops it. `onSent` is called right
+   * before the `tools/call` leaves: from then on the app may have done it.
+   */
   callTool(
     target: McpTarget,
     name: string,
     args: unknown,
     signal: AbortSignal,
+    onSent?: () => void,
   ): Promise<string> {
-    return this.withClient(target, signal, async (client, callSignal) => {
+    const use = async (client: MCPClient, callSignal: AbortSignal) => {
       const result = await client.callTool({
         name,
         arguments: args as Record<string, unknown>,
@@ -104,17 +109,19 @@ export class McpClientService {
         throw new PluginCallError('APP_ERROR', cut(text, APP_ERROR_MAX));
       }
       return cutWithNote(text, RESULT_MAX);
-    });
+    };
+    return this.withClient(target, signal, use, onSent);
   }
 
   private async withClient<T>(
     target: McpTarget,
     caller: AbortSignal | undefined,
     use: (client: MCPClient, signal: AbortSignal) => Promise<T>,
+    onSent?: () => void,
   ): Promise<T> {
     const deadline = AbortSignal.timeout(this.timeoutMs);
     const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
-    const once = callingOnce(this.fetch);
+    const once = callingOnce(this.fetch, onSent);
 
     /** What went wrong, for the caller; `expected` reads an error of the library. */
     const failure = (
@@ -206,7 +213,7 @@ function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
  * client sending it again, up to 10 times, when a stateless app answers
  * `input_required`, and a repeated call may repeat what it does.
  */
-function callingOnce(send: typeof fetch) {
+function callingOnce(send: typeof fetch, onSent?: () => void) {
   const once: {
     fetch: typeof fetch;
     refused?: PluginCallError;
@@ -228,6 +235,7 @@ function callingOnce(send: typeof fetch) {
           throw once.refused;
         }
         once.sent = true;
+        onSent?.();
       }
       once.unauthorized = false;
       const response = await send(input, init);

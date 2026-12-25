@@ -24,7 +24,8 @@ const REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
 export interface TurnTools {
   /**
    * A tool that asks has no `execute`; a blocked one and the one that stands for a
-   * lost app always throw.
+   * lost app always throw. The others run with the rights of the moment they are
+   * called, which may have changed since the turn began.
    */
   tools: ToolSet;
   /** The connected apps, for the system prompt. */
@@ -33,7 +34,8 @@ export interface TurnTools {
   lost: string[];
   /**
    * Runs a call the user approved, with the rights of now: throws ToolFailure when
-   * the tool is blocked, or its app off, gone or lost.
+   * the tool is blocked, or its app off, gone or lost. A read that is stopped
+   * rejects with the reason of `signal`.
    */
   run(toolName: string, input: unknown, signal: AbortSignal): Promise<string>;
 }
@@ -88,6 +90,12 @@ const needsAuth = () =>
 const gone = () =>
   new ToolFailure('this tool can no longer be used here, so nothing was done');
 
+const asks = () =>
+  new ToolFailure(
+    "this tool now needs the user's approval, so nothing was done",
+  );
+const notRun = () => new ToolFailure('the tool could not be run');
+
 /** Which tools a chat turn gets, and how they run. */
 @Injectable()
 export class PluginToolsService {
@@ -125,13 +133,24 @@ export class PluginToolsService {
       (app) => !off.has(app.id),
     );
 
+    const run = async (
+      toolName: string,
+      input: unknown,
+      signal: AbortSignal | undefined,
+      approved: boolean,
+    ) => {
+      const now = await this.resolve(userId, conversationId, toolName);
+      if (!approved && now.rule !== 'auto') throw asks();
+      return this.call(now.app, now.tool, input, signal);
+    };
+
     const tools: ToolSet = {};
     const names: string[] = [];
     const lost: string[] = [];
     for (const app of apps) {
       const offered = app.lost
         ? this.connectTool(app)
-        : this.toolsOf(app, askForWrites);
+        : this.toolsOf(app, askForWrites, run);
       if (Object.keys(offered).length === 0) continue;
       (app.lost ? lost : names).push(app.pkg.name);
       Object.assign(tools, offered);
@@ -149,8 +168,7 @@ export class PluginToolsService {
       tools,
       names,
       lost,
-      run: (toolName, input, signal) =>
-        this.runApproved(userId, conversationId, toolName, input, signal),
+      run: (toolName, input, signal) => run(toolName, input, signal, true),
     };
   }
 
@@ -200,15 +218,25 @@ export class PluginToolsService {
   }
 
   /** The tools the package lists and the app had when it was last asked. */
-  private toolsOf(app: TurnApp, askForWrites: boolean): ToolSet {
+  private toolsOf(
+    app: TurnApp,
+    askForWrites: boolean,
+    run: (
+      toolName: string,
+      input: unknown,
+      signal: AbortSignal | undefined,
+      approved: boolean,
+    ) => Promise<string>,
+  ): ToolSet {
     const { id: pluginId, pkg } = app;
     const tools: ToolSet = {};
     for (const tool of pkg.tools) {
       const { name, label, access } = tool;
+      const toolName = modelToolName(pkg.id, name);
       const definition = definitionOf(app, name);
       if (!definition) continue;
       const rule = ruleOf(app, tool, definition);
-      const asks =
+      const waits =
         rule === 'ask' ||
         (askForWrites && rule === 'auto' && access !== 'read');
       const execute = (
@@ -217,15 +245,15 @@ export class PluginToolsService {
       ) =>
         rule === 'block'
           ? Promise.reject(blocked())
-          : this.call(app, tool, input, abortSignal);
+          : run(toolName, input, abortSignal, false);
       // From the package, never from the app: the user trusts these words.
       const info: ToolStepInfo = { pluginId, plugin: pkg.name, label, access };
-      tools[modelToolName(pkg.id, name)] = dynamicTool({
+      tools[toolName] = dynamicTool({
         description: definition.description,
         inputSchema: jsonSchema(definition.inputSchema),
         metadata: { ...info },
         // Without it the call ends the turn: nothing runs before the user agrees.
-        ...(asks ? {} : { execute }),
+        ...(waits ? {} : { execute }),
       });
     }
     return tools;
@@ -256,15 +284,24 @@ export class PluginToolsService {
     };
   }
 
-  private async runApproved(
+  /**
+   * The tool behind a name, with the rights of now. Read again for every call: the
+   * turn, and an approval even more, may have begun long ago. Throws ToolFailure
+   * when it may not run even with the user's approval.
+   */
+  private async resolve(
     userId: string,
     conversationId: string,
     toolName: string,
-    input: unknown,
-    signal: AbortSignal,
-  ): Promise<string> {
-    // Read again: approving, and the calls before this one, took their time.
-    for (const app of await this.appsOf(userId, conversationId)) {
+  ): Promise<{ app: TurnApp; tool: PackageTool; rule: 'auto' | 'ask' }> {
+    let apps: TurnApp[];
+    try {
+      apps = await this.appsOf(userId, conversationId);
+    } catch {
+      this.logger.warn('Reading the rights of a tool failed');
+      throw notRun();
+    }
+    for (const app of apps) {
       const tool = app.pkg.tools.find(
         ({ name }) => modelToolName(app.pkg.id, name) === toolName,
       );
@@ -272,8 +309,9 @@ export class PluginToolsService {
       if (app.lost) throw needsAuth();
       const definition = definitionOf(app, tool.name);
       if (!definition) break;
-      if (ruleOf(app, tool, definition) === 'block') throw blocked();
-      return this.call(app, tool, input, signal);
+      const rule = ruleOf(app, tool, definition);
+      if (rule === 'block') throw blocked();
+      return { app, tool, rule };
     }
     throw gone();
   }
@@ -290,28 +328,43 @@ export class PluginToolsService {
     let shown: string | undefined;
     const token =
       give && (async (rejected?: string) => (shown = await give(rejected)));
+    let sent = false;
+    const onSent = () => {
+      sent = true;
+    };
     try {
-      return await this.mcp.callTool({ url, token }, name, input, signal);
-    } catch (error) {
-      // The answer was stopped or ran out of time: not a failure of the app.
-      if (signal.aborted) throw error;
-      const known = error instanceof PluginCallError ? error : undefined;
-      // Ids and codes only (NFR-SEC-02).
-      this.logger.warn(
-        `Tool ${name} of ${pkg.id} failed: ${known?.code ?? 'UNKNOWN'}`,
+      return await this.mcp.callTool(
+        { url, token },
+        name,
+        input,
+        signal,
+        onSent,
       );
-      if (!known) throw new ToolFailure('the tool could not be run');
-      if (known.code === 'NEEDS_AUTH') {
+    } catch (error) {
+      const known = error instanceof PluginCallError ? error : undefined;
+      if (!signal.aborted) {
+        // Ids and codes only (NFR-SEC-02).
+        this.logger.warn(
+          `Tool ${name} of ${pkg.id} failed: ${known?.code ?? 'UNKNOWN'}`,
+        );
+      } else if (access === 'read') {
+        // The answer was stopped or ran out of time: not a failure of the app.
+        throw error;
+      }
+      if (known?.code === 'NEEDS_AUTH') {
         if (shown !== undefined) await this.endLogin(id, pkg, shown);
         throw needsAuth();
       }
       // Reads can simply be asked for again.
-      if (access !== 'read' && known.sent && known.code !== 'APP_ERROR') {
+      const reported = known?.code === 'APP_ERROR';
+      if (access !== 'read' && (sent || known?.sent) && !reported) {
+        const why = known?.message ?? 'the call was cut off';
         throw new ToolFailure(
-          `${known.message}; it is not known whether the call was done`,
+          `${why}; it is not known whether the call was done`,
           'unknown',
         );
       }
+      if (!known) throw notRun();
       throw new ToolFailure(known.message || 'the app reported an error');
     }
   }

@@ -145,7 +145,7 @@ export class PluginsService {
       ({ name }) => name === toolName,
     );
     if (!tool || !definition) return null;
-    const data = { rule, fingerprint: fingerprintOf(definition) };
+    const data = { rule, fingerprint: fingerprintOf(tool.access, definition) };
     try {
       await this.prisma.pluginToolRule.upsert({
         where: { pluginId_toolName: { pluginId: id, toolName } },

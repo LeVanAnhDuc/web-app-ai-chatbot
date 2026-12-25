@@ -59,8 +59,16 @@ const row = (
   toolsAt: new Date(Date.now() - ageMs),
 });
 
-const ruled = (toolName: string, rule: ToolRule, as = toolName): Stored => ({
-  toolRules: [{ toolName, rule, fingerprint: fingerprintOf(definition(as)) }],
+/** A rule given to the tool `as` it was. */
+const ruled = (
+  access: ToolAccess,
+  toolName: string,
+  rule: ToolRule,
+  as = toolName,
+): Stored => ({
+  toolRules: [
+    { toolName, rule, fingerprint: fingerprintOf(access, definition(as)) },
+  ],
 });
 
 function setup(
@@ -268,6 +276,7 @@ describe('PluginToolsService.forTurn', () => {
         'look',
         { q: 'a' },
         signal,
+        expect.any(Function),
       );
     });
 
@@ -341,7 +350,7 @@ describe('PluginToolsService.forTurn', () => {
       async (access, rule, askForWrites, runs) => {
         const { tool, turn } = await turnOf(
           access,
-          rule && ruled('look', rule),
+          rule && ruled(access, 'look', rule),
           askForWrites,
         );
         expect(typeof tool.execute).toBe(runs ? 'function' : 'undefined');
@@ -351,14 +360,21 @@ describe('PluginToolsService.forTurn', () => {
     );
 
     it('asks again once the tool is not what the user allowed', async () => {
-      const { tool } = await turnOf('write', ruled('look', 'auto', 'other'));
+      const { tool } = await turnOf(
+        'write',
+        ruled('write', 'look', 'auto', 'other'),
+      );
       expect(tool.execute).toBeUndefined();
     });
 
     it.each([false, true])(
       'lists a blocked tool that never runs, askForWrites %s',
       async (askForWrites) => {
-        const t = await turnOf('write', ruled('look', 'block'), askForWrites);
+        const t = await turnOf(
+          'write',
+          ruled('write', 'look', 'block'),
+          askForWrites,
+        );
         const failure = await failureOf(
           execute(t.turn.tools, 'wiki__look', {}),
         );
@@ -402,7 +418,7 @@ describe('PluginToolsService.forTurn', () => {
 
     it('counts towards the 64 tools, as blocked ones do', async () => {
       const names = Array.from({ length: TURN_TOOLS_MAX }, (_, i) => `t${i}`);
-      const blocked = ruled('t0', 'block');
+      const blocked = ruled('read', 't0', 'block');
       const packages = [pkg('docs', names), pkg('wiki', ['look'])];
       const fits = setup(packages, [row('docs', names, 0, blocked)]);
       expect(
@@ -427,7 +443,7 @@ describe('PluginToolsService.forTurn', () => {
         };
         const t = setup(
           [wiki],
-          [row('wiki', ['look'], 0, ruled('look', 'auto'))],
+          [row('wiki', ['look'], 0, ruled('write', 'look', 'auto'))],
         );
         t.token.mockResolvedValueOnce('t1').mockResolvedValueOnce('t2');
         t.callTool.mockImplementation(async (target) => {
@@ -469,7 +485,7 @@ describe('PluginToolsService.forTurn', () => {
     ])('%s, %s, sent %s: %s', async (access, code, sent, outcome) => {
       const t = setup(
         [pkg('wiki', ['look'], access)],
-        [row('wiki', ['look'], 0, ruled('look', 'auto'))],
+        [row('wiki', ['look'], 0, ruled(access, 'look', 'auto'))],
       );
       t.callTool.mockRejectedValue(new PluginCallError(code, 'why', sent));
       const turn = (await t.service.forTurn('u', 'c'))!;
@@ -483,6 +499,131 @@ describe('PluginToolsService.forTurn', () => {
         expect(failure.message.includes('not known')).toBe(!!outcome);
       }
       expect(t.callTool).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('a call that was stopped, or failed in a way nobody knows', () => {
+    beforeEach(() => {
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    const outcomeOf = async (
+      access: ToolAccess,
+      how: 'stop' | 'odd error',
+      sent: boolean,
+      through: 'execute' | 'run',
+    ) => {
+      const t = setup(
+        [pkg('wiki', ['look'], access)],
+        [row('wiki', ['look'], 0, ruled(access, 'look', 'auto'))],
+      );
+      const abort = new AbortController();
+      const error = new Error('SECRET');
+      t.callTool.mockImplementation(async (_t, _n, _a, _s, onSent) => {
+        if (sent) onSent!();
+        if (how === 'stop') abort.abort(error);
+        throw error;
+      });
+      const turn = (await t.service.forTurn('u', 'c'))!;
+      const work =
+        through === 'execute'
+          ? execute(turn.tools, 'wiki__look', {}, abort.signal)
+          : turn.run('wiki__look', {}, abort.signal);
+      return { work, error };
+    };
+
+    it.each(
+      (['write', 'delete'] as const).flatMap((access) =>
+        (['stop', 'odd error'] as const).flatMap((how) =>
+          (['execute', 'run'] as const).flatMap((through) =>
+            [true, false].map((sent) => ({ access, how, through, sent })),
+          ),
+        ),
+      ),
+    )(
+      '$access, $how, $through: unknown only when sent ($sent)',
+      async ({ access, how, through, sent }) => {
+        const { work } = await outcomeOf(access, how, sent, through);
+        const failure = await failureOf(work);
+        expect(failure.outcome).toBe(sent ? 'unknown' : undefined);
+        expect(failure.message).not.toContain('SECRET');
+      },
+    );
+
+    it('stays for a read what it was', async () => {
+      const stopped = await outcomeOf('read', 'stop', true, 'execute');
+      await expect(stopped.work).rejects.toBe(stopped.error);
+      const odd = await outcomeOf('read', 'odd error', true, 'execute');
+      expect(await failureOf(odd.work)).toMatchObject({
+        message: 'the tool could not be run',
+        outcome: undefined,
+      });
+    });
+  });
+
+  describe('a tool that ran on its own when the turn began', () => {
+    beforeEach(() => {
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+
+    it.each<[ToolAccess, string, ReturnType<typeof row>[], string?]>([
+      [
+        'write',
+        'changed',
+        [row('wiki', ['look'], 0, ruled('write', 'look', 'auto', 'other'))],
+      ],
+      [
+        'write',
+        'asks',
+        [row('wiki', ['look'], 0, ruled('write', 'look', 'ask'))],
+      ],
+      [
+        'read',
+        'asks',
+        [row('wiki', ['look'], 0, ruled('read', 'look', 'ask'))],
+      ],
+      [
+        'write',
+        'is blocked',
+        [row('wiki', ['look'], 0, ruled('write', 'look', 'block'))],
+        'blocked',
+      ],
+      [
+        'read',
+        'is lost',
+        [row('wiki', ['look'], 0, { status: 'needs_auth' })],
+        'needs_auth',
+      ],
+      ['write', 'is off, disabled or removed', []],
+      ['read', 'is off, disabled or removed', []],
+    ])('%s: does not run when it %s by now', async (access, how, now, out) => {
+      const t = setup(
+        [pkg('wiki', ['look'], access)],
+        [row('wiki', ['look'], 0, ruled(access, 'look', 'auto'))],
+      );
+      const { tools } = (await t.service.forTurn('u', 'c'))!;
+      t.findMany.mockResolvedValue(now);
+      const failure = await failureOf(execute(tools, 'wiki__look', {}));
+      expect(failure.outcome).toBe(out);
+      expect(failure.message).toContain('nothing was done');
+      expect(failure.message.includes('approval')).toBe(
+        how === 'changed' || how === 'asks',
+      );
+      expect(t.callTool).not.toHaveBeenCalled();
+    });
+
+    it('does not run, and shows nothing, when the rights cannot be read', async () => {
+      const t = setup([pkg('wiki', ['look'])], [row('wiki', ['look'])]);
+      const turn = (await t.service.forTurn('u', 'c'))!;
+      t.findMany.mockRejectedValue(new Error('SECRET of the database'));
+      const { signal } = new AbortController();
+      for (const work of [
+        execute(turn.tools, 'wiki__look', {}),
+        turn.run('wiki__look', {}, signal),
+      ]) {
+        expect((await failureOf(work)).message).not.toContain('SECRET');
+      }
+      expect(t.callTool).not.toHaveBeenCalled();
     });
   });
 
@@ -507,13 +648,14 @@ describe('PluginToolsService.forTurn', () => {
         'a.b',
         { q: 'a' },
         signal,
+        expect.any(Function),
       );
     });
 
     it.each<[string, ReturnType<typeof row>[], string | undefined]>([
       [
         'blocked',
-        [row('wiki', ['look'], 0, ruled('look', 'block'))],
+        [row('wiki', ['look'], 0, ruled('write', 'look', 'block'))],
         'blocked',
       ],
       [

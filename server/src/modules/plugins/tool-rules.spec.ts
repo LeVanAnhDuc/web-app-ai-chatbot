@@ -1,4 +1,5 @@
 import type { ToolDefinition } from './mcp-client.service.js';
+import type { ToolAccess } from './package-loader.js';
 import { fingerprintOf, ruleFor } from './tool-rules.js';
 
 const tool: ToolDefinition = {
@@ -37,13 +38,19 @@ const otherOrder: ToolDefinition = {
 
 describe('fingerprintOf', () => {
   it('ignores the order of keys, at every level', () => {
-    expect(fingerprintOf(tool)).toMatch(/^[0-9a-f]{64}$/);
-    expect(fingerprintOf(reordered)).toBe(fingerprintOf(tool));
+    expect(fingerprintOf('read', tool)).toMatch(/^[0-9a-f]{64}$/);
+    expect(fingerprintOf('read', reordered)).toBe(fingerprintOf('read', tool));
   });
 
-  it('changes with the description, the schema and the order of a list', () => {
-    const all = [tool, otherWords, otherSchema, otherOrder].map(fingerprintOf);
-    expect(new Set(all).size).toBe(4);
+  it('changes with the description, the schema, the order of a list and the access', () => {
+    const all = [
+      ...[tool, otherWords, otherSchema, otherOrder].map((t) =>
+        fingerprintOf('read', t),
+      ),
+      fingerprintOf('write', tool),
+      fingerprintOf('delete', tool),
+    ];
+    expect(new Set(all).size).toBe(6);
   });
 });
 
@@ -57,16 +64,21 @@ describe('ruleFor', () => {
   });
 
   it('keeps auto only while the tool is what it was', () => {
-    const stored = { rule: 'auto' as const, fingerprint: fingerprintOf(tool) };
-    expect(ruleFor('write', tool, stored)).toBe('auto');
-    expect(ruleFor('write', reordered, stored)).toBe('auto');
-    expect(ruleFor('write', otherWords, stored)).toBe('ask');
-    expect(ruleFor('delete', otherSchema, stored)).toBe('ask');
-    expect(ruleFor('read', otherWords, stored)).toBe('ask');
+    const auto = (access: ToolAccess) => ({
+      rule: 'auto' as const,
+      fingerprint: fingerprintOf(access, tool),
+    });
+    expect(ruleFor('write', tool, auto('write'))).toBe('auto');
+    expect(ruleFor('write', reordered, auto('write'))).toBe('auto');
+    expect(ruleFor('write', otherWords, auto('write'))).toBe('ask');
+    expect(ruleFor('delete', otherSchema, auto('delete'))).toBe('ask');
+    expect(ruleFor('read', otherWords, auto('read'))).toBe('ask');
+    // The package calls it a write by now: that was never allowed.
+    expect(ruleFor('write', tool, auto('read'))).toBe('ask');
   });
 
   it.each(['ask', 'block'] as const)('keeps %s through a change', (rule) => {
-    const stored = { rule, fingerprint: fingerprintOf(tool) };
+    const stored = { rule, fingerprint: fingerprintOf('read', tool) };
     for (const access of ['read', 'write', 'delete'] as const) {
       expect(ruleFor(access, tool, stored)).toBe(rule);
       expect(ruleFor(access, otherWords, stored)).toBe(rule);

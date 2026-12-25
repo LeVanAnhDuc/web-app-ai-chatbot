@@ -13,6 +13,7 @@ import {
 import request from 'supertest';
 import { Logger } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
+import type { ToolSet } from 'ai';
 import type { InstalledPluginDetail, ToolRule } from '@ai-chatbot/shared';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
 import { PackagesService } from '../../src/modules/plugins/packages.service.js';
@@ -87,6 +88,9 @@ describe.skipIf(!hasDb)('rights of tools (e2e)', () => {
   };
   const turn = (conversationId: string = randomUUID()) =>
     app.get(PluginToolsService).forTurn(userA, conversationId);
+
+  const executed = async (tools: ToolSet, name: string): Promise<unknown> =>
+    tools[name]!.execute!({}, { toolCallId: 'c1', messages: [], context: {} });
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -260,7 +264,7 @@ describe.skipIf(!hasDb)('rights of tools (e2e)', () => {
           data: { status: 'needs_auth' },
         }),
     ],
-  ])('does not run an approved call of an app %s since', async (_, change) => {
+  ])('runs nothing of an app %s since the turn began', async (_, change) => {
     const conversation = await prisma.conversation.create({
       data: {
         id: randomUUID(),
@@ -270,12 +274,37 @@ describe.skipIf(!hasDb)('rights of tools (e2e)', () => {
         lastMessageAt: new Date(),
       },
     });
+    await put('wipe', { rule: 'auto' }).expect(200);
     const given = (await turn(conversation.id))!;
     const wipe = Object.keys(given.tools)[2]!;
     await change(conversation.id);
     await expect(
       given.run(wipe, {}, new AbortController().signal),
     ).rejects.toMatchObject({ name: '' });
+    await expect(executed(given.tools, wipe)).rejects.toMatchObject({
+      name: '',
+    });
     expect(fake.calls).toEqual([]);
+  });
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      'the tool changed',
+      () =>
+        refresh(
+          ...TOOLS.map(({ name }) => fakeTool(name, { description: 'new' })),
+        ),
+    ],
+    ['the user wants to be asked', () => put('wipe', { rule: 'ask' })],
+  ])('asks again within the turn once %s', async (_, change) => {
+    await put('wipe', { rule: 'auto' }).expect(200);
+    const given = (await turn())!;
+    const wipe = Object.keys(given.tools)[2]!;
+    expect(await executed(given.tools, wipe)).toBe('done');
+    await change();
+    await expect(executed(given.tools, wipe)).rejects.toThrow('approval');
+    expect(fake.calls).toHaveLength(1);
+    // What the user approves runs.
+    const { signal } = new AbortController();
+    expect(await given.run(wipe, {}, signal)).toBe('done');
   });
 });

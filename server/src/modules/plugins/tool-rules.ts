@@ -14,10 +14,18 @@ function sorted(value: unknown): unknown {
   );
 }
 
-/** Changes with what the tool says it does and what it takes. */
-export function fingerprintOf(tool: ToolDefinition): string {
+/**
+ * Changes with what the tool says it does, what it takes, and whether the package
+ * calls it a read or a write.
+ */
+export function fingerprintOf(
+  access: ToolAccess,
+  tool: ToolDefinition,
+): string {
   return createHash('sha256')
-    .update(JSON.stringify([tool.description, sorted(tool.inputSchema)]))
+    .update(
+      JSON.stringify([access, tool.description, sorted(tool.inputSchema)]),
+    )
     .digest('hex');
 }
 
@@ -31,7 +39,8 @@ export function ruleFor(
   stored?: { rule: ToolRule; fingerprint: string },
 ): ToolRule {
   if (!stored) return access === 'read' ? 'auto' : 'ask';
-  return stored.rule === 'auto' && stored.fingerprint !== fingerprintOf(tool)
+  return stored.rule === 'auto' &&
+    stored.fingerprint !== fingerprintOf(access, tool)
     ? 'ask'
     : stored.rule;
 }

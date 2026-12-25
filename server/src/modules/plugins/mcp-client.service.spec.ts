@@ -413,6 +413,35 @@ describe('McpClientService.callTool', () => {
       service().callTool({ url: fake.url }, 'slow', {}, controller.signal),
     ).rejects.toBe(reason);
   });
+
+  it('says when the call leaves, so a stop can be told apart', async () => {
+    const reason = new Error('stopped');
+    const stopAt = async (method: string) => {
+      const controller = new AbortController();
+      fake.setTools([tool('search', never)]);
+      fake.protect({
+        authServer: 'http://127.0.0.1:1',
+        accepts: (_token, at) => {
+          if (at === method) controller.abort(reason);
+          return true;
+        },
+      });
+      const onSent = vi.fn();
+      await expect(
+        service().callTool(
+          { url: fake.url },
+          'search',
+          {},
+          controller.signal,
+          onSent,
+        ),
+      ).rejects.toBe(reason);
+      fake.protect(null);
+      return onSent.mock.calls.length;
+    };
+    expect(await stopAt('initialize')).toBe(0);
+    expect(await stopAt('tools/call')).toBe(1);
+  });
 });
 
 describe('McpClientService with a login', () => {
