@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { startFakeMcp } from '../../../test/utils/fake-mcp.js';
 import type { FakeTool } from '../../../test/utils/fake-mcp.js';
 import type { Env } from '../../config/env.js';
-import { McpClientService } from './mcp-client.service.js';
+import { McpClientService, PluginCallError } from './mcp-client.service.js';
 
 const CUT = '[cut: the result was longer]';
 const schema = {
@@ -30,7 +30,7 @@ function impatient(): McpClientService {
 
 function call(name: string, client = service()): Promise<string> {
   return client.callTool(
-    fake.url,
+    { url: fake.url },
     name,
     { q: 'x' },
     new AbortController().signal,
@@ -110,7 +110,12 @@ function event(id: number, text: string): string {
 }
 
 function callRpc(url: string): Promise<string> {
-  return service().callTool(url, 'search', {}, new AbortController().signal);
+  return service().callTool(
+    { url },
+    'search',
+    {},
+    new AbortController().signal,
+  );
 }
 
 beforeEach(async () => {
@@ -142,7 +147,7 @@ describe('McpClientService.listTools', () => {
       },
     ]);
 
-    const [listed] = await service().listTools(fake.url);
+    const [listed] = await service().listTools({ url: fake.url });
 
     expect(listed!.inputSchema).toEqual({
       type: 'object',
@@ -157,7 +162,7 @@ describe('McpClientService.listTools', () => {
   it('returns the definitions of the app', async () => {
     fake.setTools([tool('search', () => '')]);
 
-    await expect(service().listTools(fake.url)).resolves.toEqual([
+    await expect(service().listTools({ url: fake.url })).resolves.toEqual([
       { name: 'search', description: 'The search tool', inputSchema: schema },
     ]);
   });
@@ -165,7 +170,7 @@ describe('McpClientService.listTools', () => {
   it('gives TIMEOUT when the app never answers', async () => {
     const url = await listen(() => {});
 
-    await expect(impatient().listTools(url)).rejects.toMatchObject({
+    await expect(impatient().listTools({ url })).rejects.toMatchObject({
       code: 'TIMEOUT',
     });
   });
@@ -173,7 +178,7 @@ describe('McpClientService.listTools', () => {
   it('gives UNREACHABLE when nothing listens', async () => {
     await fake.close();
 
-    await expect(service().listTools(fake.url)).rejects.toMatchObject({
+    await expect(service().listTools({ url: fake.url })).rejects.toMatchObject({
       name: 'PluginCallError',
       code: 'UNREACHABLE',
     });
@@ -184,7 +189,7 @@ describe('McpClientService.listTools', () => {
       res.writeHead(200, { 'content-type': 'text/html' }).end('<html></html>');
     });
 
-    await expect(service().listTools(url)).rejects.toMatchObject({
+    await expect(service().listTools({ url })).rejects.toMatchObject({
       code: 'NOT_MCP',
     });
   });
@@ -194,7 +199,7 @@ describe('McpClientService.listTools', () => {
       res.writeHead(503).end('down');
     });
 
-    await expect(service().listTools(url)).rejects.toMatchObject({
+    await expect(service().listTools({ url })).rejects.toMatchObject({
       code: 'UNREACHABLE',
     });
   });
@@ -206,7 +211,9 @@ describe('McpClientService.listTools', () => {
       res.end();
     });
 
-    await expect(service('production').listTools(url)).rejects.toMatchObject({
+    await expect(
+      service('production').listTools({ url }),
+    ).rejects.toMatchObject({
       code: 'UNREACHABLE',
     });
     expect(requests).toBe(0);
@@ -382,7 +389,12 @@ describe('McpClientService.callTool', () => {
     const reason = new Error('stopped');
 
     await expect(
-      service().callTool(fake.url, 'search', {}, AbortSignal.abort(reason)),
+      service().callTool(
+        { url: fake.url },
+        'search',
+        {},
+        AbortSignal.abort(reason),
+      ),
     ).rejects.toBe(reason);
     expect(fake.calls).toEqual([]);
   });
@@ -398,7 +410,151 @@ describe('McpClientService.callTool', () => {
     ]);
 
     await expect(
-      service().callTool(fake.url, 'slow', {}, controller.signal),
+      service().callTool({ url: fake.url }, 'slow', {}, controller.signal),
     ).rejects.toBe(reason);
+  });
+});
+
+describe('McpClientService with a login', () => {
+  /** An app that takes only `good`; `methods` limits which requests it checks. */
+  const protect = (good: string, only?: string) =>
+    fake.protect({
+      authServer: 'http://127.0.0.1:1',
+      accepts: (token, method) =>
+        token === good || (only !== undefined && method !== only),
+    });
+  /** Gives `old` first and `next` once that was refused. */
+  const tokens = (old: string, next: string) =>
+    vi.fn(async (rejected?: string) => (rejected === old ? next : old));
+  const run = (token: (rejected?: string) => Promise<string>) =>
+    service().callTool(
+      { url: fake.url, token },
+      'search',
+      {},
+      new AbortController().signal,
+    );
+  const sentCalls = () =>
+    fake.methods.filter((method) => method === 'tools/call');
+
+  beforeEach(() => {
+    fake.setTools([tool('search', () => 'found')]);
+  });
+
+  it('sends the token with every request', async () => {
+    protect('t1');
+    const token = tokens('t1', 't2');
+
+    await expect(run(token)).resolves.toBe('found');
+    expect(token).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('asks once for a new token when the app refuses the first', async () => {
+    protect('t2');
+    const token = tokens('t1', 't2');
+
+    await expect(run(token)).resolves.toBe('found');
+    expect(token.mock.calls).toEqual([[], ['t1']]);
+    expect(sentCalls()).toHaveLength(1);
+  });
+
+  it('gives NEEDS_AUTH when the new token is refused too', async () => {
+    protect('other');
+    const token = tokens('t1', 't2');
+
+    await expect(run(token)).rejects.toMatchObject({
+      code: 'NEEDS_AUTH',
+      sent: false,
+    });
+    expect(token).toHaveBeenCalledTimes(2);
+    await expect(
+      service().listTools({ url: fake.url, token }),
+    ).rejects.toMatchObject({ code: 'NEEDS_AUTH', sent: false });
+  });
+
+  it('does not send a tools/call again that was refused itself', async () => {
+    protect('t2', 'tools/call');
+    const token = tokens('t1', 't2');
+
+    await expect(run(token)).rejects.toMatchObject({
+      code: 'NEEDS_AUTH',
+      sent: true,
+    });
+    expect(token).toHaveBeenCalledTimes(1);
+    expect(sentCalls()).toHaveLength(1);
+  });
+
+  it('passes on why there is no token', async () => {
+    const error = new PluginCallError('UNREACHABLE', 'x');
+
+    await expect(run(() => Promise.reject(error))).rejects.toBe(error);
+    protect('t2');
+    await expect(
+      run((rejected) =>
+        rejected ? Promise.reject(error) : Promise.resolve('t1'),
+      ),
+    ).rejects.toBe(error);
+  });
+
+  it('gives TIMEOUT when the token does not come in time', async () => {
+    await expect(
+      impatient().listTools({ url: fake.url, token: never }),
+    ).rejects.toMatchObject({ code: 'TIMEOUT', sent: false });
+  });
+
+  it('stops waiting for the token when the caller does', async () => {
+    const reason = new Error('stopped');
+    const controller = new AbortController();
+    const running = service().callTool(
+      { url: fake.url, token: never },
+      'search',
+      {},
+      controller.signal,
+    );
+    controller.abort(reason);
+
+    await expect(running).rejects.toBe(reason);
+  });
+});
+
+describe('PluginCallError.sent', () => {
+  it('is false while tools/call has not left', async () => {
+    const down = await listen((_, res) => {
+      res.writeHead(503).end();
+    });
+
+    await expect(callRpc(down)).rejects.toMatchObject({
+      code: 'UNREACHABLE',
+      sent: false,
+    });
+    const silent = await listen(() => {});
+    await expect(
+      impatient().callTool(
+        { url: silent },
+        'search',
+        {},
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ code: 'TIMEOUT', sent: false });
+  });
+
+  it('is true for every failure after it left', async () => {
+    fake.setTools([
+      tool('slow', never),
+      tool('fail', () => ({ isError: true, text: 'no' })),
+    ]);
+
+    await expect(call('slow', impatient())).rejects.toMatchObject({
+      code: 'TIMEOUT',
+      sent: true,
+    });
+    await expect(call('fail')).rejects.toMatchObject({
+      code: 'APP_ERROR',
+      sent: true,
+    });
+    const url = await listenRpc((res) => res.destroy(), { stateless: true });
+    await expect(callRpc(url)).rejects.toMatchObject({
+      code: 'UNREACHABLE',
+      sent: true,
+    });
   });
 });

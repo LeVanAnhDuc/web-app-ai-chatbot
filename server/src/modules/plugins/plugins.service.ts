@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PLUGINS_MAX } from '@ai-chatbot/shared';
 import type {
   CatalogPlugin,
   InstalledPlugin,
   InstalledPluginDetail,
+  InstallResult,
 } from '@ai-chatbot/shared';
 import {
   ApiException,
@@ -11,11 +11,13 @@ import {
 } from '../../common/exceptions/api-exception.js';
 import type { Prisma, UserPlugin } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
-import { cut } from '../../common/text/storable.js';
-import { McpClientService, PluginCallError } from './mcp-client.service.js';
+import { claimApp, fetchTools } from './installed-app.js';
+import type { FetchFailure } from './installed-app.js';
+import { McpClientService } from './mcp-client.service.js';
 import type { ToolDefinition } from './mcp-client.service.js';
 import type { PluginPackage } from './package-loader.js';
 import { PackagesService } from './packages.service.js';
+import { PluginAuthService } from './plugin-auth.service.js';
 
 function unreachable(): ApiException {
   return new ApiException(502, { code: 'PLUGIN_UNREACHABLE' });
@@ -34,16 +36,6 @@ type StoredApp = Omit<UserPlugin, 'tools'> & {
   credential: { connectedAt: Date } | null;
 };
 
-/** Why an app gave no tools. */
-type FetchFailure = PluginCallError['code'] | 'NO_TOOLS' | 'TOOLS_TOO_LARGE';
-
-/**
- * Definitions go to the model with every call of every turn, outside the context
- * budget. Characters; schemas and the total are measured as JSON.
- */
-const DESCRIPTION_MAX = 8_000;
-const SCHEMA_MAX = 16_000;
-const DEFINITIONS_MAX = 60_000;
 /** An app that failed is left alone this long. */
 const RETRY_REFRESH_MS = 10 * 60 * 1000;
 /** Definitions younger than this are not read again when the app's page opens. */
@@ -63,6 +55,7 @@ export class PluginsService {
     private readonly prisma: PrismaService,
     private readonly packages: PackagesService,
     private readonly mcp: McpClientService,
+    private readonly auth: PluginAuthService,
   ) {}
 
   async catalog(userId: string): Promise<CatalogPlugin[]> {
@@ -109,7 +102,8 @@ export class PluginsService {
     });
     if (!row) return null;
     const pkg = this.packageOf(row);
-    if (pkg && Date.now() - row.toolsAt.getTime() >= FRESH_MS) {
+    const isOld = Date.now() - row.toolsAt.getTime() >= FRESH_MS;
+    if (pkg && row.status === 'ready' && isOld) {
       this.refreshTools(row.id, pkg);
     }
     const stored = new Set(
@@ -118,62 +112,67 @@ export class PluginsService {
     return {
       ...this.view(row),
       about: pkg?.about ?? '',
-      // No rights are worked out yet, so none is claimed.
+      // No rights are worked out yet, so none is claimed. Before the first login
+      // nothing was read, and the page shows what the package promises.
       tools:
         pkg?.tools
-          .filter((tool) => stored.has(tool.name))
+          .filter((tool) => stored.size === 0 || stored.has(tool.name))
           .map((tool) => ({ ...tool, rule: null })) ?? [],
     };
   }
 
-  /** `created` is false when the app was already installed. */
+  /**
+   * `created` is false when the app was already installed. An app that waits for a
+   * login comes with the address of one.
+   */
   async install(
     userId: string,
     catalogId: string,
-  ): Promise<{ plugin: InstalledPlugin; created: boolean }> {
+  ): Promise<InstallResult & { created: boolean }> {
     const pkg = this.packages.find(catalogId);
     if (!pkg) throw notFound();
 
-    const where = { userId, catalogId };
     const existing = await this.prisma.userPlugin.findFirst({
-      where,
+      where: { userId, catalogId },
       omit: NO_TOOLS,
       include: LOGIN,
     });
-    if (existing) return { plugin: this.view(existing), created: false };
+    if (existing) {
+      return pkg.auth === 'oauth' && existing.status === 'needs_auth'
+        ? { ...(await this.logIn(pkg, existing)), created: false }
+        : { plugin: this.view(existing), created: false };
+    }
+    if (pkg.auth === 'oauth') {
+      // Of two parallel installs both say they created it: they share the row.
+      const { pluginId, authorizationUrl } = await this.auth.begin(pkg, {
+        userId,
+      });
+      const plugin = await this.find(userId, pluginId);
+      return { plugin: this.view(plugin), authorizationUrl, created: true };
+    }
 
     // Outside the transaction: an app may take long to answer.
-    const tools = await this.fetchTools(pkg);
+    const tools = await fetchTools(this.mcp, pkg, { url: pkg.url });
     if (typeof tools === 'string') {
       this.logFailure('Install', pkg, tools);
       throw unreachable();
     }
+    const { id, created } = await this.prisma.$transaction((tx) =>
+      claimApp(tx, userId, pkg, tools),
+    );
+    return { plugin: this.view(await this.find(userId, id)), created };
+  }
 
-    return this.prisma.$transaction(async (tx) => {
-      // Serialises this user's installs, so neither the limit nor the package
-      // can be taken twice. NO KEY: a new chat of the user is not blocked.
-      await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
-      const raced = await tx.userPlugin.findFirst({
-        where,
-        omit: NO_TOOLS,
-        include: LOGIN,
-      });
-      if (raced) return { plugin: this.view(raced), created: false };
-      if ((await tx.userPlugin.count({ where: { userId } })) >= PLUGINS_MAX) {
-        throw new ApiException(409, { code: 'LIMIT_REACHED' });
-      }
-      const row = await tx.userPlugin.create({
-        data: {
-          ...where,
-          name: pkg.name,
-          tools: tools as unknown as Prisma.InputJsonValue,
-          toolsAt: new Date(),
-        },
-        omit: NO_TOOLS,
-        include: LOGIN,
-      });
-      return { plugin: this.view(row), created: true };
-    });
+  /** A new login; the one the app has stays until this one is finished. */
+  async connect(userId: string, id: string): Promise<InstallResult> {
+    const row = await this.find(userId, id);
+    return this.logIn(this.loginPackageOf(row), row);
+  }
+
+  /** Keeps the tools, the rules and the switches. */
+  async disconnect(userId: string, id: string): Promise<void> {
+    const row = await this.find(userId, id);
+    await this.auth.disconnect(id, this.loginPackageOf(row));
   }
 
   /** Null when the app is not the user's. */
@@ -197,6 +196,15 @@ export class PluginsService {
 
   /** False when the app is not the user's. */
   async remove(userId: string, id: string): Promise<boolean> {
+    const row = await this.prisma.userPlugin.findFirst({
+      where: { id, userId },
+      omit: NO_TOOLS,
+      include: LOGIN,
+    });
+    if (!row) return false;
+    const pkg = this.packageOf(row);
+    // Without its package nobody knows where a login may be revoked.
+    if (pkg && row.credential) await this.auth.disconnect(id, pkg);
     const { count } = await this.prisma.userPlugin.deleteMany({
       where: { id, userId },
     });
@@ -228,7 +236,15 @@ export class PluginsService {
     id: string,
     pkg: PluginPackage,
   ): Promise<FetchFailure | undefined> {
-    const tools = await this.fetchTools(pkg);
+    const startedAt = new Date();
+    const tools = await fetchTools(this.mcp, pkg, this.auth.target(id, pkg));
+    if (tools === 'NEEDS_AUTH') {
+      // Not when the user has logged in again since: that also read the tools.
+      await this.prisma.userPlugin.updateMany({
+        where: { id, toolsAt: { lt: startedAt } },
+        data: { status: 'needs_auth' },
+      });
+    }
     if (typeof tools === 'string') return tools;
     // Not `update`: the app may have been removed meanwhile.
     await this.prisma.userPlugin.updateMany({
@@ -241,29 +257,32 @@ export class PluginsService {
     return undefined;
   }
 
-  /** The tools of the package that the app really has; at least one. */
-  private async fetchTools(
-    pkg: PluginPackage,
-  ): Promise<ToolDefinition[] | FetchFailure> {
-    let offered: ToolDefinition[];
-    try {
-      offered = await this.mcp.listTools(pkg.url);
-    } catch (error) {
-      if (!(error instanceof PluginCallError)) throw error;
-      return error.code;
-    }
-    const tools = pkg.tools.flatMap(({ name }) => {
-      const tool = offered.find((t) => t.name === name);
-      return tool
-        ? { ...tool, description: cut(tool.description, DESCRIPTION_MAX) }
-        : [];
+  /** The app must be the user's. */
+  private async find(userId: string, id: string): Promise<StoredApp> {
+    const row = await this.prisma.userPlugin.findFirst({
+      where: { id, userId },
+      omit: NO_TOOLS,
+      include: LOGIN,
     });
-    if (tools.length === 0) return 'NO_TOOLS';
-    const sizeOf = (value: unknown) => JSON.stringify(value).length;
-    return tools.some((tool) => sizeOf(tool.inputSchema) > SCHEMA_MAX) ||
-      sizeOf(tools) > DEFINITIONS_MAX
-      ? 'TOOLS_TOO_LARGE'
-      : tools;
+    if (!row) throw notFound();
+    return row;
+  }
+
+  private async logIn(
+    pkg: PluginPackage,
+    row: StoredApp,
+  ): Promise<InstallResult> {
+    const { authorizationUrl } = await this.auth.begin(pkg, { id: row.id });
+    return { plugin: this.view(row), authorizationUrl };
+  }
+
+  /** Refuses an app that has no login, or whose package is gone. */
+  private loginPackageOf(row: StoredApp): PluginPackage {
+    const pkg = this.packageOf(row);
+    if (pkg?.auth !== 'oauth') {
+      throw new ApiException(400, { code: 'VALIDATION_FAILED' });
+    }
+    return pkg;
   }
 
   /** Logs ids and codes only: the message and address stay out (NFR-SEC-02). */
@@ -292,7 +311,11 @@ export class PluginsService {
       status: row.status,
       supported: pkg !== null,
       auth: pkg?.auth ?? 'none',
-      connectedAt: row.credential?.connectedAt.toISOString() ?? null,
+      // An app that refused its login still has the old one stored.
+      connectedAt:
+        row.status === 'ready'
+          ? (row.credential?.connectedAt.toISOString() ?? null)
+          : null,
       createdAt: row.createdAt.toISOString(),
     };
   }

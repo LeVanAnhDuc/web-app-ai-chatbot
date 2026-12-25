@@ -10,6 +10,7 @@ import { McpClientService, PluginCallError } from './mcp-client.service.js';
 import type { ToolDefinition } from './mcp-client.service.js';
 import type { PluginPackage } from './package-loader.js';
 import { PackagesService } from './packages.service.js';
+import { PluginAuthService } from './plugin-auth.service.js';
 import { PluginsService } from './plugins.service.js';
 
 /** What the providers accept as the name of a tool. */
@@ -52,6 +53,7 @@ export class PluginToolsService {
     private readonly packages: PackagesService,
     private readonly plugins: PluginsService,
     private readonly mcp: McpClientService,
+    private readonly auth: PluginAuthService,
   ) {}
 
   /**
@@ -136,20 +138,22 @@ export class PluginToolsService {
         inputSchema: jsonSchema(definition.inputSchema),
         metadata: { ...info },
         execute: (input, { abortSignal }) =>
-          this.run(pkg, name, input, abortSignal),
+          this.run(pluginId, pkg, name, input, abortSignal),
       });
     }
     return tools;
   }
 
   private async run(
+    pluginId: string,
     pkg: PluginPackage,
     tool: string,
     input: unknown,
     signal = new AbortController().signal,
   ): Promise<string> {
     try {
-      return await this.mcp.callTool(pkg.url, tool, input, signal);
+      const target = this.auth.target(pluginId, pkg);
+      return await this.mcp.callTool(target, tool, input, signal);
     } catch (error) {
       // The answer was stopped or ran out of time: not a failure of the app.
       if (signal.aborted) throw error;

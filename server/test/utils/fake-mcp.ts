@@ -21,15 +21,27 @@ interface RpcRequest {
   params?: { protocolVersion?: string; name?: string; arguments?: unknown };
 }
 
+/** Makes the app ask for a login. */
+export interface FakeProtection {
+  /** The origin its metadata names as the place to log in. */
+  authServer: string;
+  accepts(token: string | undefined, method: string): boolean;
+}
+
 /** A minimal streamable HTTP MCP server on this machine, answering in JSON. */
 export async function startFakeMcp(initial: FakeTool[] = []): Promise<{
   url: string;
   calls: { name: string; args: unknown }[];
+  /** The method of every request, refused ones included. */
+  methods: string[];
   setTools(t: FakeTool[]): void;
+  protect(p: FakeProtection | null): void;
   close(): Promise<void>;
 }> {
   let tools = initial;
+  let protection: FakeProtection | null = null;
   const calls: { name: string; args: unknown }[] = [];
+  const methods: string[] = [];
 
   async function answer(request: RpcRequest): Promise<object> {
     const { method, params } = request;
@@ -78,6 +90,17 @@ export async function startFakeMcp(initial: FakeTool[] = []): Promise<{
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<void> {
+    const origin = `http://${req.headers.host}`;
+    const metadata = '/.well-known/oauth-protected-resource/mcp';
+    if (protection && req.url === metadata) {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(
+        JSON.stringify({
+          resource: `${origin}/mcp`,
+          authorization_servers: [protection.authServer],
+        }),
+      );
+      return;
+    }
     if (req.method !== 'POST') {
       res.writeHead(405).end();
       return;
@@ -85,6 +108,15 @@ export async function startFakeMcp(initial: FakeTool[] = []): Promise<{
     let body = '';
     for await (const chunk of req.setEncoding('utf8')) body += chunk as string;
     const request = JSON.parse(body) as RpcRequest;
+    methods.push(request.method);
+    const token = req.headers.authorization?.replace(/^Bearer /, '');
+    if (protection && !protection.accepts(token, request.method)) {
+      const challenge = `Bearer resource_metadata="${origin}${metadata}"`;
+      res
+        .writeHead(401, { 'www-authenticate': challenge })
+        .end('{"error":"invalid_token"}');
+      return;
+    }
     if (request.id === undefined) {
       res.writeHead(202).end();
       return;
@@ -106,8 +138,12 @@ export async function startFakeMcp(initial: FakeTool[] = []): Promise<{
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`,
     calls,
+    methods,
     setTools(next) {
       tools = next;
+    },
+    protect(next) {
+      protection = next;
     },
     close() {
       server.closeAllConnections();

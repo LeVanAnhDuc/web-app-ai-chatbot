@@ -24,6 +24,16 @@ describe('parsePackage', () => {
     expect(parsePackage('demo', valid)).toEqual(valid);
   });
 
+  it('accepts a login at the origins it names', () => {
+    const pkg = {
+      ...valid,
+      auth: 'oauth',
+      authOrigins: ['https://login.example.com'],
+    };
+
+    expect(parsePackage('demo', pkg)).toEqual(pkg);
+  });
+
   it('accepts a name of 60 characters', () => {
     const name = 'a'.repeat(60);
 
@@ -39,7 +49,12 @@ describe('parsePackage', () => {
     ['a name longer than 60', { name: 'a'.repeat(61) }, 'name'],
     ['an http url', { url: 'http://mcp.example.com/mcp' }, 'url'],
     ['an unknown auth', { auth: 'basic' }, 'auth'],
-    ['oauth, not supported yet', { auth: 'oauth' }, 'auth'],
+    ['oauth without an origin to log in at', { auth: 'oauth' }, 'authOrigins'],
+    [
+      'an http origin',
+      { auth: 'oauth', authOrigins: ['http://login.example.com'] },
+      'authOrigins',
+    ],
     ['no tools', { tools: [] }, 'tools'],
     ['a duplicate tool name', { tools: [tool, tool] }, 'tools'],
     [

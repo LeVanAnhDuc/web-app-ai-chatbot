@@ -14,15 +14,19 @@ import {
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type {
+  AuthCallbackResult,
   CatalogPlugin,
   InstalledPlugin,
   InstalledPluginDetail,
+  InstallResult,
 } from '@ai-chatbot/shared';
 import { notFound } from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
 import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
+import { AuthCallbackDto } from './dto/auth-callback.dto.js';
 import { InstallPluginDto, UpdatePluginDto } from './dto/plugin.dto.js';
+import { PluginAuthService } from './plugin-auth.service.js';
 import { PluginsService } from './plugins.service.js';
 
 /** Counts per account, not per address. Runs after AccessGuard. */
@@ -36,7 +40,10 @@ export class UserThrottlerGuard extends ThrottlerGuard {
 @Controller('plugins')
 @UseGuards(AccessGuard)
 export class PluginsController {
-  constructor(private readonly plugins: PluginsService) {}
+  constructor(
+    private readonly plugins: PluginsService,
+    private readonly auth: PluginAuthService,
+  ) {}
 
   @Get('catalog')
   async catalog(
@@ -70,13 +77,46 @@ export class PluginsController {
     @CurrentUserId() userId: string,
     @Body() body: InstallPluginDto,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<{ plugin: InstalledPlugin }> {
-    const { plugin, created } = await this.plugins.install(
+  ): Promise<InstallResult> {
+    const { created, ...result } = await this.plugins.install(
       userId,
       body.catalogId,
     );
     if (!created) res.status(200);
-    return { plugin };
+    return result;
+  }
+
+  @Post('oauth/callback')
+  @HttpCode(200)
+  @UseGuards(UserThrottlerGuard)
+  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  finishLogin(
+    @CurrentUserId() userId: string,
+    @Body() body: AuthCallbackDto,
+  ): Promise<AuthCallbackResult> {
+    return this.auth.finish(userId, body);
+  }
+
+  @Post(':id/connect')
+  @HttpCode(200)
+  @UseGuards(UserThrottlerGuard)
+  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  async connect(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+  ): Promise<InstallResult> {
+    if (!isUuid(id)) throw notFound();
+    return this.plugins.connect(userId, id);
+  }
+
+  @Delete(':id/connection')
+  @HttpCode(204)
+  async disconnect(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+  ): Promise<void> {
+    if (!isUuid(id)) throw notFound();
+    await this.plugins.disconnect(userId, id);
   }
 
   @Patch(':id')

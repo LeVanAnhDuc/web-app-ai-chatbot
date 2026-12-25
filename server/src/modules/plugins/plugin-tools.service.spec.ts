@@ -8,6 +8,7 @@ import type { McpClientService } from './mcp-client.service.js';
 import type { PluginPackage } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
 import { modelToolName, PluginToolsService } from './plugin-tools.service.js';
+import type { PluginAuthService } from './plugin-auth.service.js';
 import type { PluginsService } from './plugins.service.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -54,6 +55,9 @@ function setup(
     } as unknown as PackagesService,
     { refreshTools } as unknown as PluginsService,
     { callTool } as unknown as McpClientService,
+    {
+      target: (_id: string, { url }: PluginPackage) => ({ url }),
+    } as unknown as PluginAuthService,
   );
   return { service, findMany, findFirst, callTool, refreshTools };
 }
@@ -212,7 +216,7 @@ describe('PluginToolsService.forTurn', () => {
         'found',
       );
       expect(t.callTool).toHaveBeenCalledExactlyOnceWith(
-        'https://wiki.example/mcp',
+        { url: 'https://wiki.example/mcp' },
         'look',
         { q: 'a' },
         signal,
