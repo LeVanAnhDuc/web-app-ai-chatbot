@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ModelCatalog } from '../ai/model-catalog.service.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
+import type { PluginsService } from '../plugins/plugins.service.js';
 import type { PluginToolsService } from '../plugins/plugin-tools.service.js';
 import type { ProjectsService } from '../projects/projects.service.js';
 import type { SkillsService } from '../skills/skills.service.js';
@@ -31,6 +32,7 @@ function serviceWhereSaveFails(code: string): ChatService {
     {} as SkillsService,
     {} as ProjectsService,
     { assertWithinQuota: vi.fn() } as unknown as UsageService,
+    {} as PluginsService,
     { forTurn: vi.fn() } as unknown as PluginToolsService,
     {} as AnswerService,
   );

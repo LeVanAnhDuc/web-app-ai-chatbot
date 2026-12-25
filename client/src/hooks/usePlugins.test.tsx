@@ -10,10 +10,10 @@ vi.mock('@/libs/api', async (orig) => ({
   apiFetch,
 }));
 
-import { catalogKey, installedKey } from '@/constants/queryKeys';
+import { catalogKey, installedKey, pluginKey } from '@/constants/queryKeys';
 import { ApiError } from '@/libs/api';
 import { markSigningOut } from '@/libs/signingOut';
-import { fakePlugins, notionInstalled } from '@/test/plugins';
+import { CUSTOM_URL, customLost, fakePlugins, notionInstalled } from '@/test/plugins';
 import { useCatalog, useInstalledPlugins, usePlugin, usePluginActions } from './usePlugins';
 
 let server: ReturnType<typeof fakePlugins>;
@@ -92,6 +92,14 @@ describe('usePluginActions', () => {
     apiFetch.mockResolvedValueOnce({ plugin: server.store.installed[0] });
     await act(async () => void (await actions.install('deepwiki')));
     expect(installed()).toHaveLength(1);
+  });
+
+  it('an app that is added again is asked for again: it may have been lost', async () => {
+    const { qc, actions } = await loaded();
+    qc.setQueryData(pluginKey('i-custom'), customLost());
+    server.store.authorizationUrl = undefined;
+    await act(() => actions.add({ name: 'Kho', url: CUSTOM_URL }));
+    expect(qc.getQueryState(pluginKey('i-custom'))?.isInvalidated).toBe(true);
   });
 
   it('an install during the first load of the list does not leave it loading', async () => {

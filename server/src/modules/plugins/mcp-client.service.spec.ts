@@ -147,7 +147,9 @@ describe('McpClientService.listTools', () => {
       },
     ]);
 
-    const [listed] = await service().listTools({ url: fake.url });
+    const {
+      tools: [listed],
+    } = await service().listTools({ url: fake.url });
 
     expect(listed!.inputSchema).toEqual({
       type: 'object',
@@ -162,9 +164,75 @@ describe('McpClientService.listTools', () => {
   it('returns the definitions of the app', async () => {
     fake.setTools([tool('search', () => '')]);
 
-    await expect(service().listTools({ url: fake.url })).resolves.toEqual([
-      { name: 'search', description: 'The search tool', inputSchema: schema },
-    ]);
+    await expect(service().listTools({ url: fake.url })).resolves.toEqual({
+      tools: [
+        { name: 'search', description: 'The search tool', inputSchema: schema },
+      ],
+      isCut: false,
+    });
+  });
+
+  it('joins the pages of an app', async () => {
+    const names = ['a', 'b', 'c', 'd', 'e'];
+    fake.setTools(names.map((name) => tool(name, () => '')));
+    fake.setPageSize(2);
+
+    const { tools, isCut } = await service().listTools({ url: fake.url });
+
+    expect(tools.map(({ name }) => name)).toEqual(names);
+    expect(isCut).toBe(false);
+  });
+
+  it('asks for 10 pages, not for an 11th, and says so', async () => {
+    fake.setTools(
+      Array.from({ length: 11 }, (_, i) => tool(`t${i}`, () => '')),
+    );
+    fake.setPageSize(1);
+
+    const listed = await service().listTools({ url: fake.url });
+    expect(listed.tools).toHaveLength(10);
+    expect(listed.isCut).toBe(true);
+    expect(fake.methods.filter((m) => m === 'tools/list')).toHaveLength(10);
+
+    fake.setPageSize(2);
+    expect((await service().listTools({ url: fake.url })).isCut).toBe(false);
+  });
+
+  it('keeps of the annotations only the claim to be read-only', async () => {
+    fake.setTools(
+      [
+        { readOnlyHint: true, title: 'T', destructiveHint: false },
+        { readOnlyHint: false },
+        { idempotentHint: true },
+      ].map((annotations, i) => ({ ...tool(`t${i}`, () => ''), annotations })),
+    );
+
+    const {
+      tools: [reads, writes, silent],
+    } = await service().listTools({ url: fake.url });
+
+    expect(reads).toEqual({
+      name: 't0',
+      description: 'The t0 tool',
+      inputSchema: schema,
+      readOnly: true,
+    });
+    expect(writes).not.toHaveProperty('readOnly');
+    expect(silent).not.toHaveProperty('readOnly');
+  });
+
+  it('tells a 401 without a token as NEEDS_AUTH only when asked to', async () => {
+    fake.protect({ authServer: 'http://127.0.0.1:1', accepts: () => false });
+
+    await expect(
+      service().listTools({ url: fake.url, mayNeedLogin: true }),
+    ).rejects.toMatchObject({ code: 'NEEDS_AUTH' });
+    const asked = fake.methods.length;
+    await expect(service().listTools({ url: fake.url })).rejects.toMatchObject({
+      code: 'NOT_MCP',
+    });
+    // There is no other token to try, so neither asked twice.
+    expect(fake.methods).toHaveLength(2 * asked);
   });
 
   it('gives TIMEOUT when the app never answers', async () => {

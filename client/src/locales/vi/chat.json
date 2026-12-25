@@ -45,6 +45,8 @@
   },
   "approval": {
     "title": "{app} muốn {action}",
+    "runTitle": "{app} muốn chạy {tool}",
+    "custom": "Tự thêm",
     "notice": "Đang chờ bạn cho phép: {calls}.",
     "allow": "Cho phép",
     "deny": "Từ chối",

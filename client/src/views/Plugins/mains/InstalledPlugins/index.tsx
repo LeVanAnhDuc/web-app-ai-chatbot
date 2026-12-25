@@ -8,6 +8,7 @@ import { LoadState } from '@/components/LoadState';
 import { PluginSwitch } from '@/components/PluginSwitch';
 import { PluginTile } from '@/components/PluginTile';
 import { ReconnectPluginButton } from '@/components/ReconnectPluginButton';
+import { Tag } from '@/components/Tag';
 import { useInstalledPlugins } from '@/hooks/usePlugins';
 import { cn } from '@/libs/utils';
 
@@ -63,7 +64,14 @@ function PluginRow({ plugin }: { plugin: InstalledPlugin }) {
         href={`/plugins/${plugin.id}`}
         className="focus-visible:after:outline-ring min-w-0 flex-1 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
       >
-        <span className="block truncate font-medium">{plugin.name}</span>
+        <span className="flex items-center gap-2">
+          <span className="truncate font-medium">{plugin.name}</span>
+          {plugin.catalogId === null && (
+            <span className="shrink-0">
+              <Tag>{t('custom')}</Tag>
+            </span>
+          )}
+        </span>
         <span
           className={cn(
             'block text-xs',
@@ -71,6 +79,9 @@ function PluginRow({ plugin }: { plugin: InstalledPlugin }) {
           )}
         >
           {t(state)}
+          {state !== 'lost' &&
+            plugin.skills.length > 0 &&
+            ` · ${t('skillCount', { count: plugin.skills.length })}`}
         </span>
       </Link>
       {state === 'lost' ? (

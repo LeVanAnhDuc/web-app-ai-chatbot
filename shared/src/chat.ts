@@ -37,6 +37,8 @@ export interface ToolStepInfo {
   plugin: string;
   label: string;
   access: 'read' | 'write' | 'delete';
+  /** The app is one the user added by its address. */
+  custom?: true;
   /** Set by the server only; absent for a call that ran and for one that simply failed. */
   outcome?: ToolOutcome;
   /** The user allowed this call. */
@@ -145,7 +147,10 @@ export interface ChatRequestBody {
    * created; after that `PUT /conversations/:id/plugins/:pluginId` switches them.
    */
   pluginsOff?: string[];
-  /** The skill called for this message (submit only). */
+  /**
+   * The skill called for this message (submit only): the id of an own skill, or
+   * `<package>:<name>` for one of an installed app, which a comparison refuses.
+   */
   skillId?: string;
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
   replaceFrom?: string;

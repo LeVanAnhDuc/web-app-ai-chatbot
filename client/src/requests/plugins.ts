@@ -19,8 +19,11 @@ export const getPlugin = (id: string): Promise<InstalledPluginDetail> =>
     (res) => res.plugin,
   );
 
-export const postPlugin = (catalogId: string): Promise<InstallResult> =>
-  apiFetch('/plugins', { method: 'POST', body: JSON.stringify({ catalogId }) });
+/** An app to install: one of the marketplace, or any other by its MCP address. */
+export type NewPlugin = { catalogId: string } | { name: string; url: string };
+
+export const postPlugin = (app: NewPlugin): Promise<InstallResult> =>
+  apiFetch('/plugins', { method: 'POST', body: JSON.stringify(app) });
 
 /** Starts a new login; the answer says where the browser goes for it. */
 export const postConnect = (id: string): Promise<InstallResult> =>

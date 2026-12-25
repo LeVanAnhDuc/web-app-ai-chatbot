@@ -101,6 +101,17 @@ describe('createOutboundFetch to a public address', () => {
   );
 });
 
+describe('createOutboundFetch that shows redirects', () => {
+  it('gives the redirect itself and does not follow it', async () => {
+    const fetch = createOutboundFetch({
+      allowLoopback: true,
+      redirect: 'manual',
+    });
+    expect((await fetch(`${origin}/redirect`)).status).toBe(302);
+    expect(requests).toEqual(['/redirect']);
+  });
+});
+
 describe('createOutboundFetch with loopback', () => {
   const fetch = createOutboundFetch({ allowLoopback: true });
 

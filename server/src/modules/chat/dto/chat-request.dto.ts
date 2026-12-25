@@ -9,6 +9,7 @@ import {
 import {
   cleanText,
   MESSAGE_MAX,
+  PLUGIN_SKILL_ID,
   PLUGINS_MAX,
   REMOVES_MAX,
 } from '@ai-chatbot/shared';
@@ -111,13 +112,19 @@ export class TurnRequestDto {
   @Allow()
   projectId?: unknown;
 
-  /** Submit only. A malformed id is simply a skill that does not exist. */
+  /**
+   * Submit only: an own skill, or `<package>:<name>`. A malformed id is simply a
+   * skill that does not exist.
+   */
   @ValidateIf(
     (o: Partial<ChatRequestDto>) =>
       o.trigger !== 'regenerate-message' && o.skillId !== undefined,
   )
   @FieldRule((value) =>
-    typeof value === 'string' && UUID.test(value) ? null : 'SKILL_NOT_FOUND',
+    typeof value === 'string' &&
+    (UUID.test(value) || PLUGIN_SKILL_ID.test(value))
+      ? null
+      : 'SKILL_NOT_FOUND',
   )
   skillId?: string;
 

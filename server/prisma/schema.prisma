@@ -94,7 +94,7 @@ model Message {
   searchText     String        @default("") @db.Text
 
   // Copy of the skill the user called, taken when the message was sent (ADR-0008).
-  skillName         String? @db.VarChar(32)
+  skillName         String? @db.VarChar(64)
   skillInstructions String?
 
   // Two answers to one question share a compareId (ADR-0010). picked: null while the

@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Message" ALTER COLUMN "skillName" SET DATA TYPE VARCHAR(64);

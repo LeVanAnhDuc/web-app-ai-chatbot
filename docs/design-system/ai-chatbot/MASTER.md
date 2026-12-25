@@ -143,7 +143,7 @@ White surface, `--radius-xl`, `--shadow-float`, 1px `--color-input-border`. One 
 - **No answer:** "Đã dừng" or "Chưa có câu trả lời" in muted `--text-sm` with ghost "Thử lại".
 
 ### Slash menu and skill chip
-Typing `/` first opens a list above the composer: full width on phones, 400px from 700px, `--radius-md`, `--shadow-pop`. Rows 44px min: `/name` in 600, description in `--text-xs` muted; the active row is `--color-primary-tint`. "Tạo skill mới" is always last, after a divider. The focus never leaves the textarea.
+Typing `/` first opens a list above the composer: full width on phones, 400px from 700px, `--radius-md`, `--shadow-pop`. Rows 44px min: `/name` in 600, description in `--text-xs` muted; the active row is `--color-primary-tint`. Own skills come first, then those of apps (`/notion:tom-tat`). "Tạo skill mới" is always last, after a divider; a list that failed to load puts "Thử lại" before it. The focus never leaves the textarea.
 The chosen skill is a chip inside the box: beside the text from 640px, on its own line above it below that, left-aligned with it. Look: `--color-primary-tint` bg, `--color-primary` text 14/600, `--radius-sm`. The same chip, on white, opens the bubble of a message that used one.
 
 ### Messages
@@ -157,7 +157,11 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 ### App tile, card and tool step
 - **Tile:** 40px square, `--radius-sm`, 1px border, `--color-background`, the first letter of the app in 600. No logos.
 - **Card** (marketplace): white, 1px border, `--radius-md`; tile, name 16/600, one `--text-xs` muted line, description, then ghost "Chi tiết" at the left and "Cài" or "Đã cài" with a check at the right. Two columns where the list is wide enough, one on phones.
-- **Installed row:** tile, name, state in words ("Đang bật" / "Đang tắt", after "Đã kết nối · " for an app with a login), switch, chevron. The whole row is the link; the switch sits above it. An app that lost its connection says "Mất kết nối" in `--color-destructive` and has ghost "Kết nối lại" in place of the switch.
+- **Installed row:** tile, name, state in words ("Đang bật" / "Đang tắt", after "Đã kết nối · " for an app with a login), the number of its skills, switch, chevron. The whole row is the link; the switch sits above it. An app that lost its connection says "Mất kết nối" in `--color-destructive` and has ghost "Kết nối lại" in place of the switch.
+- **Add by address** (`/plugins`): the outline button "Thêm bằng địa chỉ" by the title opens a dialog with name, MCP address, a destructive-tint warning that the app is not reviewed, ghost "Huỷ" and primary "Kiểm tra và thêm". Locked while it connects.
+- **Login notice** (app added by address only): before the browser leaves, "Bạn sẽ đăng nhập tại <domain>", one line, ghost "Để sau", primary "Tiếp tục". A second step of the add dialog; a dialog of its own on reconnect.
+- **"Tự thêm"**: a neutral tag on the installed row, the app's page and the approval box of an app added by address. Its approval box says "<app> muốn chạy <tool>"; a claimed read-only tool reads "Ứng dụng khai là chỉ đọc".
+- **Skills** (page of an app, installed or not): "Skill trong gói", one white bordered list, `/notion:tom-tat` in 500 over its description in `--text-xs` muted.
 - **Connection** (page of an app with a login): one white bordered row, "Đã kết nối" with the date, or "Mất kết nối", and its one ghost action at the right.
 - **Right of a tool:** the tool's name, what it can do in `--text-xs` muted, and a 132px native select, 44px tall ("Tự chạy", "Hỏi trước", "Chặn").
 - **Tool step** (in an answer, where it happened): a 44px muted row that is a button, with the app, what it does and its state in words; it opens to what was sent and what came back. Never the app's raw error.

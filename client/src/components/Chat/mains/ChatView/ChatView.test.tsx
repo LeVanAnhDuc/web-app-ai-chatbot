@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
-import type { ModelInfo } from '@ai-chatbot/shared';
+import type { InstalledPlugin, ModelInfo } from '@ai-chatbot/shared';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '@/locales/vi';
@@ -46,6 +46,7 @@ vi.mock('@/hooks/useModels', async () => {
 
 import { ChatView } from './index';
 import { withUsage } from '@/test/chat';
+import { notionInstalled } from '@/test/plugins';
 
 const fetchMock = vi.fn();
 
@@ -432,11 +433,20 @@ describe('ChatView', () => {
     const chatCalls = () =>
       fetchMock.mock.calls.flatMap(([url], i) => (url === `${API_URL}/chat` ? [bodyOf(i)] : []));
     const skillCalls = () => fetchMock.mock.calls.filter(([url]) => url === `${API_URL}/skills`);
-    /** `/skills` answers the list; `/chat` answers with the given responses in turn. */
+    const NOTION = notionInstalled({
+      skills: [{ id: 'notion:tom-tat', description: 'Tóm tắt' }],
+    });
+    let plugins: InstalledPlugin[] = [];
+    beforeEach(() => void (plugins = []));
+    /** `/skills` and `/plugins` answer the lists; `/chat` answers with the given responses in turn. */
     const serve = (...answers: (() => Response)[]) => {
       let n = 0;
       fetchMock.mockImplementation(async (url: string) =>
-        url === `${API_URL}/skills` ? json({ skills: [SKILL] }) : answers[n++](),
+        url === `${API_URL}/skills`
+          ? json({ skills: [SKILL] })
+          : url === `${API_URL}/plugins`
+            ? json({ plugins })
+            : answers[n++](),
       );
     };
     const box = () => screen.getByLabelText(messages.chat.composerLabel);
@@ -523,6 +533,48 @@ describe('ChatView', () => {
         expect.objectContaining({ title: 'Khác' }),
       );
       toastError.mockRestore();
+    });
+
+    it('a skill of an app goes by its id; when the app is gone the text comes back', async () => {
+      const toastError = vi.spyOn(toast, 'error');
+      plugins = [NOTION];
+      serve(gone);
+      const { user } = setup();
+      await user.type(box(), '/tom');
+      await user.click(await screen.findByRole('option', { name: /\/notion:tom-tat/ }));
+      await user.type(box(), 'Hello{Enter}');
+      await waitFor(() => expect(box()).toHaveValue('Hello'));
+      expect(chatCalls()[0].skillId).toBe('notion:tom-tat');
+      expect(toastError).toHaveBeenCalledWith(messages.errors.SKILL_NOT_FOUND);
+      expect(screen.queryByRole('button', { name: 'Bỏ skill /notion:tom-tat' })).toBeNull();
+      // The list was out of date: the next look asks again.
+      plugins = [];
+      await user.clear(box());
+      await user.type(box(), '/');
+      await waitFor(() => expect(screen.queryByRole('option', { name: /notion/ })).toBeNull());
+      expect(screen.getByRole('option', { name: /dich/ })).toBeInTheDocument();
+      toastError.mockRestore();
+    });
+
+    it('shows the long name of one of an app in the bubble and while editing', async () => {
+      const { user } = setup({
+        isNew: false,
+        initialTitle: 'T',
+        initialMessages: [
+          {
+            id: 'a',
+            role: 'user',
+            parts: [{ type: 'text', text: 'Hello' }],
+            metadata: { skillName: 'linear:tom-tat-cong-viec' },
+          },
+        ],
+      });
+      // jsdom has no layout: cut inside the bubble rather than wider than it.
+      expect(screen.getByText('/linear:tom-tat-cong-viec')).toHaveClass('max-w-full', 'truncate');
+      await user.click(screen.getByRole('button', { name: messages.chat.edit }));
+      expect(
+        screen.getByRole('button', { name: 'Bỏ skill /linear:tom-tat-cong-viec' }),
+      ).toHaveClass('max-w-full');
     });
 
     it('SKILL_NOT_FOUND keeps what was typed in the meantime', async () => {

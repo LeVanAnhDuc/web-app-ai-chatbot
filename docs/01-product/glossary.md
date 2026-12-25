@@ -1,7 +1,7 @@
 # Thuật ngữ
 
 > **Trả lời:** Khái niệm này gọi là gì trong code, và hiện ra sao trên UI?
-> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project, tài liệu và so sánh (đợt 2), mức dùng, trần, admin và hạn mức nhà cung cấp, ứng dụng (kết nối, quyền, duyệt)
+> **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project, tài liệu và so sánh (đợt 2), mức dùng, trần, admin và hạn mức nhà cung cấp, ứng dụng (kết nối, quyền, duyệt, skill của gói, ứng dụng tự thêm)
 > **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** xuất hiện một khái niệm nghiệp vụ mới trong code hoặc UI
 
@@ -37,6 +37,8 @@ KHÔNG chứa: giải thích nghiệp vụ dài (-> overview.md).
 | Hạn mức nhà cung cấp | Phần còn lại của key dùng chung ở một nhà cung cấp, do họ báo hoặc server tự đếm (ADR-0014) | `QuotaMetric`, `ProviderQuota` · `ProviderQuotaAdapter` · `ProviderLimit`, `ProviderUsageDaily` | Nhà cung cấp (tab của trang Quản trị) | — (chưa có bản EN) |
 | Ứng dụng | Một dịch vụ ngoài kết nối qua MCP, cài vào tài khoản để AI dùng ngay trong chat | `Plugin` · `UserPlugin` (đã cài), `CatalogPlugin` (trong chợ) · module `plugins` · `/plugins` | Ứng dụng | — (chưa có bản EN) |
 | Gói | Một thư mục trong `server/marketplace/` mô tả một ứng dụng của chợ (ADR-0017) | `plugin.json` · `catalogId` | Ứng dụng (tab "Khám phá") | — (chưa có bản EN) |
+| Skill của gói | Skill đi kèm một gói, dùng được khi đã cài và đang bật ứng dụng | `skills/*.md` · `PluginSkillInfo` · id `<gói>:<tên>` (`PLUGIN_SKILL_ID`) | Skill ("Skill trong gói") | — (chưa có bản EN) |
+| Ứng dụng tự thêm | Ứng dụng người dùng thêm bằng địa chỉ MCP, không có gói và chưa được kiểm duyệt (ADR-0021) | `UserPlugin.url` (`catalogId` null) · `ToolStepInfo.custom` · `AppSource` | Tự thêm (nút "Thêm bằng địa chỉ") | — (chưa có bản EN) |
 | Công cụ | Một việc mà ứng dụng làm được, AI tự gọi khi trả lời | `PluginToolInfo` · `ToolStepInfo` (một lần dùng trong câu trả lời) · phần `dynamic-tool` trong `Message.parts` | Công cụ | — (chưa có bản EN) |
 | Kết nối | Đăng nhập của một tài khoản vào một ứng dụng; hết hiệu lực hoặc bị ngắt thì ứng dụng ở trạng thái cần đăng nhập | `PluginCredential` · `PluginAuthFlow` (một lần đăng nhập đang dở) · `PluginAuthService` · `UserPlugin.status` (`ready`, `needs_auth`) | Đã kết nối · Mất kết nối (nút "Kết nối lại", "Ngắt kết nối") | — (chưa có bản EN) |
 | Quyền của công cụ | AI gọi công cụ thì nó chạy, người dùng được hỏi, hay bị chặn | `ToolRule` (`auto`, `ask`, `block`) · bảng `PluginToolRule` | Quyền của công cụ ("Tự chạy", "Hỏi trước", "Chặn") | — (chưa có bản EN) |

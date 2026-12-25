@@ -1,7 +1,9 @@
 import { Logger } from '@nestjs/common';
 import type { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { PluginCallError } from './mcp-client.service.js';
-import type { McpClientService } from './mcp-client.service.js';
+import type { McpClientService, ToolDefinition } from './mcp-client.service.js';
+import { packageSource } from './app-source.js';
+import type { AppSource } from './app-source.js';
 import type { PluginPackage } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
 import type { PluginAuthService } from './plugin-auth.service.js';
@@ -21,6 +23,7 @@ const pkg: PluginPackage = {
     label: name,
     access: 'read',
   })),
+  skills: [{ name: 'sum', description: 'd', instructions: 'SUM' }],
 };
 
 /** A definition whose schema is `chars` characters long as JSON. */
@@ -29,6 +32,8 @@ const sized = (name: string, chars: number, description = '') => {
   inputSchema.title = 'x'.repeat(chars - JSON.stringify(inputSchema).length);
   return { name, description, inputSchema };
 };
+
+const listed = (tools: ToolDefinition[]) => ({ tools, isCut: false });
 
 function setup() {
   const listTools = vi.fn<McpClientService['listTools']>();
@@ -40,7 +45,7 @@ function setup() {
     { find } as unknown as PackagesService,
     { listTools } as unknown as McpClientService,
     {
-      target: (_id: string, { url }: PluginPackage) => ({ url }),
+      target: (_id: string, { url }: AppSource) => ({ url }),
     } as unknown as PluginAuthService,
   );
   const warn = vi
@@ -48,7 +53,7 @@ function setup() {
     .mockImplementation(() => undefined);
   /** Asks for a refresh and lets it end. */
   const refresh = async (id = 'row') => {
-    service.refreshTools(id, pkg);
+    service.refreshTools(id, packageSource(pkg));
     await vi.advanceTimersByTimeAsync(0);
   };
   return { service, listTools, updateMany, findFirst, warn, refresh };
@@ -76,7 +81,7 @@ describe('PluginsService.refreshTools', () => {
     await t.refresh();
     expect(t.listTools).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1);
-    t.listTools.mockResolvedValue([sized('a', 100)]);
+    t.listTools.mockResolvedValue(listed([sized('a', 100)]));
     await t.refresh();
     expect(t.listTools).toHaveBeenCalledTimes(3);
     expect(t.updateMany).toHaveBeenCalledTimes(1);
@@ -87,7 +92,7 @@ describe('PluginsService.refreshTools', () => {
 
   it('also waits after an error nobody expected', async () => {
     const t = setup();
-    t.listTools.mockResolvedValue([sized('a', 100)]);
+    t.listTools.mockResolvedValue(listed([sized('a', 100)]));
     t.updateMany.mockRejectedValue(new Error('SECRET'));
     await t.refresh();
     await t.refresh();
@@ -97,7 +102,7 @@ describe('PluginsService.refreshTools', () => {
 
   it('cuts a description at 8 000 characters', async () => {
     const t = setup();
-    t.listTools.mockResolvedValue([sized('a', 100, 'd'.repeat(8_001))]);
+    t.listTools.mockResolvedValue(listed([sized('a', 100, 'd'.repeat(8_001))]));
     await t.refresh();
     const { data } = t.updateMany.mock.calls[0]![0] as {
       data: { tools: { description: string }[] };
@@ -120,7 +125,7 @@ describe('PluginsService.refreshTools', () => {
     ],
   ])('judges the size of %s', async (_what, tools, stored) => {
     const t = setup();
-    t.listTools.mockResolvedValue(tools);
+    t.listTools.mockResolvedValue(listed(tools));
     await t.refresh();
     expect(t.updateMany).toHaveBeenCalledTimes(stored ? 1 : 0);
     expect(t.warn.mock.calls).toEqual(
@@ -170,7 +175,9 @@ describe('PluginsService.read', () => {
   it('answers at once and refreshes behind it', async () => {
     const t = withRow();
     let answer!: (tools: ReturnType<typeof sized>[]) => void;
-    t.listTools.mockReturnValue(new Promise((r) => (answer = r)));
+    t.listTools.mockReturnValue(
+      new Promise((r) => (answer = (tools) => r(listed(tools)))),
+    );
     expect(await t.open()).toEqual(['a']);
     // Still running: not asked twice.
     expect(await t.open()).toEqual(['a']);
@@ -182,7 +189,7 @@ describe('PluginsService.read', () => {
 
   it('refreshes once in 10 minutes after a success', async () => {
     const t = withRow();
-    t.listTools.mockResolvedValue([sized('a', 100)]);
+    t.listTools.mockResolvedValue(listed([sized('a', 100)]));
     await t.open();
     await vi.advanceTimersByTimeAsync(10 * MINUTE - 1);
     await t.open();
@@ -219,4 +226,41 @@ describe('PluginsService.read', () => {
     });
     expect(t.listTools).not.toHaveBeenCalled();
   });
+});
+
+describe('PluginsService.skillFor', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('gives the instructions under the full id, of an app that is on', async () => {
+    const t = setup();
+    t.findFirst.mockResolvedValue({ id: 'row' });
+
+    await expect(t.service.skillFor('u', 'wiki:sum')).resolves.toEqual({
+      name: 'wiki:sum',
+      instructions: 'SUM',
+    });
+    expect(t.findFirst).toHaveBeenCalledWith({
+      where: { userId: 'u', catalogId: 'wiki', enabled: true },
+      select: { id: true },
+    });
+  });
+
+  it('gives nothing without such an app', async () => {
+    const t = setup();
+    t.findFirst.mockResolvedValue(null);
+
+    await expect(t.service.skillFor('u', 'wiki:sum')).resolves.toBeNull();
+  });
+
+  it.each(['wiki:other', 'gone:sum'])(
+    'gives nothing for %s, without looking for an app',
+    async (id) => {
+      const t = setup();
+
+      await expect(t.service.skillFor('u', id)).resolves.toBeNull();
+      expect(t.findFirst).not.toHaveBeenCalled();
+    },
+  );
 });

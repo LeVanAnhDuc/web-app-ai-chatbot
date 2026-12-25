@@ -1,6 +1,6 @@
 # Ứng dụng: chợ, kết nối MCP và công cụ trong chat
 
-Liên quan: US-08 · FR-26…FR-32 · NFR-PERF-01…04 · NFR-SEC-01 · NFR-SEC-02 · NFR-SEC-04 · NFR-SEC-06 · NFR-A11Y-01…05 · NFR-I18N-01 · NFR-REL-01…03 · NFR-DATA-01 · NFR-DATA-02 · ADR-0008 · ADR-0012 · ADR-0017 · ADR-0018 · ADR-0019
+Liên quan: US-08 · FR-26…FR-32 · NFR-PERF-01…04 · NFR-SEC-01 · NFR-SEC-02 · NFR-SEC-04 · NFR-SEC-06 · NFR-A11Y-01…05 · NFR-I18N-01 · NFR-REL-01…03 · NFR-DATA-01 · NFR-DATA-02 · ADR-0008 · ADR-0012 · ADR-0017 · ADR-0018 · ADR-0019 · ADR-0020 · ADR-0021
 
 ## 1. Ý định
 
@@ -92,6 +92,24 @@ secret). Giải mã không được (đổi khoá) thì coi như mất kết n�
 - "Ngắt kết nối" xoá token (gọi thu hồi nếu ứng dụng hỗ trợ, không chờ quá 5 giây), giữ quyền đã chỉnh. "Gỡ ứng dụng" xoá hết, có hộp xác nhận.
 - Từ chat, "Kết nối lại" mở tab mới để không mất chữ đang gõ.
 
+**Địa chỉ tự dán** (ADR-0021). Không hỏi người dùng ứng dụng có đăng nhập hay không: server đọc danh sách công cụ khi chưa có token, bị `401` thì bắt đầu đăng nhập. Ứng dụng đã thêm không cần đăng nhập mà sau này trả `401` thì thành `needs_auth`.
+
+**Kết nối lại ứng dụng tự thêm chưa có token** (bấm "Kết nối lại", hoặc thêm lại cùng địa chỉ): server bắt đầu đăng nhập trước. Chỉ khi ứng dụng không có kiểu đăng nhập dùng được (`PLUGIN_AUTH_UNSUPPORTED`) mới đọc danh sách công cụ không kèm token, vì `401` trước đó có thể chỉ là nhất thời: đọc được thì lưu công cụ, đặt `ready`, giữ quyền đã chỉnh và trả lời không có `authorizationUrl`; vẫn `401` thì trả `PLUGIN_AUTH_UNSUPPORTED`; lỗi khác thì trả lời như lúc thêm địa chỉ. Khi lỗi, ứng dụng giữ `needs_auth`. Không đọc công cụ trước, vì nhiều ứng dụng cho ai cũng xem danh sách và chỉ đòi đăng nhập khi chạy; cái giá là ứng dụng đã hết lỗi mà có hỗ trợ đăng nhập thì vẫn mời đăng nhập. Một lần đăng nhập vừa hoàn tất trong lúc đó được giữ nguyên.
+
+**Hơn 40 công cụ sau khi đăng nhập:** callback trả `failed` kèm `reason: 'TOOLS_LIMIT'`, trang callback nói đúng lý do và không mời đăng nhập lại. Token vừa nhận không được lưu và được thu hồi như các lần đăng nhập hỏng khác; ứng dụng vẫn `needs_auth` (hoặc giữ kết nối cũ nếu đang có).
+
+- Địa chỉ: chỉ `https`, không kèm tên, mật khẩu hay `#`, tối đa 2 000 ký tự; được có query. Thêm lại cùng địa chỉ (so theo dạng đã chuẩn hoá) trả ứng dụng đã có.
+- `tools/list` đọc tối đa 10 trang. Còn trang nữa hoặc hơn 40 công cụ thì không thêm được, còn làm mới thì giữ bản cũ. Tên công cụ phải là 1–128 ký tự ASCII nhìn thấy, khác `.` và `..`; tên khác bị bỏ qua.
+- Tên cho model: `x` + 8 chữ số hex đầu của id ứng dụng, `__`, rồi tên công cụ. Tên người dùng đặt không dùng ở đây.
+
+**Origin của đăng nhập tự dán.** Lúc bắt đầu, việc tìm máy chủ đăng nhập được đi tới mọi origin `https` công khai. Kết thúc bước đó thì ghim: origin của ứng dụng, của metadata máy chủ đăng nhập, và của địa chỉ token, đăng ký, thu hồi. Danh sách này lưu cùng lần đăng nhập dở rồi cùng token; đổi code, làm mới và thu hồi chỉ đi tới đó. Trang đăng nhập phải là `https` nhưng không ghim, vì chỉ trình duyệt tới đó. Khi làm mới token, nếu ứng dụng nêu máy chủ đăng nhập khác, hoặc máy chủ nêu địa chỉ token khác, thì thành `needs_auth` và không gửi gì tới chỗ mới; metadata tạm thời không đọc được thì không tính.
+
+**Thu hồi.** Với địa chỉ tự dán, chính địa chỉ thu hồi (không chỉ origin) được ghim lúc bắt đầu và lưu cùng token; gói trong chợ vẫn tra địa chỉ này trong metadata lúc thu hồi. Đăng nhập bị bỏ vì ứng dụng đổi máy chủ được thu hồi ở máy chủ cũ. Địa chỉ tự dán mà máy chủ đăng nhập không nêu địa chỉ thu hồi thì không thu hồi gì, chỉ ghi log `NO_ENDPOINT`.
+
+**Gõ cửa trước khi đăng ký client.** Server gửi một `HEAD /` tới mỗi origin mà metadata nêu (token, đăng ký, thu hồi, trang đăng nhập), trừ origin đã trả metadata. Trả lời gì cũng được, chuyển hướng không đi theo. Lý do: lúc bắt đầu đăng nhập không có request nào khác tới địa chỉ token, thu hồi và trang đăng nhập, mà địa chỉ nội bộ và địa chỉ chết phải kết thúc giống nhau (`PLUGIN_UNREACHABLE`, chưa lưu gì). Cái giá: ứng dụng có địa chỉ thu hồi (không bắt buộc) đang chết thì không thêm được.
+
+`PLUGIN_AUTH_UNSUPPORTED` chỉ dùng khi máy chủ đăng nhập đã trả lời mà không có metadata, không cho đăng ký client, hoặc thiếu `code` hay S256. Mọi lỗi khác lúc bắt đầu, kể cả `issuer` hoặc `resource` không khớp, là `PLUGIN_UNREACHABLE`.
+
 **Gọi ra ngoài.** Mọi request tới MCP và máy chủ đăng nhập đi qua một hàm fetch có chặn địa chỉ nội bộ lúc kết nối
 (`guarded-fetch`), chỉ `https`, không theo chuyển hướng, phản hồi tối đa 2 MB, hạn 30 giây. Test dùng server MCP
 giả trên máy qua một cửa chỉ mở khi `NODE_ENV=test`.
@@ -178,7 +196,7 @@ duyệt; vẫn là trần mềm.
 
 **So sánh 2 model** không có công cụ. Skill của gói không hiện trong menu `/` khi đang so sánh.
 
-**Skill của gói** đi cùng đường với skill thường: `skillId` là `<gói>:<tên>`, server kiểm người dùng đã cài và đang bật gói, rồi chép vào tin nhắn (ADR-0008).
+**Skill của gói** đi cùng đường với skill thường: `skillId` là `<gói>:<tên>`, server kiểm người dùng đã cài và đang bật gói, rồi chép vào tin nhắn (ADR-0008). Chỉ xét công tắc chung: ứng dụng bị tắt riêng trong cuộc chat, hoặc đang `needs_auth`, vẫn gọi được skill, và chữ của skill nói phải làm gì khi không dùng được ứng dụng. So sánh 2 model gửi skill của gói thì bị từ chối (`SKILL_NOT_FOUND`).
 
 ## 7. API
 
@@ -202,8 +220,8 @@ Mọi route sau `AccessGuard`; ứng dụng của người khác trả `404 NOT_
 - `POST /chat/approvals` nhận `conversationId`, `messageId`, `version`, `decisions`; stream bắt đầu bằng id của tin nhắn đang có. Quyết định phải nêu đúng một lần mọi lệnh đang chờ, nếu không là `400`.
 - Cài lại gói đã cài trả về hàng cũ, không báo lỗi (NFR-REL-02).
 - `POST /plugins`, `connect` và `callback`: 10 request mỗi phút mỗi người dùng.
-- Lỗi khi thêm địa chỉ phân biệt được: địa chỉ không hợp lệ hoặc bị chặn · không kết nối được · không phải server MCP · kiểu đăng nhập chưa hỗ trợ · quá nhiều công cụ. Địa chỉ nội bộ và địa chỉ không kết nối được dùng **chung một câu**, để không dò được mạng của server.
-- Log chỉ có id ứng dụng, tên công cụ và mã lỗi; không tham số, kết quả, địa chỉ tự dán hay token (NFR-SEC-02).
+- Lỗi khi thêm địa chỉ phân biệt được: địa chỉ sai dạng (mã trường `URL_INVALID`) · không kết nối được (`PLUGIN_UNREACHABLE`) · không phải server MCP, hoặc định nghĩa công cụ quá lớn (`PLUGIN_NOT_MCP`) · kiểu đăng nhập chưa hỗ trợ · quá nhiều công cụ. Địa chỉ nội bộ bị chặn và địa chỉ không kết nối được dùng **chung một mã và một câu**, để không dò được mạng của server. Thông tin ứng dụng trong response chỉ mang tên miền của nó, không mang địa chỉ; riêng địa chỉ trang đăng nhập trả cho trình duyệt của chính người đó có thể kèm địa chỉ ứng dụng ở tham số `resource` của OAuth.
+- Log chỉ có id ứng dụng, tên công cụ và mã lỗi; không tham số, kết quả, địa chỉ tự dán hay token (NFR-SEC-02). Với địa chỉ tự dán thì cũng không ghi tên công cụ, vì tên đó do người ngoài đặt.
 
 ## 8. Giao diện
 
@@ -215,7 +233,8 @@ Theo mockup v2 (chỉ có trên máy của người duyệt: `.superpowers/brain
 - Menu `+` có mục "Ứng dụng" mở bước hai trong cùng menu. Khi so sánh thì mục này khoá, có lý do.
 - Dòng bước: đang chạy, xong, không chạy được, bị từ chối, bị chặn, không rõ. Trạng thái có chữ, không chỉ biểu tượng.
 - Khung duyệt hiện tên công cụ, tham số dạng tên – giá trị (giá trị dài cắt lại), và "Xem toàn bộ dữ liệu sẽ gửi" cho nguyên văn. Tham số hiện như chữ thuần, không phải markdown. Nút "Cho phép" không tự nhận focus; khung được đọc cho trình đọc màn hình.
-- Công cụ của địa chỉ tự dán hiện tên gốc; ghi "Ứng dụng khai là chỉ đọc" thay vì "Chỉ đọc".
+- Công cụ của địa chỉ tự dán hiện tên gốc; ghi "Ứng dụng khai là chỉ đọc" thay vì "Chỉ đọc". Client biết một bước thuộc địa chỉ tự dán nhờ `ToolStepInfo.custom` do server đặt, không suy từ tên.
+- Dòng ứng dụng đã cài ghi trạng thái bằng chữ rồi mới tới số skill (mockup chỉ có số).
 - Sao chép câu trả lời chỉ lấy chữ.
 
 ## 9. Rủi ro chấp nhận

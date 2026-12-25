@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
+import { CUSTOM_TOOLS_MAX } from '@ai-chatbot/shared';
 import { buttonVariants } from '@/components/ui/button';
 import { TopBarSlotContext } from '@/contexts/TopBarSlot';
 import { replaceUrl } from '@/hooks/useLeaveGuard';
@@ -20,8 +21,10 @@ const PATH = '/plugins/callback';
 interface Problem {
   title: string;
   body: string;
-  /** Where "Thử lại" leads: the app, or the marketplace when it is not known. */
+  /** Where the button leads: the app, or the marketplace when it is not known. */
   href: string;
+  /** Another login would end the same way, so the button does not say "Thử lại". */
+  final?: true;
 }
 
 /** What the app put in the address; null when there is no login to finish. */
@@ -53,11 +56,20 @@ export function PluginCallbackView() {
   const [problem, setProblem] = useState<Problem | null>(login ? null : expired);
 
   const onAnswer = useEffectEvent(
-    ({ pluginId, result, name }: Awaited<ReturnType<typeof finishLogin>>) => {
+    ({ pluginId, result, reason, name }: Awaited<ReturnType<typeof finishLogin>>) => {
       const href = `/plugins/${pluginId}`;
       if (result === 'connected') {
         toast.success(name ? t('callbackDone', { name }) : t('callbackDoneUnnamed'));
         router.replace(href);
+        return;
+      }
+      if (reason === 'TOOLS_LIMIT') {
+        setProblem({
+          title: t('callbackFailedTitle'),
+          body: t('callbackToolsLimit', { max: CUSTOM_TOOLS_MAX }),
+          href,
+          final: true,
+        });
         return;
       }
       const denied = result === 'denied';
@@ -110,7 +122,7 @@ export function PluginCallbackView() {
           <h1 className="text-xl font-semibold">{problem.title}</h1>
           <p className="text-muted-foreground text-sm">{problem.body}</p>
           <Link href={problem.href} className={buttonVariants({ size: 'lg' })}>
-            {t('callbackRetry')}
+            {t(problem.final ? 'manage' : 'callbackRetry')}
           </Link>
         </div>
       ) : (

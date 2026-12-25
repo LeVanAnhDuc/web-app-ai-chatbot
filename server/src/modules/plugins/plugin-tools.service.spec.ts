@@ -6,6 +6,8 @@ import type { ToolRule } from '@ai-chatbot/shared';
 import type { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { PluginCallError } from './mcp-client.service.js';
 import type { McpClientService } from './mcp-client.service.js';
+import { packageSource } from './app-source.js';
+import type { AppSource } from './app-source.js';
 import type { PluginPackage, ToolAccess } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
 import { modelToolName, PluginToolsService } from './plugin-tools.service.js';
@@ -28,6 +30,7 @@ const pkg = (
   url: `https://${id}.example/mcp`,
   auth: 'none',
   authOrigins: [],
+  skills: [],
   tools: tools.map((name) => ({ name, label: `Nhãn ${name}`, access })),
 });
 const definition = (name: string) => ({
@@ -91,7 +94,7 @@ function setup(
     { refreshTools } as unknown as PluginsService,
     { callTool } as unknown as McpClientService,
     {
-      target: (_id: string, { url, auth }: PluginPackage) =>
+      target: (_id: string, { url, auth }: AppSource) =>
         auth === 'none' ? { url } : { url, token },
       refused,
     } as unknown as PluginAuthService,
@@ -197,6 +200,7 @@ describe('PluginToolsService.forTurn', () => {
         access: 'read',
       },
     });
+    expect(tools.wiki__look!.metadata).not.toHaveProperty('custom');
   });
 
   it('allows 64 tools and refuses 65, refreshing nothing', async () => {
@@ -248,7 +252,9 @@ describe('PluginToolsService.forTurn', () => {
       [row('wiki', ['look'], 25 * HOUR), row('docs', ['find'], 23 * HOUR)],
     );
     await t.service.forTurn('u', 'c');
-    expect(t.refreshTools.mock.calls).toEqual([['row-wiki', wiki]]);
+    expect(t.refreshTools.mock.calls).toEqual([
+      ['row-wiki', packageSource(wiki)],
+    ]);
   });
 
   describe('running a tool', () => {
@@ -459,7 +465,9 @@ describe('PluginToolsService.forTurn', () => {
         // The app answered 401: it did nothing, so this is not `unknown`.
         expect(failure.outcome).toBe('needs_auth');
         expect(t.token.mock.calls).toEqual([[undefined], ['t1']]);
-        expect(t.refused.mock.calls).toEqual([['row-wiki', wiki, 't2']]);
+        expect(t.refused.mock.calls).toEqual([
+          ['row-wiki', packageSource(wiki), 't2'],
+        ]);
       },
     );
   });

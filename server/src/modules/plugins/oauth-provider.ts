@@ -7,40 +7,51 @@ import type {
 
 import { LOOPBACK_HOSTS } from './outbound-fetch.js';
 
+/**
+ * What was found out when the login of a custom app began. Missing for a package, which
+ * says itself where its login may go.
+ */
+export interface PinnedPlaces {
+  /** Where all later requests about the login may go. */
+  origins?: string[];
+  /** Missing as well when the auth server has none. */
+  revocationEndpoint?: string;
+}
+
 /** What a started login has to remember, stored encrypted with its flow. */
-export interface PendingLogin {
+export interface PendingLogin extends PinnedPlaces {
   client: OAuthClientInformation;
   verifier: string;
 }
 
 /** What a finished one leaves, stored encrypted with its app. */
-export interface AppLogin {
+export interface AppLogin extends PinnedPlaces {
   client: OAuthClientInformation;
   tokens: OAuthTokens;
   /** Milliseconds; null when the app did not say how long the token lives. */
   expiresAt: number | null;
 }
 
-/** An app sent us somewhere its package does not allow. */
+/** An app sent us somewhere its package, or the start of its login, does not allow. */
 export class ForeignOriginError extends Error {
   override readonly name = 'ForeignOriginError';
 }
+
+/** Null: any https origin, as while the login of a custom app begins. */
+export type AllowedOrigins = ReadonlySet<string> | null;
 
 /**
  * Only https, as `blob:` urls have the origin of the address inside them. http is for
  * the fake servers of the tests: a package can only name https origins.
  */
-export function assertOrigin(
-  url: string | URL,
-  allowed: ReadonlySet<string>,
-): void {
+export function assertOrigin(url: string | URL, allowed: AllowedOrigins): void {
   const { protocol, hostname, origin } = new URL(url);
-  const isWeb =
-    protocol === 'https:' ||
-    (protocol === 'http:' && LOOPBACK_HOSTS.has(hostname));
-  if (!isWeb || !allowed.has(origin)) {
-    throw new ForeignOriginError('the package does not allow this origin');
-  }
+  const isAllowed = allowed
+    ? allowed.has(origin) &&
+      (protocol === 'https:' ||
+        (protocol === 'http:' && LOOPBACK_HOSTS.has(hostname)))
+    : protocol === 'https:';
+  if (!isAllowed) throw new ForeignOriginError('this origin is not allowed');
 }
 
 /**
@@ -51,7 +62,7 @@ export function assertOrigin(
 abstract class AppOAuthProvider implements OAuthClientProvider {
   constructor(
     readonly redirectUrl: string,
-    protected readonly allowed: ReadonlySet<string>,
+    protected readonly allowed: AllowedOrigins,
   ) {}
 
   get clientMetadata(): OAuthClientMetadata {
@@ -68,7 +79,10 @@ abstract class AppOAuthProvider implements OAuthClientProvider {
     assertOrigin(server, this.allowed);
   }
 
-  abstract clientInformation(): OAuthClientInformation | undefined;
+  abstract clientInformation():
+    | OAuthClientInformation
+    | undefined
+    | Promise<OAuthClientInformation | undefined>;
 
   tokens(): OAuthTokens | undefined {
     return undefined;
@@ -99,8 +113,10 @@ export class BeginProvider extends AppOAuthProvider {
 
   constructor(
     redirectUrl: string,
-    allowed: ReadonlySet<string>,
+    allowed: AllowedOrigins,
     private readonly newState: string,
+    /** Runs when the auth server is known. A client is only registered after it. */
+    private readonly beforeRegistration?: () => Promise<void>,
   ) {
     super(redirectUrl, allowed);
   }
@@ -109,7 +125,8 @@ export class BeginProvider extends AppOAuthProvider {
     return this.newState;
   }
 
-  clientInformation(): OAuthClientInformation | undefined {
+  async clientInformation(): Promise<OAuthClientInformation | undefined> {
+    if (!this.client) await this.beforeRegistration?.();
     return this.client;
   }
 
@@ -141,14 +158,14 @@ abstract class TokenProvider extends AppOAuthProvider {
 
   constructor(
     redirectUrl: string,
-    allowed: ReadonlySet<string>,
-    private readonly client: OAuthClientInformation,
+    allowed: AllowedOrigins,
+    private readonly started: PendingLogin | AppLogin,
   ) {
     super(redirectUrl, allowed);
   }
 
   clientInformation(): OAuthClientInformation {
-    return this.client;
+    return this.started.client;
   }
 
   override saveTokens(tokens: OAuthTokens): void {
@@ -156,7 +173,14 @@ abstract class TokenProvider extends AppOAuthProvider {
       tokens.expires_in === undefined
         ? null
         : Date.now() + tokens.expires_in * 1000;
-    this.login = { client: this.client, tokens, expiresAt };
+    const { client, origins, revocationEndpoint } = this.started;
+    this.login = {
+      client,
+      tokens,
+      expiresAt,
+      ...(origins && { origins }),
+      ...(revocationEndpoint && { revocationEndpoint }),
+    };
   }
 }
 
@@ -164,10 +188,10 @@ abstract class TokenProvider extends AppOAuthProvider {
 export class FinishProvider extends TokenProvider {
   constructor(
     redirectUrl: string,
-    allowed: ReadonlySet<string>,
+    allowed: AllowedOrigins,
     private readonly pending: PendingLogin,
   ) {
-    super(redirectUrl, allowed, pending.client);
+    super(redirectUrl, allowed, pending);
   }
 
   override codeVerifier(): string {
@@ -182,10 +206,10 @@ export class FinishProvider extends TokenProvider {
 export class RefreshProvider extends TokenProvider {
   constructor(
     redirectUrl: string,
-    allowed: ReadonlySet<string>,
+    allowed: AllowedOrigins,
     private readonly old: AppLogin,
   ) {
-    super(redirectUrl, allowed, old.client);
+    super(redirectUrl, allowed, old);
   }
 
   override tokens(): OAuthTokens {

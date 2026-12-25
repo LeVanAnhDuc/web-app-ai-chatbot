@@ -28,6 +28,7 @@
 | [ADR-0018](0018-user-credentials-encrypted-in-db.md) | Token ứng dụng của người dùng mã hoá trong PostgreSQL | 2026-12-25 | accepted |
 | [ADR-0019](0019-tool-approval-state-on-server.md) | Trạng thái duyệt công cụ nằm ở server, câu trả lời chạy tiếp vào cùng tin nhắn | 2026-12-25 | accepted |
 | [ADR-0020](0020-answer-version-for-requests-that-change-an-answer.md) | Yêu cầu làm thay đổi một câu trả lời mang theo phiên bản người dùng đã thấy | 2026-12-25 | accepted |
+| [ADR-0021](0021-custom-apps-one-source-pinned-origins.md) | Ứng dụng tự thêm đi chung đường với gói, đăng nhập bị ghim vào origin tìm được lúc bắt đầu | 2026-12-25 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`

@@ -8,6 +8,8 @@ import { startFakeMcp } from '../../../test/utils/fake-mcp.js';
 import type { Env } from '../../config/env.js';
 import type { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { McpClientService } from './mcp-client.service.js';
+import { customSource, packageSource } from './app-source.js';
+import type { AppSource } from './app-source.js';
 import type { PluginPackage } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
 import { PluginAuthService } from './plugin-auth.service.js';
@@ -18,7 +20,8 @@ const env = { NODE_ENV: 'test', CLIENT_ORIGIN: 'http://localhost:3400' } as Env;
 
 let auth: FakeAuthServer;
 let mcp: Awaited<ReturnType<typeof startFakeMcp>>;
-let pkg: PluginPackage;
+let inMarketplace: PluginPackage;
+let pkg: AppSource;
 
 /** One installed app in memory, in place of the database. */
 function setup() {
@@ -36,7 +39,7 @@ function setup() {
     $queryRaw: async (sql: TemplateStringsArray) => {
       const text = sql.join('');
       if (text.includes('DELETE FROM "PluginAuthFlow"')) {
-        return [{ pluginId: ID, secret: store.flow, catalogId: pkg.id }];
+        return [{ pluginId: ID, secret: store.flow, catalogId: pkg.catalogId }];
       }
       if (text.includes('DELETE FROM "PluginCredential"')) {
         const { secret } = store;
@@ -77,7 +80,7 @@ function setup() {
   const service = new PluginAuthService(
     env,
     db as unknown as PrismaService,
-    { find: () => pkg } as unknown as PackagesService,
+    { find: () => inMarketplace } as unknown as PackagesService,
     new McpClientService(env),
     new SecretBox(Buffer.alloc(32, 1)),
   );
@@ -102,7 +105,7 @@ beforeEach(async () => {
     authServer: auth.url,
     accepts: (token) => auth.accepts(token),
   });
-  pkg = {
+  inMarketplace = {
     id: 'notes',
     name: 'Notes',
     description: '',
@@ -110,8 +113,10 @@ beforeEach(async () => {
     url: mcp.url,
     auth: 'oauth',
     authOrigins: [auth.url],
+    skills: [],
     tools: [{ name: 'search', label: 'Tìm', access: 'read' }],
   };
+  pkg = packageSource(inMarketplace);
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -232,6 +237,18 @@ describe('PluginAuthService.accessToken', () => {
       code: 'NEEDS_AUTH',
     });
     expect(t.store.status).toBe('needs_auth');
+  });
+});
+
+describe('PluginAuthService.target', () => {
+  it('has only a custom app say that it may need a login', () => {
+    const { service } = setup();
+    const url = 'https://app.example/mcp';
+    const custom = customSource({ id: ID, name: 'A', url });
+    expect(service.target(ID, custom)).toEqual({ url, mayNeedLogin: true });
+    expect(service.target(ID, { ...pkg, auth: 'none' })).toEqual({
+      url: pkg.url,
+    });
   });
 });
 

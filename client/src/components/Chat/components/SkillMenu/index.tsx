@@ -1,11 +1,15 @@
 import { PlusIcon, RotateCwIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { Skill } from '@ai-chatbot/shared';
+import type { CallableSkill } from '@/hooks/useSkills';
 import { cn } from '@/libs/utils';
 
 export type SkillMenuOption =
-  { kind: 'skill'; skill: Skill } | { kind: 'create' } | { kind: 'retry' };
+  { kind: 'skill'; skill: CallableSkill } | { kind: 'create' } | { kind: 'retry' };
+
+/** Tells an option apart while the list around it changes. */
+export const optionKey = (option: SkillMenuOption) =>
+  option.kind === 'skill' ? option.skill.id : option.kind;
 
 export const optionId = (listId: string, index: number) => `${listId}-${index}`;
 
@@ -18,6 +22,7 @@ export function SkillMenu({
   options,
   active,
   loading,
+  failed,
   below,
   onActive,
   onPick,
@@ -25,9 +30,12 @@ export function SkillMenu({
   id: string;
   options: SkillMenuOption[];
   active: number;
+  /** More options are on their way. */
   loading: boolean;
+  /** The list that could not be loaded. */
+  failed: 'own' | 'apps' | null;
   below: boolean;
-  onActive(index: number): void;
+  onActive(option: SkillMenuOption): void;
   onPick(option: SkillMenuOption): void;
 }) {
   const t = useTranslations('skills');
@@ -65,24 +73,24 @@ export function SkillMenu({
         below ? 'top-[calc(100%+8px)]' : 'bottom-[calc(100%+8px)]',
       )}
     >
-      {loading && (
+      {loading && options.length === 0 && (
         <p role="status" className="text-muted-foreground flex min-h-11 items-center px-3">
           {t('loading')}
         </p>
       )}
-      {options[0]?.kind === 'retry' && (
+      {failed && options.length > 0 && (
         <p role="alert" className="text-destructive px-3 pt-2">
-          {t('loadFailed')}
+          {t(failed === 'own' ? 'loadFailed' : 'appsLoadFailed')}
         </p>
       )}
       <div ref={list} id={id} role="listbox" aria-label={t('menuLabel')} aria-busy={loading}>
         {options.map((option, i) => (
           <div
-            key={option.kind === 'skill' ? option.skill.id : option.kind}
+            key={optionKey(option)}
             id={optionId(id, i)}
             role="option"
             aria-selected={i === active}
-            onMouseMove={() => onActive(i)}
+            onMouseMove={() => onActive(option)}
             onClick={() => onPick(option)}
             className={cn(
               'relative flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm px-3 py-1.5',

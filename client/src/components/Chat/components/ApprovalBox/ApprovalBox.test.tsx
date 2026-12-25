@@ -39,6 +39,17 @@ describe('ApprovalBox', () => {
     ).toBeInTheDocument();
   });
 
+  it('names the tool of an app added by its address as it is, and marks the app', () => {
+    setup(waitingPart({}, { custom: true, label: 'Delete.everything' }));
+    const box = screen.getByRole('group', { name: 'Notion muốn chạy Delete.everything' });
+    expect(box).toHaveTextContent('Tự thêm');
+  });
+
+  it('does not mark an app of the marketplace', () => {
+    const { container } = setup(waitingPart());
+    expect(container).not.toHaveTextContent('Tự thêm');
+  });
+
   it('reports the choice, is reached by keyboard and takes no focus itself', async () => {
     const { onChoose, user } = setup(waitingPart());
     expect(document.body).toHaveFocus();

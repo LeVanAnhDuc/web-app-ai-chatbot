@@ -180,7 +180,9 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 2. Đăng nhập ở trang của ứng dụng đó, được đưa trở lại.
 3. Nhờ AI trong cuộc chat bất kỳ; thấy AI đang dùng ứng dụng nào để làm gì.
 4. Khi AI muốn thay đổi dữ liệu, xem nó định làm gì rồi cho phép hoặc từ chối.
-5. Cần thì tắt ứng dụng trong một cuộc chat, đổi quyền từng công cụ, hoặc thêm ứng dụng bằng địa chỉ riêng.
+5. Cần thì tắt ứng dụng trong một cuộc chat, đổi quyền từng công cụ.
+6. Gõ `/` để gọi một việc viết sẵn đi kèm ứng dụng đã cài, ví dụ `/notion:tom-tat`.
+7. Ứng dụng không có trong chợ thì đặt tên và dán địa chỉ MCP của nó; nếu nó đòi đăng nhập thì xem tên miền sẽ đăng nhập rồi mới bấm tiếp.
 
 **Kết quả mong đợi:** Việc được làm đúng một lần, và không thay đổi nào ở ứng dụng ngoài xảy ra mà người dùng không biết.
 
@@ -191,6 +193,7 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Đóng trang khi đang chờ duyệt → mở lại vẫn duyệt được.
 - Mất mạng hoặc bấm dừng khi ứng dụng đang ghi → nói không rõ đã xong chưa, không tự làm lại.
 - Công cụ bị chặn hoặc bị từ chối → AI nói lý do, không hỏi lại liên tục.
-- Địa chỉ tự dán sai hoặc không phải MCP → nói rõ, không lưu.
+- Địa chỉ tự dán sai, không phải MCP, có quá nhiều công cụ hoặc đòi kiểu đăng nhập chưa hỗ trợ → nói rõ, không lưu, form giữ nguyên chữ đã nhập.
+- Gửi tin gọi việc viết sẵn của ứng dụng vừa bị tắt hoặc gỡ → báo không dùng được, chữ không mất.
 
 **Chức năng liên quan:** FR-26 · FR-27 · FR-28 · FR-29 · FR-30 · FR-31 · FR-32

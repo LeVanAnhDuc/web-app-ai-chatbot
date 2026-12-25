@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PLUGIN_SKILL_ID } from '@ai-chatbot/shared';
 import {
   loadPackages,
   MARKETPLACE_DIR,
@@ -105,6 +106,97 @@ describe('loadPackages', () => {
     expect(() => loadPackages(dir)).toThrow(/broken/);
   });
 
+  describe('the skills of a package', () => {
+    const file =
+      '---\ndescription: Tóm tắt một trang\n---\n\nĐọc rồi tóm tắt.\n';
+
+    function addSkill(name: string, content: string): void {
+      mkdirSync(join(dir, 'demo', 'skills'), { recursive: true });
+      writeFileSync(join(dir, 'demo', 'skills', name), content);
+    }
+    const skills = () => loadPackages(dir)[0]!.skills;
+
+    beforeEach(() => add('demo', JSON.stringify(valid)));
+
+    it('are none without a skills folder', () => {
+      expect(skills()).toEqual([]);
+    });
+
+    it('come from skills/*.md, by name', () => {
+      addSkill('tom-tat.md', file);
+      addSkill('a'.repeat(32) + '.md', file);
+
+      expect(skills()).toEqual(
+        ['a'.repeat(32), 'tom-tat'].map((name) => ({
+          name,
+          description: 'Tóm tắt một trang',
+          instructions: 'Đọc rồi tóm tắt.',
+        })),
+      );
+    });
+
+    it('read the same with CRLF line ends', () => {
+      addSkill('tom-tat.md', '---\ndescription: d\n---\none\ntwo\n');
+      addSkill(
+        'tom-tat-2.md',
+        '---\r\ndescription: d\r\n---\r\none\r\ntwo\r\n',
+      );
+
+      expect(skills().map((s) => [s.description, s.instructions])).toEqual([
+        ['d', 'one\ntwo'],
+        ['d', 'one\ntwo'],
+      ]);
+    });
+
+    it('take a description of 120 and instructions of 4 000 characters', () => {
+      // Counted as Postgres does: the emoji is one.
+      const description = '🙂'.repeat(120);
+      const instructions = 'x'.repeat(4000);
+      addSkill(
+        'tom-tat.md',
+        `---\ndescription: ${description}\n---\n${instructions}`,
+      );
+
+      expect(skills()).toEqual([
+        { name: 'tom-tat', description, instructions },
+      ]);
+    });
+
+    const front = (lines: string, body = 'Body') =>
+      `---\n${lines}\n---\n${body}`;
+
+    it.each([
+      ['no frontmatter', 'tom-tat.md', 'Body'],
+      ['frontmatter that never ends', 'tom-tat.md', '---\ndescription: d\n'],
+      ['an unknown key', 'tom-tat.md', front('description: d\nicon: x')],
+      ['no description', 'tom-tat.md', front('')],
+      [
+        'two descriptions',
+        'tom-tat.md',
+        front('description: a\ndescription: b'),
+      ],
+      ['an empty description', 'tom-tat.md', front('description:  ')],
+      ['an empty body', 'tom-tat.md', front('description: d', ' \n\n')],
+      [
+        'a description of 121 characters',
+        'tom-tat.md',
+        front(`description: ${'d'.repeat(121)}`),
+      ],
+      [
+        'a body of 4 001 characters',
+        'tom-tat.md',
+        front('description: d', 'x'.repeat(4001)),
+      ],
+      ['a name with capitals', 'TomTat.md', front('description: d')],
+      ['a name of 33', `${'a'.repeat(33)}.md`, front('description: d')],
+      ['another extension', 'tom-tat.txt', front('description: d')],
+    ])('refuses %s, naming package and file', (_, name, content) => {
+      addSkill(name, content);
+
+      expect(() => loadPackages(dir)).toThrow(new RegExp(`demo.*${name}`, 's'));
+    });
+  });
+
   it('loads the packages of this repo', () => {
     const packages = loadPackages(MARKETPLACE_DIR);
 
@@ -151,6 +243,26 @@ describe('loadPackages', () => {
         ],
       ],
     ]);
+  });
+
+  it('loads the skills of the packages of this repo', () => {
+    const skills = loadPackages(MARKETPLACE_DIR).flatMap((p) =>
+      p.skills.map((s) => ({ ...s, id: `${p.id}:${s.name}`, tools: p.tools })),
+    );
+
+    expect(skills.map((s) => s.id)).toEqual([
+      'context7:tra-tai-lieu',
+      'deepwiki:hoi-repo',
+      'linear:tao-cong-viec',
+      'linear:tom-tat-cong-viec',
+      'notion:tim-tai-lieu',
+      'notion:tom-tat',
+    ]);
+    for (const { id, instructions, tools } of skills) {
+      expect(id).toMatch(PLUGIN_SKILL_ID);
+      // Tools are named by what they do: the model knows them by other names.
+      for (const { name } of tools) expect(instructions).not.toContain(name);
+    }
   });
 
   // A write listed as a read would run without a question (ADR-0017).

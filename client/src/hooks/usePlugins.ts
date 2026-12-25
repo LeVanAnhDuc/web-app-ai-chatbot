@@ -23,6 +23,7 @@ import {
   postPlugin,
   putToolRule,
   type AuthCallbackInput,
+  type NewPlugin,
 } from '@/requests/plugins';
 import { ApiError } from '@/libs/api';
 import { isSigningOut } from '@/libs/signingOut';
@@ -91,6 +92,30 @@ const dropFromLists = (qc: QueryClient, id: string) =>
     (old) => old.filter((p) => p.id !== id),
     (p) => (p.installedId === id ? { ...p, installedId: null } : p),
   );
+
+/** Installs an app and puts it into the loaded lists. */
+async function installApp(qc: QueryClient, app: NewPlugin): Promise<InstallResult> {
+  let result: InstallResult;
+  try {
+    result = await postPlugin(app);
+  } catch (err) {
+    // The answer may have been lost after the app was installed.
+    refresh(qc, catalogKey, installedKey);
+    throw err;
+  }
+  const { plugin } = result;
+  await updateLists(
+    qc,
+    (old) =>
+      [...old.filter((p) => p.id !== plugin.id), plugin].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    (p) => (p.id === plugin.catalogId ? { ...p, installedId: plugin.id } : p),
+  );
+  // One that was there already may have been loaded as lost.
+  refresh(qc, pluginKey(plugin.id));
+  return result;
+}
 
 /** After a failure: an app that turns out to be gone leaves the lists, and its page says so. */
 async function forgetIfGone(qc: QueryClient, id: string, err: unknown): Promise<void> {
@@ -184,12 +209,16 @@ export function useCatalog() {
   });
 }
 
+export const installedQuery = {
+  queryKey: installedKey,
+  queryFn: async () => (await getInstalledPlugins()).map(withSwitch),
+};
+
 /** The account's apps by name. `enabled` lets a menu wait until it opens. */
 export function useInstalledPlugins(enabled = true) {
   const qc = useQueryClient();
   return useQuery({
-    queryKey: installedKey,
-    queryFn: async () => (await getInstalledPlugins()).map(withSwitch),
+    ...installedQuery,
     enabled: enabled && !isSigningOut(qc),
   });
 }
@@ -221,27 +250,10 @@ export function usePluginActions() {
        * Installs an app of the marketplace; one that is already installed is returned as it
        * is. One that waits for a login comes with the address of it.
        */
-      async install(catalogId: string): Promise<InstallResult> {
-        let result: InstallResult;
-        try {
-          result = await postPlugin(catalogId);
-        } catch (err) {
-          // The answer may have been lost after the app was installed.
-          refresh(qc, catalogKey, installedKey);
-          throw err;
-        }
-        const { plugin } = result;
-        await updateLists(
-          qc,
-          (old) =>
-            [...old.filter((p) => p.id !== plugin.id), plugin].sort((a, b) =>
-              a.name.localeCompare(b.name),
-            ),
-          (p) => (p.id === catalogId ? { ...p, installedId: plugin.id } : p),
-        );
-        return result;
-      },
+      install: (catalogId: string): Promise<InstallResult> => installApp(qc, { catalogId }),
 
+      /** The same for an app the marketplace does not have. */
+      add: (app: { name: string; url: string }): Promise<InstallResult> => installApp(qc, app),
       /** Switches an app on or off for the whole account. */
       setEnabled: (id: string, enabled: boolean): Promise<void> =>
         sendInOrder(qc, switching, id, {

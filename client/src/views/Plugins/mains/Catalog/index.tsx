@@ -76,7 +76,7 @@ function PluginCard({ plugin }: { plugin: CatalogPlugin }) {
         <div className="min-w-0">
           <h2 className="truncate text-base leading-6 font-semibold">{plugin.name}</h2>
           <p className="text-muted-foreground text-xs">
-            {t(plugin.auth === 'oauth' ? 'factsLogin' : 'facts', { tools: plugin.tools.length })}
+            {t(plugin.auth === 'oauth' ? 'factsLogin' : 'facts', { skills: plugin.skills.length })}
           </p>
         </div>
       </div>

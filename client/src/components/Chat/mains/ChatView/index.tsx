@@ -44,8 +44,7 @@ import { useOlderMessages } from '../../hooks/useOlderMessages';
 import type { MessagePage } from '@/requests/conversations';
 import { projectSettled } from '@/hooks/useProjects';
 import { markRateLimited } from '@/libs/rateLimitedModels';
-import { skillsQuery } from '@/hooks/useSkills';
-import { skillsKey } from '@/constants/queryKeys';
+import { findSkill, forgetSkills, type SkillRef } from '@/hooks/useSkills';
 import { useUsageToday } from '@/hooks/useUsage';
 import { usageTodayKey } from '@/constants/queryKeys';
 import { useAppsMenuItem } from '../../hooks/useAppsMenuItem';
@@ -55,7 +54,7 @@ import { useConversationTitle } from '@/hooks/useConversationTitle';
 import { useMounted } from '../../hooks/useMounted';
 import { cn } from '@/libs/utils';
 import { ComparePickers } from '../../components/ComparePickers';
-import { Composer, type ComposerHandle, type SkillRef } from '../Composer';
+import { Composer, type ComposerHandle } from '../Composer';
 import { ConversationGone } from '@/components/ConversationGone';
 import { MessageList } from '../MessageList';
 import { ModelPicker } from '@/components/ModelPicker';
@@ -412,13 +411,9 @@ export function ChatView({
     // Only the name is known after a reload. A stored copy cannot be sent with a new
     // message, so it calls the skill that has that name now, if there still is one.
     // The text does not wait for the list.
-    void qc
-      .fetchQuery(skillsQuery)
-      .catch(() => [])
-      .then((skills) => {
-        const skill = skills.find((s) => s.name === skillName);
-        if (skill) composer.current?.addSkill(text, { id: skill.id, name: skill.name });
-      });
+    void findSkill(qc, skillName).then((skill) => {
+      if (skill) composer.current?.addSkill(text, skill);
+    });
   }
 
   /** Nothing typed is lost to a reload: what `stored` does not have is sent or given back. */
@@ -489,7 +484,7 @@ export function ChatView({
     };
   }, [reloading, error, pickFirst, conflict, id, live, clearError, t]);
 
-  // SKILL_NOT_FOUND: the skill was deleted since the list was loaded, and the server stored
+  // SKILL_NOT_FOUND: the skill or its app is gone since the list was loaded, and the server stored
   // nothing. Take the message back into the box instead of leaving one that cannot be retried.
   const skillGone = error !== undefined && chatErrorCode(error) === 'SKILL_NOT_FOUND';
   const takeBackUnsent = useEffectEvent(() => {
@@ -505,7 +500,7 @@ export function ChatView({
     if (titledBySend.current) setTitle(null);
     clearError();
     toast.error(tErrors('SKILL_NOT_FOUND'));
-    void qc.invalidateQueries({ queryKey: skillsKey });
+    forgetSkills(qc);
   });
   useEffect(() => {
     // Once per error: clearError ends it.
@@ -709,7 +704,7 @@ export function ChatView({
         setCompareIds(null);
         retryModels();
       } else {
-        void qc.invalidateQueries({ queryKey: skillsKey });
+        forgetSkills(qc);
       }
       // It may be stored, so it stays, and can be answered by one model. (A missing skill
       // is only refused for a question that is not stored.)
@@ -1097,6 +1092,7 @@ export function ChatView({
           onStop={() => (compareRunning ? compare.stop() : void requests.stopAnswer())}
           streaming={busy}
           disabled={selected === null}
+          comparing={comparing !== null}
           locked={compareRunning || waitingForPick ? t('pickFirst') : null}
           note={approvals.waits ? t('approval.elsewise') : null}
           belowSlot={picker}
