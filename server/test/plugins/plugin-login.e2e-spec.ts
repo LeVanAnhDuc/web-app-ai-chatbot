@@ -424,6 +424,16 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
       expect((await row(id)).credential!.connectedAt).toEqual(connectedAt);
     });
 
+    it('stores no origins, those of the package count', async () => {
+      const id = await connected();
+      await token(id, await token(id));
+      expect(auth.calls.refresh).toBe(1);
+      const { secret } = (await row(id)).credential!;
+      const login = app.get(SecretBox).open<AppLogin>(id, secret);
+      expect(login).toHaveProperty('tokens');
+      expect(login).not.toHaveProperty('origins');
+    });
+
     it('gets a new token once when the app refuses the old one', async () => {
       await connected();
       auth.dropAccessTokens();

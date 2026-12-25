@@ -7,7 +7,7 @@ import { useId, useState } from 'react';
 import { PluginTile } from '@/components/PluginTile';
 import { Tag } from '@/components/Tag';
 import { Button } from '@/components/ui/button';
-import { isCustomApp, stepInfo } from '../../libs/answerState';
+import { stepInfo } from '../../libs/answerState';
 import { callTitle } from '../../libs/callTitle';
 import { revealHidden, sentValues } from '../../libs/toolInput';
 import { ToolData } from '../ToolData';
@@ -39,6 +39,7 @@ export function ApprovalBox({ call, several, choice, onChoose }: ApprovalBoxProp
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const allId = useId();
+  const { plugin, custom } = stepInfo(call);
   const values = sentValues(call.input);
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   const button = (approved: boolean) => (
@@ -61,11 +62,11 @@ export function ApprovalBox({ call, several, choice, onChoose }: ApprovalBoxProp
       className="border-input grid max-w-[560px] grid-cols-[minmax(0,1fr)] gap-3 rounded-md border p-4 text-sm"
     >
       <div className="flex items-center gap-3">
-        <PluginTile name={stepInfo(call).plugin ?? t('step.app')} size="sm" />
+        <PluginTile name={plugin ?? t('step.app')} size="sm" />
         <p id={titleId} className="min-w-0 font-medium wrap-anywhere">
           {callTitle(t, call)}
         </p>
-        {isCustomApp(call) && (
+        {custom && (
           <span className="ml-auto shrink-0">
             <Tag>{t('approval.custom')}</Tag>
           </span>

@@ -301,6 +301,12 @@ describe.skipIf(!hasDb)('an app added by its address (e2e)', () => {
     const { id } = await added();
     const detail = await get(`/${id}`).expect(200);
     expect(detail.body.plugin.tools).toHaveLength(40);
+
+    // Few tools so far, but nobody knows how many follow.
+    fake.setTools(many(11));
+    fake.setPageSize(1);
+    const cut = await add({ url: `${URL_A}2` }).expect(400);
+    expect(cut.body).toEqual({ code: 'PLUGIN_TOOLS_LIMIT' });
   });
 
   it.each<[string, string, () => void]>([
@@ -325,16 +331,6 @@ describe.skipIf(!hasDb)('an app added by its address (e2e)', () => {
     prepare();
     const res = await add({ url }).expect(502);
     expect(res.body).toEqual({ code: 'PLUGIN_NOT_MCP' });
-    expect(await rows()).toEqual([]);
-  });
-
-  it('502 PLUGIN_AUTH_UNSUPPORTED and no row for an app that wants a login', async () => {
-    fake.protect({
-      authServer: 'https://login.example',
-      accepts: () => false,
-    });
-    const res = await add().expect(502);
-    expect(res.body).toEqual({ code: 'PLUGIN_AUTH_UNSUPPORTED' });
     expect(await rows()).toEqual([]);
   });
 

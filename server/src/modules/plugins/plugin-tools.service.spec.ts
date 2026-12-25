@@ -200,6 +200,7 @@ describe('PluginToolsService.forTurn', () => {
         access: 'read',
       },
     });
+    expect(tools.wiki__look!.metadata).not.toHaveProperty('custom');
   });
 
   it('allows 64 tools and refuses 65, refreshing nothing', async () => {

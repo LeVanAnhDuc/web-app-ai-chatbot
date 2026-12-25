@@ -10,7 +10,7 @@ import { ENV } from '../../config/env.token.js';
 import type { Env } from '../../config/env.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
-import { packageSource } from './app-source.js';
+import { logNameOf, sourceOf } from './app-source.js';
 import type { AppSource } from './app-source.js';
 import { claimApp, fetchTools } from './installed-app.js';
 import { McpClientService, PluginCallError } from './mcp-client.service.js';
@@ -20,9 +20,14 @@ import {
   BeginProvider,
   FinishProvider,
   ForeignOriginError,
+  LoginDiscovery,
   RefreshProvider,
 } from './oauth-provider.js';
-import type { AppLogin, PendingLogin } from './oauth-provider.js';
+import type {
+  AllowedOrigins,
+  AppLogin,
+  PendingLogin,
+} from './oauth-provider.js';
 import { createOutboundFetch } from './outbound-fetch.js';
 import { PackagesService } from './packages.service.js';
 import { SecretBox } from './secret-box.js';
@@ -40,9 +45,15 @@ const sha256 = (text: string) =>
 const needsAuth = () =>
   new PluginCallError('NEEDS_AUTH', 'the user has to log in to the app again');
 
-/** Where the requests about the login of an app may go. */
-const originsOf = ({ url, authOrigins }: AppSource): ReadonlySet<string> =>
-  new Set([url, ...(authOrigins ?? [])].map((u) => new URL(u).origin));
+/**
+ * Where the requests about the login of an app may go: what its package says, or for a
+ * custom app what was pinned when the login began.
+ */
+const originsOf = (
+  { url, authOrigins }: AppSource,
+  { origins = [] }: { origins?: string[] },
+): ReadonlySet<string> =>
+  new Set([url, ...(authOrigins ?? origins)].map((u) => new URL(u).origin));
 
 /**
  * The logins of the users to their apps (ADR-0018). An access token leaves this
@@ -55,6 +66,8 @@ const originsOf = ({ url, authOrigins }: AppSource): ReadonlySet<string> =>
 export class PluginAuthService {
   private readonly logger = new Logger(PluginAuthService.name);
   private readonly outbound: typeof fetch;
+  /** For the question whether anybody answers there, which may be by a redirect. */
+  private readonly knock: typeof fetch;
   private readonly redirectUrl: string;
   /**
    * One refresh at a time per app: a refresh token often works once, and using it
@@ -74,15 +87,20 @@ export class PluginAuthService {
     private readonly mcp: McpClientService,
     private readonly box: SecretBox,
   ) {
-    this.outbound = createOutboundFetch({
-      allowLoopback: env.NODE_ENV === 'test',
-    });
+    const allowLoopback = env.NODE_ENV === 'test';
+    this.outbound = createOutboundFetch({ allowLoopback });
+    this.knock = createOutboundFetch({ allowLoopback, redirect: 'manual' });
     this.redirectUrl = `${env.CLIENT_ORIGIN}/plugins/callback`;
   }
 
   /** How to call an installed app, with its login when it has one. */
   target(pluginId: string, source: AppSource): McpTarget {
-    if (source.auth === 'none') return { url: source.url };
+    if (source.auth === 'none') {
+      // A package says whether it has a login; a custom app may want one later.
+      return source.catalogId === null
+        ? { url: source.url, mayNeedLogin: true }
+        : { url: source.url };
+    }
     return {
       url: source.url,
       token: (rejected) => this.accessToken(pluginId, source, rejected),
@@ -92,34 +110,51 @@ export class PluginAuthService {
   /**
    * Finds the auth server, registers a client and stores the flow; with a `userId`
    * also the app, unless the user has it by now. Nothing is written when this throws
-   * PLUGIN_UNREACHABLE, and a login the app already has stays as it is.
+   * PLUGIN_UNREACHABLE or PLUGIN_AUTH_UNSUPPORTED, and a login the app already has
+   * stays as it is.
    */
   async begin(
     source: AppSource,
     plugin: { id: string } | { userId: string },
   ): Promise<{ pluginId: string; authorizationUrl: string }> {
-    if (!source.authOrigins) {
-      throw new ApiException(502, { code: 'PLUGIN_AUTH_UNSUPPORTED' });
-    }
+    const signal = AbortSignal.timeout(AUTH_MS);
+    const allowed = source.authOrigins ? originsOf(source, {}) : null;
+    const send = this.fetchFor(allowed, signal);
+    const discovery = source.authOrigins ? undefined : new LoginDiscovery();
+    let origins: string[] | undefined;
+    const pin = async () => {
+      const found = await discovery?.origins(async (origin) => {
+        const response = await this.knock(origin, { method: 'HEAD', signal });
+        await response.body?.cancel();
+      });
+      origins = found && [new URL(source.url).origin, ...found];
+    };
     const state = randomBytes(32).toString('base64url');
-    const provider = new BeginProvider(
-      this.redirectUrl,
-      originsOf(source),
-      state,
-    );
+    const provider = new BeginProvider(this.redirectUrl, allowed, state, pin);
     try {
       await auth(provider, {
         serverUrl: source.url,
-        fetchFn: this.fetchFor(source, AbortSignal.timeout(AUTH_MS)),
+        fetchFn: discovery ? discovery.watch(send) : send,
       });
     } catch (error) {
+      const what = 'Starting a login';
+      const id = 'id' in plugin ? plugin.id : undefined;
+      if (discovery?.isUnsupported) {
+        this.logFailure(what, source, id, 'AUTH_UNSUPPORTED');
+        throw new ApiException(502, { code: 'PLUGIN_AUTH_UNSUPPORTED' });
+      }
       this.logFailure(
-        'Starting a login',
+        what,
         source,
+        id,
         error instanceof ForeignOriginError ? 'FOREIGN_ORIGIN' : 'UNREACHABLE',
       );
       throw new ApiException(502, { code: 'PLUGIN_UNREACHABLE' });
     }
+    const pending: PendingLogin = {
+      ...provider.pending,
+      ...(origins && { origins }),
+    };
 
     const pluginId = await this.prisma.$transaction(async (tx) => {
       let id: string;
@@ -137,7 +172,7 @@ export class PluginAuthService {
         data: {
           stateHash: sha256(state),
           pluginId: id,
-          secret: this.box.seal(id, provider.pending),
+          secret: this.box.seal(id, pending),
           expiresAt: new Date(now + FLOW_MS),
         },
       });
@@ -186,13 +221,18 @@ export class PluginAuthService {
 
   /**
    * The app refused this token on a call that is not sent again: its login ends,
-   * unless another one, or a refreshed token, has taken its place.
+   * unless another one, or a refreshed token, has taken its place. Without a token the
+   * app had no login so far, and wants one now.
    */
   async refused(
     pluginId: string,
     source: AppSource,
-    token: string,
+    token: string | undefined,
   ): Promise<void> {
+    if (token === undefined) {
+      await this.forget(pluginId, undefined);
+      return;
+    }
     await this.refreshing.get(pluginId)?.catch(() => undefined);
     const { secret, login } = await this.read(pluginId);
     if (login?.tokens.access_token !== token) return;
@@ -240,20 +280,28 @@ export class PluginAuthService {
     // The time is a parameter, not now(): Prisma sends dates without a zone, so they
     // only compare with one it sent too when the database is not set to UTC.
     const [flow] = await this.prisma.$queryRaw<
-      { pluginId: string; secret: string; catalogId: string | null }[]
+      {
+        pluginId: string;
+        secret: string;
+        catalogId: string | null;
+        name: string;
+        url: string | null;
+      }[]
     >`
       DELETE FROM "PluginAuthFlow" f USING "UserPlugin" p
       WHERE f."stateHash" = ${sha256(input.state)}
         AND f."expiresAt" > ${new Date()}::timestamptz
         AND p.id = f."pluginId"
         AND p."userId" = ${userId}::uuid
-      RETURNING f."pluginId", f.secret, p."catalogId"`;
+      RETURNING f."pluginId", f.secret, p."catalogId", p.name, p.url`;
     if (!flow) throw new ApiException(400, { code: 'PLUGIN_AUTH_EXPIRED' });
 
     const { pluginId } = flow;
     if (input.error === 'access_denied') return { pluginId, result: 'denied' };
-    const pkg = flow.catalogId ? this.packages.find(flow.catalogId) : null;
-    const source = pkg && packageSource(pkg);
+    const source = sourceOf(
+      { ...flow, id: pluginId, status: 'needs_auth', credential: null },
+      this.packages,
+    );
     const pending = this.box.open<PendingLogin>(pluginId, flow.secret);
     if (!source || !pending) return { pluginId, result: 'failed' };
 
@@ -264,7 +312,7 @@ export class PluginAuthService {
       input,
       disconnected,
     );
-    if (failure) this.logFailure('Login', source, failure);
+    if (failure) this.logFailure('Login', source, pluginId, failure);
     return { pluginId, result: failure ? 'failed' : 'connected' };
   }
 
@@ -277,17 +325,14 @@ export class PluginAuthService {
     disconnected: ReadonlySet<string>,
   ): Promise<string | undefined> {
     if (error !== undefined || !code) return 'REFUSED';
-    const provider = new FinishProvider(
-      this.redirectUrl,
-      originsOf(source),
-      pending,
-    );
+    const allowed = originsOf(source, pending);
+    const provider = new FinishProvider(this.redirectUrl, allowed, pending);
     try {
       await auth(provider, {
         serverUrl: source.url,
         authorizationCode: code,
         callbackIssuer: iss,
-        fetchFn: this.fetchFor(source, AbortSignal.timeout(AUTH_MS)),
+        fetchFn: this.fetchFor(allowed, AbortSignal.timeout(AUTH_MS)),
       });
     } catch {
       return 'EXCHANGE';
@@ -329,7 +374,7 @@ export class PluginAuthService {
       this.revokeSealed(pluginId, source, replaced);
       return undefined;
     } finally {
-      if (!stored) this.revoke(source, login);
+      if (!stored) this.revoke(pluginId, source, login);
     }
   }
 
@@ -341,7 +386,7 @@ export class PluginAuthService {
     const { secret, login } = await this.read(pluginId);
     if (login && isUsable(login, rejected)) return login.tokens.access_token;
 
-    const renewed = login && (await this.renew(source, login));
+    const renewed = login && (await this.renew(pluginId, source, login));
     if (!renewed) {
       if (await this.forget(pluginId, secret)) throw needsAuth();
     } else {
@@ -351,7 +396,7 @@ export class PluginAuthService {
         data: { secret: this.box.seal(pluginId, renewed) },
       });
       if (count > 0) return renewed.tokens.access_token;
-      this.revoke(source, renewed);
+      this.revoke(pluginId, source, renewed);
     }
     const now = await this.read(pluginId);
     if (!now.login) throw needsAuth();
@@ -370,8 +415,12 @@ export class PluginAuthService {
     };
   }
 
-  /** Null when the auth server refused, which is final. */
+  /**
+   * Null when the auth server refused, or a custom app names another one: both are
+   * final.
+   */
   private async renew(
+    pluginId: string,
     source: AppSource,
     login: AppLogin,
   ): Promise<AppLogin | null> {
@@ -379,12 +428,11 @@ export class PluginAuthService {
     // The library does not tell a refusal it does not know from a server that is
     // down, so the answer itself is looked at.
     let refused = false;
-    const send = this.fetchFor(source, AbortSignal.timeout(AUTH_MS));
-    const provider = new RefreshProvider(
-      this.redirectUrl,
-      originsOf(source),
-      login,
-    );
+    const allowed = originsOf(source, login);
+    const pinned = this.fetchFor(allowed, AbortSignal.timeout(AUTH_MS));
+    const discovery = source.authOrigins ? undefined : new LoginDiscovery();
+    const send = discovery ? discovery.watch(pinned) : pinned;
+    const provider = new RefreshProvider(this.redirectUrl, allowed, login);
     try {
       await auth(provider, {
         serverUrl: source.url,
@@ -398,12 +446,13 @@ export class PluginAuthService {
       // Told apart below.
     }
     if (provider.login) return provider.login;
-    this.logFailure(
-      'Token refresh',
-      source,
-      refused ? 'REFUSED' : 'UNREACHABLE',
-    );
-    if (refused) return null;
+    const what = 'Token refresh';
+    if (refused || discovery?.hasMoved(login.client, source.url)) {
+      const code = refused ? 'REFUSED' : 'FOREIGN_ORIGIN';
+      this.logFailure(what, source, pluginId, code);
+      return null;
+    }
+    this.logFailure(what, source, pluginId, 'UNREACHABLE');
     throw new PluginCallError(
       'UNREACHABLE',
       'the login of the app could not be renewed right now',
@@ -440,12 +489,16 @@ export class PluginAuthService {
     secret: string | undefined,
   ): void {
     const login = secret && this.box.open<AppLogin>(pluginId, secret);
-    if (login) this.revoke(source, login);
+    if (login) this.revoke(pluginId, source, login);
   }
 
   /** In the background, when the app has a way to do it. */
-  private revoke(source: AppSource, { client, tokens }: AppLogin): void {
-    const send = this.fetchFor(source, AbortSignal.timeout(REVOKE_MS));
+  private revoke(pluginId: string, source: AppSource, login: AppLogin): void {
+    const { client, tokens } = login;
+    const send = this.fetchFor(
+      originsOf(source, login),
+      AbortSignal.timeout(REVOKE_MS),
+    );
     const run = async () => {
       const endpoint = await findRevocationEndpoint(
         send,
@@ -470,13 +523,13 @@ export class PluginAuthService {
       await Promise.all([post('refresh_token'), post('access_token')]);
     };
     run().catch(() => {
-      this.logger.warn(`Revoking the login of ${source.logName} failed`);
+      const name = logNameOf(source, pluginId);
+      this.logger.warn(`Revoking the login of ${name} failed`);
     });
   }
 
-  /** The only way a request about a login leaves. */
-  private fetchFor(source: AppSource, signal: AbortSignal): typeof fetch {
-    const allowed = originsOf(source);
+  /** The only way a request about a login leaves, `knock` aside, which says nothing. */
+  private fetchFor(allowed: AllowedOrigins, signal: AbortSignal): typeof fetch {
     return async (input, init) => {
       assertOrigin(input instanceof Request ? input.url : input, allowed);
       return this.outbound(input, { ...init, signal });
@@ -484,8 +537,13 @@ export class PluginAuthService {
   }
 
   /** Logs ids and codes only (NFR-SEC-02). */
-  private logFailure(what: string, source: AppSource, code: string): void {
-    this.logger.warn(`${what} of ${source.logName} failed: ${code}`);
+  private logFailure(
+    what: string,
+    source: AppSource,
+    id: string | undefined,
+    code: string,
+  ): void {
+    this.logger.warn(`${what} of ${logNameOf(source, id)} failed: ${code}`);
   }
 }
 

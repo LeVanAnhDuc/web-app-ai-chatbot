@@ -18,6 +18,10 @@ export interface CallbackParams {
 
 export interface FakeAuthServer {
   url: string;
+  /** Where it really listens. */
+  local: string;
+  /** Method and path of every request, in order. */
+  requests: string[];
   calls: Record<Call, number>;
   /** Bodies of the registrations and of the requests to revoke. */
   registrations: Record<string, unknown>[];
@@ -28,6 +32,9 @@ export interface FakeAuthServer {
   expiresIn: number;
   /** Fields that replace those of the server metadata. */
   metadata: Record<string, unknown>;
+  /** In place of the server metadata, and of the answer to a registration. */
+  discovery: Forced | null;
+  registration: Forced | null;
   exchange: Forced | null;
   refresh: Forced | null;
   /** The answer of an exchange or a refresh is made at once and sent after this. */
@@ -51,8 +58,13 @@ const json = (value: unknown, status = 200) => ({
 export const oauthError = (error: string, status = 400) =>
   json({ error }, status);
 
-/** An OAuth 2.1 server on this machine: registration, PKCE, rotation, revocation. */
-export async function startFakeAuthServer(): Promise<FakeAuthServer> {
+/**
+ * An OAuth 2.1 server on this machine: registration, PKCE, rotation, revocation.
+ * `publicUrl` is what it calls itself when it stands behind `publicHosts`.
+ */
+export async function startFakeAuthServer(
+  publicUrl?: string,
+): Promise<FakeAuthServer> {
   const clients = new Map<string, string[]>();
   const codes = new Map<string, URLSearchParams>();
   const access = new Set<string>();
@@ -114,6 +126,7 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url!, fake.url);
+    fake.requests.push(`${req.method} ${url.pathname}`);
     let body = '';
     for await (const chunk of req.setEncoding('utf8')) body += chunk as string;
     const send = (answer: Forced) => {
@@ -128,6 +141,7 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
 
     if (url.pathname === '/.well-known/oauth-authorization-server') {
       fake.calls.metadata += 1;
+      if (fake.discovery) return send(fake.discovery);
       send(
         json({
           issuer: fake.url,
@@ -146,6 +160,7 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
       );
     } else if (url.pathname === '/register') {
       fake.calls.register += 1;
+      if (fake.registration) return send(fake.registration);
       const client = JSON.parse(body) as { redirect_uris: string[] };
       fake.registrations.push({ ...client });
       const client_id = `client-${clients.size + 1}`;
@@ -192,14 +207,19 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 
+  const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const fake: FakeAuthServer = {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    url: publicUrl ?? local,
+    local,
+    requests: [],
     calls: { metadata: 0, register: 0, exchange: 0, refresh: 0, revoke: 0 },
     registrations: [],
     revocations: [],
     secrets: new Set(),
     expiresIn: 3600,
     metadata: {},
+    discovery: null,
+    registration: null,
     exchange: null,
     refresh: null,
     held: null,
@@ -208,9 +228,13 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
     accepts: (token) => token !== undefined && access.has(token),
     dropAccessTokens: () => access.clear(),
     async visit(url, answer = 'allow') {
-      const page = await fetch(`${url}&answer=${answer}`, {
-        redirect: 'manual',
-      });
+      const { pathname, search } = new URL(url);
+      const page = await fetch(
+        `${local}${pathname}${search}&answer=${answer}`,
+        {
+          redirect: 'manual',
+        },
+      );
       const back = new URL(page.headers.get('location')!);
       return Object.fromEntries(back.searchParams) as unknown as CallbackParams;
     },

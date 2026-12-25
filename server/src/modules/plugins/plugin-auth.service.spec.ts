@@ -8,7 +8,7 @@ import { startFakeMcp } from '../../../test/utils/fake-mcp.js';
 import type { Env } from '../../config/env.js';
 import type { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { McpClientService } from './mcp-client.service.js';
-import { packageSource } from './app-source.js';
+import { customSource, packageSource } from './app-source.js';
 import type { AppSource } from './app-source.js';
 import type { PluginPackage } from './package-loader.js';
 import type { PackagesService } from './packages.service.js';
@@ -237,6 +237,18 @@ describe('PluginAuthService.accessToken', () => {
       code: 'NEEDS_AUTH',
     });
     expect(t.store.status).toBe('needs_auth');
+  });
+});
+
+describe('PluginAuthService.target', () => {
+  it('has only a custom app say that it may need a login', () => {
+    const { service } = setup();
+    const url = 'https://app.example/mcp';
+    const custom = customSource({ id: ID, name: 'A', url });
+    expect(service.target(ID, custom)).toEqual({ url, mayNeedLogin: true });
+    expect(service.target(ID, { ...pkg, auth: 'none' })).toEqual({
+      url: pkg.url,
+    });
   });
 });
 

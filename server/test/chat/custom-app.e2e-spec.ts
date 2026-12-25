@@ -114,6 +114,7 @@ describe.skipIf(!hasDb)('an app added by its address, in a chat (e2e)', () => {
       .onApplicationShutdown();
     mine.calls.length = 0;
     mine.setTools([look()]);
+    mine.protect(null);
     id = await add();
     chat.pluginId = id;
   });
@@ -141,6 +142,7 @@ describe.skipIf(!hasDb)('an app added by its address, in a chat (e2e)', () => {
           plugin: 'Của tôi',
           label: 'look',
           access: 'write',
+          custom: true,
           outcome: 'waiting',
         },
       },
@@ -263,6 +265,32 @@ describe.skipIf(!hasDb)('an app added by its address, in a chat (e2e)', () => {
     expect(mine.calls).toEqual([]);
     expect(callsOf((await chat.answer()).parts)[0]!.state).toBe('output-error');
     expect(resultsOf(model, 1)[0]).toContain('nothing was done');
+  });
+
+  it('needs a login from the call on that is refused without one', async () => {
+    const { model, row } = await waiting();
+    mine.protect({ authServer: null, accepts: () => false });
+    await chat.approve(row, { c1: true }).expect(200);
+    expect(callsOf((await chat.answer()).parts)).toMatchObject([
+      { state: 'output-error', toolMetadata: { outcome: 'needs_auth' } },
+    ]);
+    expect(resultsOf(model, 1)[0]).toContain('log in to the app again');
+    expect(mine.calls).toEqual([]);
+    const { body } = await chat.get(`/plugins/${id}`).expect(200);
+    expect(body.plugin).toMatchObject({ status: 'needs_auth', auth: 'oauth' });
+
+    await chat.prisma.conversation.deleteMany();
+    const next = chat.useModel(
+      steps(
+        [callTool('c1', '{}', nameOf('connect')), finishTools(10, 5)],
+        concludes(),
+      ),
+    );
+    await chat.ask().expect(200);
+    expect(offered(next)).toEqual([nameOf('connect')]);
+    expect(callsOf((await chat.answer()).parts)).toMatchObject([
+      { toolMetadata: { custom: true, outcome: 'needs_auth' } },
+    ]);
   });
 
   it('tells two apps with the same tools apart', async () => {

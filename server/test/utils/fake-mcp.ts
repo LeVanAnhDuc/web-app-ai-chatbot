@@ -29,8 +29,10 @@ interface RpcRequest {
 
 /** Makes the app ask for a login. */
 export interface FakeProtection {
-  /** The origin its metadata names as the place to log in. */
-  authServer: string;
+  /** The origin its metadata names as the place to log in; null: it has none. */
+  authServer: string | null;
+  /** The address the app is known by, when that is not the one on this machine. */
+  url?: string;
   accepts(token: string | undefined, method: string): boolean;
 }
 
@@ -107,10 +109,10 @@ export async function startFakeMcp(initial: FakeTool[] = []): Promise<{
   ): Promise<void> {
     const origin = `http://${req.headers.host}`;
     const metadata = '/.well-known/oauth-protected-resource/mcp';
-    if (protection && req.url === metadata) {
+    if (protection?.authServer && req.url?.split('?')[0] === metadata) {
       res.writeHead(200, { 'content-type': 'application/json' }).end(
         JSON.stringify({
-          resource: `${origin}/mcp`,
+          resource: protection.url ?? `${origin}/mcp`,
           authorization_servers: [protection.authServer],
         }),
       );

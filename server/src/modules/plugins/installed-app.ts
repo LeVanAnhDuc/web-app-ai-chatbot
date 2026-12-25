@@ -22,8 +22,12 @@ const DESCRIPTION_MAX = 8_000;
 const SCHEMA_MAX = 16_000;
 const DEFINITIONS_MAX = 60_000;
 
-/** A name the user can read and tell from another: he is asked about it. */
-const isReadable = (name: string) => /^[\x21-\x7e]{1,128}$/.test(name);
+/**
+ * A name the user can read and tell from another: he is asked about it. `.` and `..`
+ * are no part of a path, so the route that sets the rule of a tool cannot name them.
+ */
+const isUsable = (name: string) =>
+  /^[\x21-\x7e]{1,128}$/.test(name) && name !== '.' && name !== '..';
 
 /**
  * The tools an app may offer, at least one: those its package lists and it really
@@ -35,18 +39,18 @@ export async function fetchTools(
   target: McpTarget,
 ): Promise<ToolDefinition[] | FetchFailure> {
   let offered: ToolDefinition[];
+  let isCut: boolean;
   try {
-    offered = await mcp.listTools(target);
+    ({ tools: offered, isCut } = await mcp.listTools(target));
   } catch (error) {
     if (!(error instanceof PluginCallError)) throw error;
     return error.code;
   }
   let names = source.tools.map((t) => t.name);
   if (source.catalogId === null) {
-    const readable = offered.map((t) => t.name).filter(isReadable);
-    names = [...new Set(readable)];
+    names = [...new Set(offered.map((t) => t.name).filter(isUsable))];
     // Before anything is looked up: a stranger may send any number of them.
-    if (names.length > CUSTOM_TOOLS_MAX) return 'TOOLS_LIMIT';
+    if (isCut || names.length > CUSTOM_TOOLS_MAX) return 'TOOLS_LIMIT';
   }
   const tools = names.flatMap((name) => {
     const tool = offered.find((t) => t.name === name);

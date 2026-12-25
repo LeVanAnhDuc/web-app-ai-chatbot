@@ -37,6 +37,8 @@ export interface ToolStepInfo {
   plugin: string;
   label: string;
   access: 'read' | 'write' | 'delete';
+  /** The app is one the user added by its address. */
+  custom?: true;
   /** Set by the server only; absent for a call that ran and for one that simply failed. */
   outcome?: ToolOutcome;
   /** The user allowed this call. */

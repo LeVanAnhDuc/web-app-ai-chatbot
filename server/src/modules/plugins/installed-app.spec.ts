@@ -24,9 +24,15 @@ const wiki = packageSource({
   tools: [{ name: 't50', label: 'T', access: 'read' }],
 });
 
-const fetched = (source: typeof custom, offered: ToolDefinition[]) =>
+const fetched = (
+  source: typeof custom,
+  offered: ToolDefinition[],
+  isCut = false,
+) =>
   fetchTools(
-    { listTools: async () => offered } as unknown as McpClientService,
+    {
+      listTools: async () => ({ tools: offered, isCut }),
+    } as unknown as McpClientService,
     source,
     { url },
   );
@@ -39,6 +45,16 @@ describe('fetchTools of a custom app', () => {
 
   it('leaves the limit out of a package, which lists its own', async () => {
     expect(await fetched(wiki, many(60))).toEqual([definition('t50')]);
+  });
+
+  it('counts a list that was cut as too many, for a custom app only', async () => {
+    expect(await fetched(custom, many(3), true)).toBe('TOOLS_LIMIT');
+    expect(await fetched(wiki, many(60), true)).toEqual([definition('t50')]);
+  });
+
+  it('skips the names no route can hold', async () => {
+    const dots = ['.', '..', '...'].map(definition);
+    expect(await fetched(custom, dots)).toEqual([definition('...')]);
   });
 
   it('skips names that are not 1 to 128 visible ASCII characters', async () => {

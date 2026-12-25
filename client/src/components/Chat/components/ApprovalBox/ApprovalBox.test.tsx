@@ -40,17 +40,13 @@ describe('ApprovalBox', () => {
   });
 
   it('names the tool of an app added by its address as it is, and marks the app', () => {
-    const info = { pluginId: '1a2b3c4d-0000-4000-8000-000000000000', plugin: 'Notion' };
-    // The end of a long name is cut for the model.
-    const call = { toolName: 'x1a2b3c4d__Delete_ever_0f0f0f0f' };
-    setup(waitingPart(call, { ...info, label: 'Delete.everything' }));
+    setup(waitingPart({}, { custom: true, label: 'Delete.everything' }));
     const box = screen.getByRole('group', { name: 'Notion muốn chạy Delete.everything' });
     expect(box).toHaveTextContent('Tự thêm');
   });
 
   it('does not mark an app of the marketplace', () => {
-    const pluginId = '1a2b3c4d-0000-4000-8000-000000000000';
-    const { container } = setup(waitingPart({ toolName: 'notion__create' }, { pluginId }));
+    const { container } = setup(waitingPart());
     expect(container).not.toHaveTextContent('Tự thêm');
   });
 

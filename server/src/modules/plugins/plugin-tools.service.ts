@@ -293,6 +293,7 @@ export class PluginToolsService {
         plugin: source.name,
         label,
         access,
+        ...markOf(source),
         // Known before it is called: the answer need not be stored for it.
         ...(rule === 'block' ? { outcome: 'blocked' } : {}),
         ...(waits && askForWrites ? { writesAsk: true } : {}),
@@ -319,6 +320,7 @@ export class PluginToolsService {
       plugin: source.name,
       label: '',
       access: 'read',
+      ...markOf(source),
     };
     return {
       [modelToolName(source.prefix, 'connect')]: dynamicTool({
@@ -375,7 +377,8 @@ export class PluginToolsService {
     input: unknown,
     signal = new AbortController().signal,
   ): Promise<string> {
-    const { url, token: give } = this.auth.target(id, source);
+    const target = this.auth.target(id, source);
+    const give = target.token;
     /** The one the app was last shown. */
     let shown: string | undefined;
     const token =
@@ -386,7 +389,7 @@ export class PluginToolsService {
     };
     try {
       return await this.mcp.callTool(
-        { url, token },
+        { ...target, ...(token && { token }) },
         name,
         input,
         signal,
@@ -406,7 +409,10 @@ export class PluginToolsService {
         throw error;
       }
       if (known?.code === 'NEEDS_AUTH') {
-        if (shown !== undefined) await this.endLogin(id, source, shown);
+        // Without a token to show, whoever should have given one has said so already.
+        if (shown !== undefined || !give) {
+          await this.endLogin(id, source, shown);
+        }
         throw needsAuth();
       }
       // Reads can simply be asked for again.
@@ -427,7 +433,7 @@ export class PluginToolsService {
   private async endLogin(
     id: string,
     source: AppSource,
-    token: string,
+    token: string | undefined,
   ): Promise<void> {
     try {
       await this.auth.refused(id, source, token);
@@ -435,6 +441,11 @@ export class PluginToolsService {
       this.logger.warn(`Ending the login of ${logNameOf(source, id)} failed`);
     }
   }
+}
+
+/** Only the server can say so: the name of the app is what the user typed. */
+function markOf({ catalogId }: AppSource): Pick<ToolStepInfo, 'custom'> {
+  return catalogId === null ? { custom: true } : {};
 }
 
 function definitionOf(

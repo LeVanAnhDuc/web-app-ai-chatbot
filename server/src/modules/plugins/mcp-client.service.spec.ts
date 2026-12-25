@@ -147,7 +147,9 @@ describe('McpClientService.listTools', () => {
       },
     ]);
 
-    const [listed] = await service().listTools({ url: fake.url });
+    const {
+      tools: [listed],
+    } = await service().listTools({ url: fake.url });
 
     expect(listed!.inputSchema).toEqual({
       type: 'object',
@@ -162,9 +164,12 @@ describe('McpClientService.listTools', () => {
   it('returns the definitions of the app', async () => {
     fake.setTools([tool('search', () => '')]);
 
-    await expect(service().listTools({ url: fake.url })).resolves.toEqual([
-      { name: 'search', description: 'The search tool', inputSchema: schema },
-    ]);
+    await expect(service().listTools({ url: fake.url })).resolves.toEqual({
+      tools: [
+        { name: 'search', description: 'The search tool', inputSchema: schema },
+      ],
+      isCut: false,
+    });
   });
 
   it('joins the pages of an app', async () => {
@@ -172,19 +177,25 @@ describe('McpClientService.listTools', () => {
     fake.setTools(names.map((name) => tool(name, () => '')));
     fake.setPageSize(2);
 
-    const listed = await service().listTools({ url: fake.url });
+    const { tools, isCut } = await service().listTools({ url: fake.url });
 
-    expect(listed.map(({ name }) => name)).toEqual(names);
+    expect(tools.map(({ name }) => name)).toEqual(names);
+    expect(isCut).toBe(false);
   });
 
-  it('asks for 10 pages, not for an 11th', async () => {
+  it('asks for 10 pages, not for an 11th, and says so', async () => {
     fake.setTools(
       Array.from({ length: 11 }, (_, i) => tool(`t${i}`, () => '')),
     );
     fake.setPageSize(1);
 
-    expect(await service().listTools({ url: fake.url })).toHaveLength(10);
+    const listed = await service().listTools({ url: fake.url });
+    expect(listed.tools).toHaveLength(10);
+    expect(listed.isCut).toBe(true);
     expect(fake.methods.filter((m) => m === 'tools/list')).toHaveLength(10);
+
+    fake.setPageSize(2);
+    expect((await service().listTools({ url: fake.url })).isCut).toBe(false);
   });
 
   it('keeps of the annotations only the claim to be read-only', async () => {
@@ -196,9 +207,9 @@ describe('McpClientService.listTools', () => {
       ].map((annotations, i) => ({ ...tool(`t${i}`, () => ''), annotations })),
     );
 
-    const [reads, writes, silent] = await service().listTools({
-      url: fake.url,
-    });
+    const {
+      tools: [reads, writes, silent],
+    } = await service().listTools({ url: fake.url });
 
     expect(reads).toEqual({
       name: 't0',

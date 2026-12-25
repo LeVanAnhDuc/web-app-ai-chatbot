@@ -91,10 +91,10 @@ export function customSource(app: {
   };
 }
 
-/** An installed app in a log line; the user knows a custom one only by its id. */
+/** An app in a log line; a custom one is known only by its id, once it has one. */
 export function logNameOf(
   { catalogId, logName }: AppSource,
-  id: string,
+  id: string | undefined,
 ): string {
-  return catalogId === null ? `${logName} ${id}` : logName;
+  return catalogId === null && id !== undefined ? `${logName} ${id}` : logName;
 }

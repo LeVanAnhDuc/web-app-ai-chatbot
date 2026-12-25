@@ -9,11 +9,14 @@ export const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
  * timeout, the caller passes a signal.
  *
  * `allowLoopback` is for the fake servers of the tests and lets plain http on
- * this machine skip the address checks.
+ * this machine skip the address checks. `redirect: 'manual'` gives a redirect back as
+ * the answer it is, for a caller who only wants to know whether somebody answers.
  */
 export function createOutboundFetch(opts: {
   allowLoopback: boolean;
+  redirect?: 'error' | 'manual';
 }): typeof fetch {
+  const { redirect = 'error' } = opts;
   const guarded = createGuardedFetch({ blockedEncodings: ['br'] });
 
   return async (input, init) => {
@@ -26,7 +29,7 @@ export function createOutboundFetch(opts: {
       throw new TypeError('outbound requests need https');
     }
     const send = loopback ? fetch : guarded;
-    return limitBody(await send(input, { ...init, redirect: 'error' }));
+    return limitBody(await send(input, { ...init, redirect }));
   };
 }
 

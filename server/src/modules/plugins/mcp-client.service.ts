@@ -36,6 +36,12 @@ export interface McpTarget {
   mayNeedLogin?: true;
 }
 
+/** What an app offers; `isCut` when it had more pages than are read. */
+export interface ToolList {
+  tools: ToolDefinition[];
+  isCut: boolean;
+}
+
 /** The message never holds the address of the app, so it is safe to show. */
 export class PluginCallError extends Error {
   override readonly name = 'PluginCallError';
@@ -82,7 +88,7 @@ export class McpClientService {
   }
 
   /** All pages as one, as far as LIST_PAGES_MAX. */
-  listTools(target: McpTarget): Promise<ToolDefinition[]> {
+  listTools(target: McpTarget): Promise<ToolList> {
     return this.withClient(target, undefined, async (client, signal) => {
       const listed: ToolDefinition[] = [];
       let cursor: string | undefined;
@@ -99,10 +105,11 @@ export class McpClientService {
             ...(tool.annotations?.readOnlyHint ? { readOnly: true } : {}),
           });
         }
-        cursor = nextCursor;
+        // An empty one is none.
+        cursor = nextCursor || undefined;
         if (!cursor) break;
       }
-      return listed;
+      return { tools: listed, isCut: cursor !== undefined };
     });
   }
 
