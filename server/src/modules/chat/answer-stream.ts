@@ -81,6 +81,14 @@ export function hungUp(res: Response): boolean {
   return res.destroyed || res.writableEnded;
 }
 
+/** What an abort says went wrong; undefined for a stop. */
+function abortFailure(signal: AbortSignal): { error: unknown } | undefined {
+  const { reason } = signal as { reason: unknown };
+  return reason === PROVIDER_TIMEOUT_REASON || reason === STORE_FAILED
+    ? { error: reason }
+    : undefined;
+}
+
 /** One request to the provider. */
 interface Step {
   messages: ModelMessage[];
@@ -206,19 +214,21 @@ export async function runAnswer(
   // The client left before the call: streamText would still make it, and the
   // user would pay for an answer nobody asked for any more.
   if (signal.aborted || unusable) {
-    if (!signal.aborted) {
-      opts.logger.warn(`model=${call.modelId} code=INTERNAL`);
+    const failed = signal.aborted ? abortFailure(signal) : { error: unusable };
+    const errorCode = failed && answerErrorCode(failed.error);
+    if (errorCode) {
+      opts.logger.warn(`model=${call.modelId} code=${errorCode}`);
     }
     return {
       parts,
       text: partsText(parts),
-      ...(signal.aborted
-        ? { status: 'stopped' }
-        : {
+      ...(failed
+        ? {
             status: 'error',
-            errorCode: 'INTERNAL',
-            last: { type: 'error', error: unusable },
-          }),
+            errorCode,
+            last: { type: 'error', error: failed.error },
+          }
+        : { status: 'stopped' }),
       usage: {
         inputTokens: 0,
         outputTokens: 0,
@@ -407,11 +417,7 @@ export async function runAnswer(
   // Only a call that waits is left open.
   const waiting = settled.some((tool) => tool.state === 'input-available');
   if (signal.aborted) {
-    const { reason } = signal as { reason: unknown };
-    failure =
-      reason === PROVIDER_TIMEOUT_REASON || reason === STORE_FAILED
-        ? { error: reason }
-        : undefined;
+    failure = abortFailure(signal);
   } else if (!waiting && toolCalls?.brokenOff) {
     failure ??= { error: new AnswerFailure('a call that asks cannot wait') };
   }

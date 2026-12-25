@@ -477,7 +477,7 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
     const log = vi
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
-    vi.spyOn(app.get(ConversationsService), 'saveAssistant').mockRejectedValue(
+    vi.spyOn(app.get(ConversationsService), 'putAssistant').mockRejectedValue(
       new Error('down'),
     );
     vi.spyOn(prisma, '$executeRaw').mockRejectedValue(new Error('down'));
@@ -528,6 +528,13 @@ describe.skipIf(!hasDb)('counting model calls (e2e)', () => {
       );
       expect(await userRows()).toEqual([userRow(60, 40, 20)]);
       expect(await providerRows()).toEqual([providerRow(100, 20)]);
+    });
+
+    it('counts tokens and requests without a turn', async () => {
+      await usage.record(entry());
+      await usage.record({ ...entry(), turns: 0 });
+      expect(await userRows()).toEqual([userRow(6, 4, 1)]);
+      expect(await providerRows()).toEqual([providerRow(10, 2)]);
     });
 
     it('never throws: logs a code and still counts the request', async () => {

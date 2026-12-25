@@ -152,6 +152,16 @@ export class ChatRequestDto extends TurnRequestDto {
   @IsOptional()
   @IsBoolean({ message: 'REQUIRED' })
   keepSkill?: boolean;
+
+  /** Regenerate: the answer the client shows last. Required when it used tools. */
+  @IsOptional()
+  @FieldRule((value) => (isMessageId(value) ? null : 'REQUIRED'))
+  answerId?: string;
+
+  /** Regenerate: go on with that answer instead of starting again. */
+  @IsOptional()
+  @IsBoolean({ message: 'REQUIRED' })
+  continues?: boolean;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */

@@ -66,14 +66,14 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
   it('loadPage returns messages ascending with assistant metadata and no seq', async () => {
     await make(userA, CONV);
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'hello' });
-    await svc.saveAssistant(CONV, {
+    await svc.putAssistant(CONV, {
       id: 'a1',
       text: 'hi',
       modelId: 'gemini-x',
       status: 'stopped',
     });
     await svc.saveUserMessage(CONV, { id: 'u2', text: 'again' });
-    await svc.saveAssistant(CONV, {
+    await svc.putAssistant(CONV, {
       id: 'a2',
       text: '',
       modelId: 'gemini-x',
@@ -116,21 +116,25 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     expect(context[499]!.id).toBe('m509');
   });
 
-  it('replaceLastAssistant leaves exactly one assistant at the end', async () => {
+  it('putAssistant with an answer to replace leaves exactly one assistant at the end', async () => {
     await make(userA, CONV);
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'q' });
-    await svc.saveAssistant(CONV, {
+    await svc.putAssistant(CONV, {
       id: 'a1',
       text: 'old',
       modelId: 'm1',
       status: 'complete',
     });
-    await svc.replaceLastAssistant(CONV, 'a1', {
-      id: 'a2',
-      text: 'new',
-      modelId: 'm2',
-      status: 'complete',
-    });
+    await svc.putAssistant(
+      CONV,
+      {
+        id: 'a2',
+        text: 'new',
+        modelId: 'm2',
+        status: 'complete',
+      },
+      'a1',
+    );
     const loaded = await svc.loadPage(userA, CONV, PAGE);
     expect(loaded!.messages.map((m) => m.id)).toEqual(['u1', 'a2']);
     expect(await svc.findMessage(CONV, 'a1')).toBeNull();
@@ -181,7 +185,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
       where: { id: CONV },
       data: { lastMessageAt: old },
     });
-    await svc.saveAssistant(CONV, {
+    await svc.putAssistant(CONV, {
       id: 'a1',
       text: 'x',
       modelId: 'm',
@@ -200,19 +204,19 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     expect(u1.conversationId).toBe(CONV);
     expect(typeof u1.seq).toBe('bigint');
     expect(await svc.hasAssistantAfter(CONV, u1.seq)).toBe(false);
-    expect(await svc.lastMessage(CONV)).toEqual({
+    expect(await svc.lastMessage(CONV)).toMatchObject({
       id: 'u1',
       role: 'user',
       status: 'complete',
     });
-    await svc.saveAssistant(CONV, {
+    await svc.putAssistant(CONV, {
       id: 'a1',
       text: 'x',
       modelId: 'm',
       status: 'stopped',
     });
     expect(await svc.hasAssistantAfter(CONV, u1.seq)).toBe(true);
-    expect(await svc.lastMessage(CONV)).toEqual({
+    expect(await svc.lastMessage(CONV)).toMatchObject({
       id: 'a1',
       role: 'assistant',
       status: 'stopped',
@@ -316,7 +320,7 @@ describe.skipIf(!hasDb)('ConversationsService (DB)', () => {
     });
 
     it('putAssistant keeps the replaced answer when storing fails', async () => {
-      await svc.saveAssistant(CONV, { ...waiting, id: 'a0' });
+      await svc.putAssistant(CONV, { ...waiting, id: 'a0' });
       await expect(
         svc.putAssistant(
           CONV,

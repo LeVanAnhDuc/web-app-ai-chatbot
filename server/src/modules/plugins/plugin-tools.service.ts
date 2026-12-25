@@ -21,6 +21,15 @@ type PackageTool = PluginPackage['tools'][number];
 const NAME_MAX = 64;
 const REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
 
+/** What a step stores beside what the user is shown. */
+export interface StoredStepInfo extends ToolStepInfo {
+  /**
+   * The answer was made with `askForWrites`: on a call that waits, so that the rest
+   * of the answer is made with it too.
+   */
+  writesAsk?: true;
+}
+
 /** The apps of one turn. */
 export interface TurnTools {
   /**
@@ -73,7 +82,8 @@ const needsAuth = () =>
     'the user has to log in to the app again, so nothing was done',
     'needs_auth',
   );
-const gone = () =>
+/** Also for a call the user approved when no app is left. */
+export const gone = () =>
   new ToolFailure('this tool can no longer be used here, so nothing was done');
 
 const asks = () =>
@@ -233,13 +243,14 @@ export class PluginToolsService {
           ? Promise.reject(blocked())
           : run(toolName, input, abortSignal, false);
       // From the package, never from the app: the user trusts these words.
-      const info: ToolStepInfo = {
+      const info: StoredStepInfo = {
         pluginId,
         plugin: pkg.name,
         label,
         access,
         // Known before it is called: the answer need not be stored for it.
         ...(rule === 'block' ? { outcome: 'blocked' } : {}),
+        ...(waits && askForWrites ? { writesAsk: true } : {}),
       };
       tools[toolName] = dynamicTool({
         description: definition.description,

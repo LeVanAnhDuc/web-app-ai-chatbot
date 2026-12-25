@@ -14,8 +14,8 @@ import {
   runAnswer,
 } from './answer-stream.js';
 import type { ModelCall } from './answer-stream.js';
+import type { OpenTurn } from './answer.service.js';
 import { ChatService } from './chat.service.js';
-import type { OpenTurn } from './chat.service.js';
 import type { CompareRequestDto } from './dto/compare-request.dto.js';
 
 type Pair<T> = [T, T];

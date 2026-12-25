@@ -1,12 +1,12 @@
-import { randomUUID } from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
-import {
-  convertToModelMessages,
-  pipeUIMessageStreamToResponse,
-  toUIMessageStream,
-} from 'ai';
+import { Injectable } from '@nestjs/common';
+import { convertToModelMessages } from 'ai';
 import type { Response } from 'express';
-import { makeTitle } from '@ai-chatbot/shared';
+import {
+  canContinue,
+  hasWrites,
+  keptParts,
+  makeTitle,
+} from '@ai-chatbot/shared';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
@@ -14,24 +14,18 @@ import { ConversationsService } from '../conversations/conversations.service.js'
 import type {
   NewUserMessage,
   SkillCopy,
-  StoredAssistant,
 } from '../conversations/conversations.service.js';
 import { PluginToolsService } from '../plugins/plugin-tools.service.js';
 import type { TurnTools } from '../plugins/plugin-tools.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { SkillsService } from '../skills/skills.service.js';
 import { UsageService } from '../usage/usage.service.js';
-import type { UsageEntry } from '../usage/usage.service.js';
 import { UsersService } from '../users/users.service.js';
-import {
-  answerErrorCode,
-  CLIENT_STOP,
-  DEFAULT_TIMEOUTS,
-  hungUp,
-  logStoreFailure,
-  runAnswer,
-} from './answer-stream.js';
-import type { ChatTimeouts, ModelCall, Part } from './answer-stream.js';
+import { hasTools } from './answer-parts.js';
+import { DEFAULT_TIMEOUTS } from './answer-stream.js';
+import type { ChatTimeouts, ModelCall } from './answer-stream.js';
+import { AnswerService } from './answer.service.js';
+import type { OpenTurn } from './answer.service.js';
 import { messageText } from './dto/chat-request.dto.js';
 import type { ChatRequestDto, TurnRequestDto } from './dto/chat-request.dto.js';
 import { ConversationLock } from './conversation-lock.js';
@@ -41,22 +35,16 @@ import { buildSystemPrompt } from './system-prompt.js';
 /** What `runTurn` reads: a plain question, plus what only `POST /chat` may ask for. */
 type TurnBody = TurnRequestDto &
   Partial<
-    Pick<ChatRequestDto, 'trigger' | 'replaceFrom' | 'removes' | 'keepSkill'>
+    Pick<
+      ChatRequestDto,
+      | 'trigger'
+      | 'replaceFrom'
+      | 'removes'
+      | 'keepSkill'
+      | 'answerId'
+      | 'continues'
+    >
   >;
-
-/** A turn whose question is stored and whose conversation is locked. */
-export interface OpenTurn extends Pick<
-  ModelCall,
-  'messages' | 'instructions' | 'tools'
-> {
-  conversationId: string;
-  /** Regenerate only: the assistant message this answer may replace. */
-  replaceId: string | undefined;
-  regenerate: boolean;
-  release: () => void;
-}
-
-type Turn = OpenTurn & ModelCall & Pick<UsageEntry, 'userId' | 'startedAt'>;
 
 function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === 'P2002';
@@ -70,10 +58,7 @@ function isConversationGone(err: unknown): boolean {
 
 @Injectable()
 export class ChatService {
-  private readonly logger = new Logger('ChatService');
   private readonly lock = new ConversationLock();
-  /** Also those of a comparison. */
-  timeouts = DEFAULT_TIMEOUTS;
 
   constructor(
     private readonly catalog: ModelCatalog,
@@ -83,11 +68,17 @@ export class ChatService {
     private readonly projects: ProjectsService,
     private readonly usage: UsageService,
     private readonly pluginTools: PluginToolsService,
+    private readonly answers: AnswerService,
   ) {}
 
   /** Test-only: shorten the provider timeouts; no argument restores the defaults. */
   setTimeoutsForTests(timeouts?: Partial<ChatTimeouts>): void {
-    this.timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
+    this.answers.timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
+  }
+
+  /** Also those of a comparison. */
+  get timeouts(): ChatTimeouts {
+    return this.answers.timeouts;
   }
 
   /**
@@ -109,13 +100,21 @@ export class ChatService {
       userId,
       body.conversationId,
       body.pluginsOff ?? undefined,
+      // Whatever ran for the old answer may be asked for again.
+      { askForWrites: body.trigger === 'regenerate-message' },
     );
     await this.runTurn(
       userId,
       body,
       config.contextChars,
       (turn) =>
-        this.answer(res, { ...turn, modelId, model, userId, startedAt }),
+        this.answers.send(res, {
+          ...turn,
+          modelId,
+          model,
+          userId,
+          startedAt,
+        }),
       apps,
     );
   }
@@ -130,6 +129,20 @@ export class ChatService {
       });
     }
     return resolved;
+  }
+
+  /**
+   * Takes the conversation until the returned function is called, which may happen
+   * more than once. Undefined when another turn has it.
+   */
+  tryLock(id: string): (() => void) | undefined {
+    if (!this.lock.tryAcquire(id)) return undefined;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.lock.release(id);
+    };
   }
 
   /**
@@ -162,15 +175,8 @@ export class ChatService {
       body.pluginsOff ?? undefined,
     );
 
-    if (!this.lock.tryAcquire(id)) {
-      throw new ApiException(409, { code: 'CHAT_BUSY' });
-    }
-    let released = false;
-    const release = () => {
-      if (released) return;
-      released = true;
-      this.lock.release(id);
-    };
+    const release = this.tryLock(id);
+    if (!release) throw new ApiException(409, { code: 'CHAT_BUSY' });
 
     try {
       // The user has to pick first. An edit may go on: it takes the pair away.
@@ -181,49 +187,89 @@ export class ChatService {
         throw new ApiException(409, { code: 'COMPARE_PENDING' });
       }
 
-      let replaceId: string | undefined;
-      if (turn) {
-        if (body.replaceFrom) {
-          await this.replaceUserTurn(id, turn, body.replaceFrom, {
-            removes: body.removes!,
-            keepSkill: body.keepSkill ?? false,
-          });
-        } else if (!userSaved) {
-          await this.saveUserTurn(id, turn);
-        }
-      } else {
-        const last = await this.conversations.lastMessage(id);
-        if (!last) throw new ApiException(400, { code: 'VALIDATION_FAILED' });
-        if (last.role === 'assistant') replaceId = last.id;
+      let old: Awaited<ReturnType<ChatService['oldAnswer']>> = {};
+      if (!turn) {
+        old = await this.oldAnswer(id, body);
+      } else if (body.replaceFrom) {
+        await this.replaceUserTurn(id, turn, body.replaceFrom, {
+          removes: body.removes!,
+          keepSkill: body.keepSkill ?? false,
+        });
+      } else if (!userSaved) {
+        await this.saveUserTurn(id, turn);
       }
 
-      const stored = await this.conversations.loadContext(id);
-      // At least the message above was there: the conversation was just deleted.
-      if (stored.length === 0)
-        throw new ApiException(404, { code: 'NOT_FOUND' });
-      const history = stored.filter((m) => m.id !== replaceId);
-      const context = buildContext(history, contextChars);
-      if (context.length === 0) {
-        throw new ApiException(400, { code: 'VALIDATION_FAILED' });
-      }
-
+      const given = await this.gather(userId, id, contextChars, {
+        without: old.answerId ?? old.replaceId,
+        sent: turn !== undefined,
+        apps,
+      });
       await answer({
+        ...given,
+        ...old,
         conversationId: id,
-        messages: await convertToModelMessages(context),
-        instructions: await this.instructionsFor(
-          userId,
-          id,
-          turn !== undefined,
-          apps?.names,
-        ),
-        ...(apps && { tools: apps.tools }),
-        replaceId,
         regenerate,
         release,
       });
     } finally {
       release();
     }
+  }
+
+  /**
+   * Regenerate: what becomes of the last answer. Either the new one goes on in it
+   * (`answerId`, `resume`) or takes its place once it is worth it (`replaceId`);
+   * neither when the last question has no answer. An answer with tools is only
+   * touched when the client has seen it, and one that wrote is never repeated.
+   */
+  private async oldAnswer(
+    conversationId: string,
+    { answerId, continues }: Pick<TurnBody, 'answerId' | 'continues'>,
+  ): Promise<Pick<OpenTurn, 'answerId' | 'resume' | 'replaceId'>> {
+    const last = await this.conversations.lastMessage(conversationId);
+    if (!last) throw new ApiException(400, { code: 'VALIDATION_FAILED' });
+    const answered = last.role === 'assistant';
+    const unseen = answered && hasTools(last.parts) && answerId !== last.id;
+    if (unseen || (continues && !(answered && canContinue(last)))) {
+      throw new ApiException(409, { code: 'CONVERSATION_CHANGED' });
+    }
+    if (!answered) return {};
+    if (continues) return { answerId: last.id, resume: keptParts(last.parts) };
+    if (hasWrites(last.parts)) {
+      throw new ApiException(409, { code: 'ANSWER_HAS_WRITES' });
+    }
+    return { replaceId: last.id };
+  }
+
+  /**
+   * What the model is given. `without` is the answer being written again or gone on
+   * with; `sent`: this turn sends a message.
+   */
+  async gather(
+    userId: string,
+    conversationId: string,
+    contextChars: number,
+    opts: { without?: string; sent: boolean; apps?: TurnTools },
+  ): Promise<Pick<ModelCall, 'messages' | 'instructions' | 'tools'>> {
+    const { without, sent, apps } = opts;
+    const stored = await this.conversations.loadContext(conversationId);
+    // At least the question was there: the conversation was just deleted.
+    if (stored.length === 0) throw new ApiException(404, { code: 'NOT_FOUND' });
+    const history = stored.filter((m) => m.id !== without);
+    const context = buildContext(history, contextChars);
+    if (context.length === 0) {
+      throw new ApiException(400, { code: 'VALIDATION_FAILED' });
+    }
+    return {
+      messages: await convertToModelMessages(context),
+      instructions: await this.instructionsFor(
+        userId,
+        conversationId,
+        sent,
+        apps?.names,
+      ),
+      ...(apps && { tools: apps.tools }),
+    };
   }
 
   /**
@@ -378,7 +424,10 @@ export class ChatService {
     await this.saveUserTurn(conversationId, turn);
   }
 
-  /** Idempotent by message id (NFR-REL-02). */
+  /**
+   * Idempotent by message id (NFR-REL-02). Going on without deciding declines what
+   * waits, but only once nothing can refuse the message any more.
+   */
   private async saveUserTurn(
     conversationId: string,
     turn: NewUserMessage,
@@ -394,8 +443,9 @@ export class ChatService {
         existing.seq,
       );
       if (answered) throw new ApiException(409, { code: 'CHAT_DUPLICATE' });
-      return; // stored, but never answered: answer it, do not store it twice
     }
+    await this.conversations.declineWaiting(conversationId);
+    if (existing) return; // never answered: answer it, do not store it twice
     await this.storing(() =>
       this.conversations.saveUserMessage(conversationId, turn),
     );
@@ -413,113 +463,6 @@ export class ChatService {
         throw new ApiException(404, { code: 'NOT_FOUND' });
       }
       throw err;
-    }
-  }
-
-  /**
-   * Streams the answer to `res`, persists the outcome and counts it before the
-   * client is told how it ended, so one that reacts to that (reload, next
-   * message, try again) always sees the stored state and a free lock.
-   */
-  private async answer(res: Response, turn: Turn): Promise<void> {
-    const abort = new AbortController();
-    const assistantId = randomUUID();
-    let finished = false;
-    let clientGone = false;
-
-    // The client may have hung up while we were saving / loading: treat it as a
-    // stop right here. No await until the listener is there, so none slips through.
-    if (hungUp(res)) abort.abort(CLIENT_STOP);
-    const onClose = () => {
-      if (!finished) abort.abort(CLIENT_STOP);
-    };
-    res.on('close', onClose);
-
-    let out!: ReadableStreamDefaultController<Part>;
-    const parts = new ReadableStream<Part>({
-      start(controller) {
-        out = controller;
-      },
-      cancel() {
-        clientGone = true;
-        if (!finished) abort.abort(CLIENT_STOP);
-      },
-    });
-    const emit = (part: Part) => {
-      if (clientGone) return;
-      try {
-        out.enqueue(part);
-      } catch {
-        clientGone = true;
-      }
-    };
-
-    pipeUIMessageStreamToResponse({
-      response: res,
-      stream: toUIMessageStream({
-        stream: parts,
-        // Reasoning is neither shown nor stored (spec 5.3).
-        sendReasoning: false,
-        generateMessageId: () => assistantId,
-        messageMetadata: ({ part }) =>
-          part.type === 'start' ? { modelId: turn.modelId } : undefined,
-        // Only the code leaves the server: no provider text, no key.
-        onError: (error) => answerErrorCode(error),
-        // Those of a tool are the text the model was given, as it is stored.
-        redactToolErrors: false,
-      }),
-    }).catch(() => undefined);
-
-    const { last, usage, ...ended } = await runAnswer(turn, {
-      abort,
-      timeouts: this.timeouts,
-      emit,
-      logger: this.logger,
-    });
-    await this.persist(turn, {
-      id: assistantId,
-      modelId: turn.modelId,
-      ...ended,
-    });
-    await this.usage.record({ ...turn, usage });
-
-    finished = true;
-    res.off('close', onClose);
-    turn.release();
-    if (last) emit(last);
-    try {
-      out.close();
-    } catch {
-      // the client hung up and the stream is already cancelled
-    }
-  }
-
-  /**
-   * Regenerate only swaps the old answer for one that is worth keeping
-   * (complete, waiting, or stopped with text); a failed or empty retry leaves the old
-   * row alone (spec 5.3, FR-06). Never throws: the client already has its answer.
-   */
-  private async persist(turn: Turn, msg: StoredAssistant): Promise<void> {
-    try {
-      if (!turn.regenerate) {
-        await this.conversations.saveAssistant(turn.conversationId, msg);
-      } else if (turn.replaceId) {
-        const keep =
-          msg.status === 'complete' ||
-          msg.status === 'waiting' ||
-          (msg.status === 'stopped' && msg.text.length > 0);
-        if (keep) {
-          await this.conversations.replaceLastAssistant(
-            turn.conversationId,
-            turn.replaceId,
-            msg,
-          );
-        }
-      } else if (msg.status !== 'error') {
-        await this.conversations.saveAssistant(turn.conversationId, msg);
-      }
-    } catch (err) {
-      logStoreFailure(this.logger, turn.conversationId, err);
     }
   }
 }

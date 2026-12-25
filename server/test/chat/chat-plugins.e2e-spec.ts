@@ -577,9 +577,11 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
     await ask().expect(200);
     const [old] = await answers();
     useModel(stepModel(useTool(), conclude('mới')));
-    await next({ trigger: 'regenerate-message', message: undefined }).expect(
-      200,
-    );
+    await next({
+      trigger: 'regenerate-message',
+      message: undefined,
+      answerId: old!.id,
+    }).expect(200);
     const rows = await answers();
     expect(rows).toHaveLength(1);
     expect(rows[0]!.id).not.toBe(old!.id);

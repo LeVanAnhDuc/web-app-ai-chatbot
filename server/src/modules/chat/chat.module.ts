@@ -7,6 +7,8 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { SkillsModule } from '../skills/skills.module.js';
 import { UsageModule } from '../usage/usage.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { AnswerService } from './answer.service.js';
+import { ChatApprovalService } from './chat-approval.service.js';
 import { ChatController } from './chat.controller.js';
 import { ChatService } from './chat.service.js';
 import { CompareService } from './compare.service.js';
@@ -23,6 +25,6 @@ import { CompareService } from './compare.service.js';
     UsersModule,
   ],
   controllers: [ChatController],
-  providers: [ChatService, CompareService],
+  providers: [AnswerService, ChatService, ChatApprovalService, CompareService],
 })
 export class ChatModule {}

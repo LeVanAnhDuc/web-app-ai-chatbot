@@ -8,6 +8,7 @@ import type { ProjectsService } from '../projects/projects.service.js';
 import type { SkillsService } from '../skills/skills.service.js';
 import type { UsageService } from '../usage/usage.service.js';
 import type { UsersService } from '../users/users.service.js';
+import type { AnswerService } from './answer.service.js';
 import type { ChatRequestDto } from './dto/chat-request.dto.js';
 import { ChatService } from './chat.service.js';
 
@@ -19,6 +20,7 @@ function serviceWhereSaveFails(code: string): ChatService {
     findOwned: vi.fn().mockResolvedValue({ id: 'c' }),
     findMessage: vi.fn().mockResolvedValue(null),
     pendingCompare: vi.fn().mockResolvedValue(null),
+    declineWaiting: vi.fn(),
     saveUserMessage: vi
       .fn()
       .mockRejectedValue(Object.assign(new Error('db'), { code })),
@@ -31,6 +33,7 @@ function serviceWhereSaveFails(code: string): ChatService {
     {} as ProjectsService,
     { assertWithinQuota: vi.fn() } as unknown as UsageService,
     { forTurn: vi.fn() } as unknown as PluginToolsService,
+    {} as AnswerService,
   );
 }
 

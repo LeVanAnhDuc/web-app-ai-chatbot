@@ -188,8 +188,7 @@ const toSkillCopy = (row: {
  * (`findOwned`, `list`, `rename`, `remove`, `loadPage`, `loadAround`,
  * `createWithFirstMessage`, `pickAnswer`, `setPlugin`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
- * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `saveAssistant`,
- * `replaceLastAssistant`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
+ * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
  * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`, `pluginsOff`,
  * `putAssistant`, `claimWaiting`, `declineWaiting`) are internal:
  * they trust that the caller has already proven ownership with `findOwned`.
@@ -511,16 +510,6 @@ export class ConversationsService {
     return 'replaced';
   }
 
-  async saveAssistant(
-    conversationId: string,
-    msg: StoredAssistant,
-  ): Promise<void> {
-    await this.prisma.$transaction([
-      this.insertAssistant(conversationId, msg),
-      this.touch(conversationId),
-    ]);
-  }
-
   /**
    * Two answers to one question, both or neither, waiting for the user to pick.
    * They are found by no search until then (invariant 22).
@@ -582,18 +571,6 @@ export class ConversationsService {
     });
     if (!now) return null; // the question was edited meanwhile
     return now.picked ? 'picked' : 'taken';
-  }
-
-  /**
-   * Regenerate: the old assistant row - both answers, when it was picked from a
-   * pair - is swapped for the new one atomically.
-   */
-  async replaceLastAssistant(
-    conversationId: string,
-    oldId: string,
-    msg: StoredAssistant,
-  ): Promise<void> {
-    await this.putAssistant(conversationId, msg, oldId);
   }
 
   /**
@@ -687,13 +664,22 @@ export class ConversationsService {
   async lastMessage(conversationId: string): Promise<{
     id: string;
     role: 'user' | 'assistant';
-    status: string;
+    status: AssistantMetadata['status'];
+    modelId: string | null;
+    parts: AnswerPart[];
   } | null> {
-    return this.prisma.message.findFirst({
+    const row = await this.prisma.message.findFirst({
       where: { conversationId, ...COUNTS },
       orderBy: { seq: 'desc' },
-      select: { id: true, role: true, status: true },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        modelId: true,
+        parts: true,
+      },
     });
+    return row && { ...row, parts: row.parts as unknown as AnswerPart[] };
   }
 
   /** The skill copy of the newest user message - the one being answered. */
@@ -775,10 +761,11 @@ export class ConversationsService {
     });
   }
 
+  /** One answer of a pair. */
   private insertAssistant(
     conversationId: string,
     msg: StoredAssistant,
-    compareId: string | null = null,
+    compareId: string,
   ) {
     return this.prisma.message.create({
       data: {
@@ -786,7 +773,7 @@ export class ConversationsService {
         id: msg.id,
         conversationId,
         compareId,
-        ...(compareId ? { searchText: '' } : {}),
+        searchText: '',
       },
     });
   }

@@ -78,7 +78,7 @@ describe.skipIf(!hasDb)('GET /api/search (e2e)', () => {
           text: texts[i]!,
         });
       } else {
-        await conversations.saveAssistant(id, {
+        await conversations.putAssistant(id, {
           id: `m${i}`,
           text: texts[i]!,
           modelId: 'gemini-x',
@@ -358,12 +358,16 @@ describe.skipIf(!hasDb)('GET /api/search (e2e)', () => {
 
   it('a regenerated answer is found by its new text only', async () => {
     const id = await seed('Hỏi', ['câu hỏi', 'phương án cũ']);
-    await conversations.replaceLastAssistant(id, 'm1', {
-      id: 'm2',
-      text: 'giải pháp mới',
-      modelId: 'gemini-x',
-      status: 'complete',
-    });
+    await conversations.putAssistant(
+      id,
+      {
+        id: 'm2',
+        text: 'giải pháp mới',
+        modelId: 'gemini-x',
+        status: 'complete',
+      },
+      'm1',
+    );
     expect((await search('phuong an')).items).toEqual([]);
     expect((await search('giai phap')).items).toMatchObject([
       { id, messageId: 'm2' },

@@ -123,15 +123,8 @@ export function recordTool(
   const open = parts[at] as DynamicToolUIPart;
   const part =
     event.type === 'tool-result'
-      ? settled(open, {
-          state: 'output-available',
-          output: storableJson(event.output ?? null) as unknown,
-        })
-      : endCall(
-          open,
-          storableJson(errorTextOf(event.error)),
-          event.error instanceof ToolFailure ? event.error.outcome : undefined,
-        );
+      ? finishCall(open, event.output)
+      : failCall(open, event.error);
   parts[at] = part;
   return part;
 }
@@ -160,12 +153,32 @@ export function endCall(
   return outcome ? withOutcome(ended, outcome) : ended;
 }
 
+/** The call with what the tool gave back. */
+export function finishCall(part: ToolPart, output: unknown): ToolPart {
+  return settled(part, {
+    state: 'output-available',
+    output: storableJson(output ?? null) as unknown,
+  });
+}
+
+/** The call with what the tool threw. */
+export function failCall(part: ToolPart, error: unknown): ToolPart {
+  return endCall(
+    part,
+    storableJson(errorTextOf(error)),
+    error instanceof ToolFailure ? error.outcome : undefined,
+  );
+}
+
+/** A call without a result: it waits, unless the answer is still being written. */
+export function isOpenCall(part: AnswerPart): part is ToolPart {
+  return isToolPart(part) && part.state === 'input-available';
+}
+
 /** The calls that wait, as the user having declined them. */
 export function declineOpen(parts: AnswerPart[]): AnswerPart[] {
   return parts.map((part) =>
-    isToolPart(part) && part.state === 'input-available'
-      ? endCall(part, DENIED, 'denied')
-      : part,
+    isOpenCall(part) ? endCall(part, DENIED, 'denied') : part,
   );
 }
 

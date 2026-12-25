@@ -182,7 +182,7 @@ describe.skipIf(!hasDb)('stored answer pairs (e2e)', () => {
   });
 
   it('unpicked answers take no room in the context limit and leave normal ones alone', async () => {
-    await svc.saveAssistant(conv, answer('a1', 'đáp'));
+    await svc.putAssistant(conv, answer('a1', 'đáp'));
     await svc.saveUserMessage(conv, { id: 'u2', text: 'hỏi hai' });
     await savePair();
     expect((await svc.loadContext(conv)).map((m) => m.id)).toEqual([
@@ -199,7 +199,7 @@ describe.skipIf(!hasDb)('stored answer pairs (e2e)', () => {
       compareId = await savePair();
       await svc.pickAnswer(userId, conv, compareId, 'r');
       await svc.saveUserMessage(conv, { id: 'u2', text: 'hỏi hai' });
-      await svc.saveAssistant(conv, answer('a2', 'đáp hai'));
+      await svc.putAssistant(conv, answer('a2', 'đáp hai'));
     });
 
     it.each([

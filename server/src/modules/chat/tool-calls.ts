@@ -14,8 +14,8 @@ import {
 import type { AnswerPart, ToolPart } from './answer-parts.js';
 
 /** Calls of one answer that reach an app; one step can ask for any number. */
-const TOOL_CALLS = 16;
-const OVER_LIMIT =
+export const TOOL_CALLS = 16;
+export const OVER_LIMIT =
   `The limit of ${TOOL_CALLS} tool calls in one answer was reached. ` +
   'Answer with what you have.';
 
@@ -58,7 +58,7 @@ interface Call {
 }
 
 /** Whether a settled call counts for the limit. */
-function reachedApp(part: AnswerPart): boolean {
+export function reachedApp(part: AnswerPart): boolean {
   if (!isToolPart(part)) return false;
   if (part.state === 'output-available') return true;
   if (part.state !== 'output-error') return false;

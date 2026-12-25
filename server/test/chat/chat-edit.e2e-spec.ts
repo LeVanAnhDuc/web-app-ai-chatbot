@@ -85,7 +85,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
       if (i > 1) {
         await svc.saveUserMessage(conv, { id: `u${i}`, text: `hỏi ${i}` });
       }
-      await svc.saveAssistant(conv, {
+      await svc.putAssistant(conv, {
         id: `a${i}`,
         text: `đáp ${i}`,
         modelId: MODEL,
@@ -245,7 +245,7 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     const conflict = { code: 'CONVERSATION_CHANGED' };
     const ask = (id: string) => svc.saveUserMessage(conv, { id, text: id });
     const answerOf = (id: string, status: 'complete' | 'stopped' | 'error') =>
-      svc.saveAssistant(conv, { id, text: 'dở', modelId: MODEL, status });
+      svc.putAssistant(conv, { id, text: 'dở', modelId: MODEL, status });
     const expectConflict = async (removes: string[]) => {
       const before = await ids();
       const res = await edit({ removes });
@@ -271,12 +271,16 @@ describe.skipIf(!hasDb)('POST /api/chat with replaceFrom (e2e)', () => {
     });
 
     it('409 when an answer was regenerated elsewhere', async () => {
-      await svc.replaceLastAssistant(conv, 'a3', {
-        id: 'a3b',
-        text: 'đáp khác',
-        modelId: MODEL,
-        status: 'complete',
-      });
+      await svc.putAssistant(
+        conv,
+        {
+          id: 'a3b',
+          text: 'đáp khác',
+          modelId: MODEL,
+          status: 'complete',
+        },
+        'a3',
+      );
       await expectConflict(LATER);
     });
 

@@ -49,7 +49,7 @@ describe.skipIf(!hasDb)('GET /api/conversations/:id (e2e)', () => {
       },
     });
     await svc.saveUserMessage(CONV, { id: 'u1', text: 'hello' });
-    await svc.saveAssistant(CONV, {
+    await svc.putAssistant(CONV, {
       id: 'a1',
       text: 'hi there',
       modelId: 'm',
