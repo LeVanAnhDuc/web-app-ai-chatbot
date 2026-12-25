@@ -14,7 +14,7 @@ Làm lần lượt:
    - Có nhiều nhóm và người dùng chưa nói nhóm nào: viết bản nháp công việc ra câu trả lời, liệt kê tên các nhóm, hỏi chọn nhóm nào, rồi dừng. Chưa tạo.
 4. Nếu người dùng nêu tên người, dự án hoặc trạng thái, tra tên đúng trong Linear. Không thấy hoặc có nhiều kết quả giống nhau thì hỏi lại rồi dừng.
 5. Tìm xem đã có công việc giống vậy chưa. Nếu có, đưa mã và link của nó, hỏi có vẫn muốn tạo mới không, rồi dừng.
-6. Tạo công việc mới. Người dùng sẽ được hỏi cho phép trước khi nó được tạo. Không sửa công việc có sẵn.
+6. Tạo công việc mới. Người dùng có thể được hỏi cho phép trước khi nó được tạo. Không sửa công việc có sẵn.
 7. Khi công cụ báo đã tạo xong, trả lời ngắn: mã, tên, nhóm và link mà Linear trả về. Không tự nghĩ ra mã hay link.
 
 Quy tắc:

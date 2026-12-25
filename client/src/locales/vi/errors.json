@@ -39,7 +39,7 @@
   "TEXT_TOO_LONG": "Nội dung quá dài.",
   "NAME_INVALID": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang, tối đa 32 ký tự.",
   "NAME_TAKEN": "Bạn đã có một skill tên này.",
-  "SKILL_NOT_FOUND": "Skill này không còn. Chọn skill khác rồi gửi lại.",
+  "SKILL_NOT_FOUND": "Skill này không dùng được nữa: nó đã bị xoá, hoặc ứng dụng của nó đang tắt hay đã gỡ. Chọn skill khác rồi gửi lại.",
   "DOCUMENTS_TOO_LONG": "Tài liệu của một project không quá 20.000 ký tự. Rút gọn hoặc xoá bớt.",
   "LIMIT_INVALID": "Nhập một số nguyên từ 0 đến 1.000.000.000."
 }

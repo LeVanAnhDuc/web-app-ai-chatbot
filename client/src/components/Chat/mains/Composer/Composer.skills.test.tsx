@@ -517,6 +517,47 @@ describe('Composer skills of apps', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('an own skill that is highlighted stays so when the apps arrive', async () => {
+    let answer!: (value: unknown) => void;
+    apiFetch.mockImplementation((path: string) =>
+      path === '/plugins'
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve({ skills }),
+    );
+    const { box, user } = setup();
+    await open(user, box);
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toHaveTextContent('/tomtat');
+    await act(async () => answer({ plugins }));
+    await appOption();
+    expect(active()).toHaveTextContent('/tomtat');
+    await user.keyboard('{Enter}');
+    expect(chip('tomtat')).toBeInTheDocument();
+  });
+
+  it('with the apps failed, Enter sends a text that is no skill; the arrows reach the retry', async () => {
+    failApps();
+    const { box, user, onSend } = setup();
+    await user.type(box, '/help');
+    await screen.findByRole('option', { name: messages.skills.retry });
+    // Nothing is highlighted, so nothing says that Enter would pick it.
+    expect(screen.queryByRole('option', { selected: true })).toBeNull();
+    expect(box).not.toHaveAttribute('aria-activedescendant');
+    await user.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledWith('/help', null);
+    expect(box).toHaveValue('');
+
+    await user.type(box, '/help');
+    await user.keyboard('{ArrowUp}');
+    expect(active()).toHaveTextContent(messages.skills.createNew);
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toHaveTextContent(messages.skills.retry);
+    apiFetch.mockClear();
+    await user.keyboard('{Enter}');
+    expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(['/plugins']);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
   it('while comparing: neither offered nor asked for', async () => {
     const { box, user } = setup({ comparing: true });
     await open(user, box);

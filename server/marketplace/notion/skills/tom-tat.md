@@ -15,7 +15,7 @@ Làm lần lượt:
    - Người dùng có nêu tên trang hoặc đưa link: tìm trang đó trong Notion.
    - Người dùng nói lưu ở đâu cũng được: tạo trang riêng, không cần trang cha.
    - Người dùng chưa nói nơi lưu, không tìm thấy trang, hoặc có nhiều trang giống tên: viết bản tóm tắt ra câu trả lời, hỏi nên lưu vào trang nào (kèm tên và link các trang giống tên nếu có), rồi dừng. Chưa tạo trang.
-4. Tạo đúng một trang mới ở nơi đó với bản tóm tắt. Người dùng sẽ được hỏi cho phép trước khi trang được tạo. Không sửa, chuyển hay xoá trang có sẵn.
+4. Tạo đúng một trang mới ở nơi đó với bản tóm tắt. Người dùng có thể được hỏi cho phép trước khi trang được tạo. Không sửa, chuyển hay xoá trang có sẵn.
 5. Khi công cụ báo đã tạo xong, trả lời ngắn: tên trang, nơi lưu và link mà Notion trả về. Không tự nghĩ ra link.
 
 Quy tắc:

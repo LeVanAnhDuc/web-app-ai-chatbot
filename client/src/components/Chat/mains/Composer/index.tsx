@@ -148,10 +148,16 @@ export function Composer({
     if (failed) options.push({ kind: 'retry' });
     if (failed !== 'own') options.push({ kind: 'create' });
   }
-  const activeIndex = Math.max(
-    0,
-    options.findIndex((o) => optionKey(o) === active),
-  );
+  // Nothing matches and only the apps could not be asked: most likely ordinary text, so Enter
+  // sends it. No row is active until the arrows or the pointer choose one.
+  const noneActive =
+    active === null && found.length === 0 && query !== '' && failed === 'apps' && !loading;
+  const activeIndex = noneActive
+    ? -1
+    : Math.max(
+        0,
+        options.findIndex((o) => optionKey(o) === active),
+      );
   const listId = useId();
 
   /**
@@ -227,7 +233,9 @@ export function Composer({
     } else if (e.key === 'ArrowDown' && count > 0) {
       setActive(optionKey(options[(activeIndex + 1) % count]));
     } else if (e.key === 'ArrowUp' && count > 0) {
-      setActive(optionKey(options[(activeIndex - 1 + count) % count]));
+      setActive(optionKey(options[activeIndex > 0 ? activeIndex - 1 : count - 1]));
+    } else if (noneActive) {
+      return false;
     } else if ((e.key === 'Enter' || (e.key === 'Tab' && count > 0)) && !e.shiftKey) {
       // Still loading: Enter does nothing rather than send a half-typed command.
       if (count > 0) pick(options[activeIndex]);
@@ -339,7 +347,7 @@ export function Composer({
               'aria-autocomplete': 'list',
               'aria-controls': listId,
               'aria-activedescendant':
-                options.length > 0 ? optionId(listId, activeIndex) : undefined,
+                activeIndex < 0 || options.length === 0 ? undefined : optionId(listId, activeIndex),
             })}
             style={{ maxHeight: MAX_HEIGHT_PX }}
             className="min-h-11 w-full min-w-0 resize-none sm:w-auto sm:flex-1 overflow-y-auto bg-transparent px-1 py-[9px] leading-[26px] outline-none read-only:cursor-not-allowed"
