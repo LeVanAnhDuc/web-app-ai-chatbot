@@ -1,0 +1,31 @@
+{
+  "id": "notion",
+  "name": "Notion",
+  "description": "Tìm, đọc và soạn trang trong không gian làm việc Notion của bạn.",
+  "about": "AI tìm và đọc trang, bình luận trong Notion của bạn, và khi bạn cho phép thì tạo, sửa, chuyển hoặc bỏ trang vào thùng rác. Nội dung cần tìm và nội dung cần ghi được gửi tới Notion.",
+  "url": "https://mcp.notion.com/mcp",
+  "auth": "oauth",
+  "authOrigins": ["https://mcp.notion.com"],
+  "tools": [
+    { "name": "notion-search", "label": "Tìm trang", "access": "read" },
+    { "name": "notion-fetch", "label": "Đọc trang", "access": "read" },
+    {
+      "name": "notion-get-comments",
+      "label": "Đọc bình luận",
+      "access": "read"
+    },
+    { "name": "notion-create-pages", "label": "Tạo trang", "access": "write" },
+    { "name": "notion-update-page", "label": "Sửa trang", "access": "write" },
+    { "name": "notion-move-pages", "label": "Chuyển trang", "access": "write" },
+    {
+      "name": "notion-create-comment",
+      "label": "Viết bình luận",
+      "access": "write"
+    },
+    {
+      "name": "notion-delete-pages",
+      "label": "Chuyển vào thùng rác",
+      "access": "delete"
+    }
+  ]
+}

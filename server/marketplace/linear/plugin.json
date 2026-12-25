@@ -1,0 +1,28 @@
+{
+  "id": "linear",
+  "name": "Linear",
+  "description": "Tra cứu và cập nhật công việc trên Linear.",
+  "about": "AI tìm và đọc công việc, dự án, nhóm và thành viên trong Linear của bạn, và khi bạn cho phép thì tạo hoặc sửa công việc, viết bình luận. Nội dung cần tìm và nội dung cần ghi được gửi tới Linear.",
+  "url": "https://mcp.linear.app/mcp",
+  "auth": "oauth",
+  "authOrigins": ["https://mcp.linear.app"],
+  "tools": [
+    { "name": "list_issues", "label": "Tìm công việc", "access": "read" },
+    { "name": "get_issue", "label": "Đọc công việc", "access": "read" },
+    { "name": "list_comments", "label": "Đọc bình luận", "access": "read" },
+    { "name": "list_projects", "label": "Xem dự án", "access": "read" },
+    { "name": "list_teams", "label": "Xem nhóm", "access": "read" },
+    {
+      "name": "list_issue_statuses",
+      "label": "Xem trạng thái",
+      "access": "read"
+    },
+    { "name": "list_users", "label": "Xem thành viên", "access": "read" },
+    {
+      "name": "save_issue",
+      "label": "Tạo hoặc sửa công việc",
+      "access": "write"
+    },
+    { "name": "save_comment", "label": "Viết bình luận", "access": "write" }
+  ]
+}
