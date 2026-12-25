@@ -33,11 +33,18 @@ function setup() {
     (where.secret === undefined || where.secret === store.secret);
   const db = {
     $transaction: (run: (tx: unknown) => unknown) => run(db),
-    $queryRaw: vi.fn(async (sql: TemplateStringsArray) =>
-      sql.join('').includes('DELETE')
-        ? [{ pluginId: ID, secret: store.flow, catalogId: pkg.id }]
-        : [{ id: ID }],
-    ),
+    $queryRaw: async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('DELETE FROM "PluginAuthFlow"')) {
+        return [{ pluginId: ID, secret: store.flow, catalogId: pkg.id }];
+      }
+      if (text.includes('DELETE FROM "PluginCredential"')) {
+        const { secret } = store;
+        store.secret = null;
+        return secret === null ? [] : [{ secret }];
+      }
+      return [{ id: ID }];
+    },
     userPlugin: {
       updateMany: async ({ data }: { data: { status: string } }) => {
         store.status = data.status;
@@ -62,8 +69,8 @@ function setup() {
         store.secret = null;
         return { count: 1 };
       },
-      upsert: async ({ create }: { create: { secret: string } }) => {
-        store.secret = create.secret;
+      create: async ({ data }: { data: { secret: string } }) => {
+        store.secret = data.secret;
       },
     },
   };
@@ -204,9 +211,11 @@ describe('PluginAuthService.accessToken', () => {
     await t.login();
     const old = await t.service.accessToken(ID, pkg);
     let release!: () => void;
-    auth.refreshHeld = new Promise((resolve) => (release = resolve));
+    auth.held = new Promise((resolve) => (release = resolve));
     const running = t.service.accessToken(ID, pkg, old);
     await vi.waitFor(() => expect(auth.calls.refresh).toBe(1));
+    // Holds only the refresh, not the login that overtakes it.
+    auth.held = null;
     await t.login();
     const { secret } = t.store;
     release();

@@ -30,8 +30,10 @@ export interface FakeAuthServer {
   metadata: Record<string, unknown>;
   exchange: Forced | null;
   refresh: Forced | null;
-  /** A refresh is answered after this. */
-  refreshHeld: Promise<void> | null;
+  /** The answer of an exchange or a refresh is made at once and sent after this. */
+  held: Promise<void> | null;
+  /** New clients get a secret and have to show it. */
+  confidential: boolean;
   revokeHangs: boolean;
   /** Whether an app should take this access token. */
   accepts(token: string | undefined): boolean;
@@ -55,6 +57,7 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
   const codes = new Map<string, URLSearchParams>();
   const access = new Set<string>();
   const refreshTokens = new Set<string>();
+  const clientSecrets = new Map<string, string>();
 
   const secret = () => {
     const value = randomBytes(24).toString('base64url');
@@ -71,6 +74,11 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
       expires_in: fake.expiresIn,
     });
   };
+
+  /** Whether a confidential client shows its secret; a public one has none. */
+  const isClient = (form: URLSearchParams) =>
+    clientSecrets.get(form.get('client_id')!) ===
+    (form.get('client_secret') ?? undefined);
 
   function authorize(query: URLSearchParams): string {
     const target = new URL(query.get('redirect_uri')!);
@@ -96,7 +104,8 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
     const asked = codes.get(form.get('code')!);
     codes.delete(form.get('code')!);
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    return asked?.get('code_challenge') === challenge &&
+    return isClient(form) &&
+      asked?.get('code_challenge') === challenge &&
       asked.get('client_id') === form.get('client_id') &&
       asked.get('redirect_uri') === form.get('redirect_uri')
       ? issue()
@@ -129,7 +138,9 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
           response_types_supported: ['code'],
           grant_types_supported: ['authorization_code', 'refresh_token'],
           code_challenge_methods_supported: ['S256'],
-          token_endpoint_auth_methods_supported: ['none'],
+          token_endpoint_auth_methods_supported: [
+            fake.confidential ? 'client_secret_post' : 'none',
+          ],
           ...fake.metadata,
         }),
       );
@@ -139,24 +150,33 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
       fake.registrations.push({ ...client });
       const client_id = `client-${clients.size + 1}`;
       clients.set(client_id, client.redirect_uris);
-      send(json({ ...client, client_id }, 201));
+      if (!fake.confidential) return send(json({ ...client, client_id }, 201));
+      const client_secret = secret();
+      clientSecrets.set(client_id, client_secret);
+      send(json({ ...client, client_id, client_secret }, 201));
     } else if (url.pathname === '/authorize') {
       res.writeHead(302, { location: authorize(url.searchParams) }).end();
     } else if (url.pathname === '/token') {
       const form = new URLSearchParams(body);
       if (form.get('grant_type') === 'refresh_token') {
         fake.calls.refresh += 1;
-        await fake.refreshHeld;
         if (fake.refresh) return send(fake.refresh);
+        if (!isClient(form)) return send(oauthError('invalid_client', 401));
         // Each one works once.
         const known = refreshTokens.delete(form.get('refresh_token')!);
-        return send(known ? issue() : oauthError('invalid_grant'));
+        const answer = known ? issue() : oauthError('invalid_grant');
+        await fake.held;
+        return send(answer);
       }
       fake.calls.exchange += 1;
-      send(fake.exchange ?? exchange(form));
+      const answer = fake.exchange ?? exchange(form);
+      await fake.held;
+      send(answer);
     } else if (url.pathname === '/revoke') {
       fake.calls.revoke += 1;
-      const form = Object.fromEntries(new URLSearchParams(body));
+      const asked = new URLSearchParams(body);
+      if (!isClient(asked)) return send(oauthError('invalid_client', 401));
+      const form = Object.fromEntries(asked);
       fake.revocations.push(form);
       if (fake.revokeHangs) return;
       access.delete(form.token!);
@@ -182,7 +202,8 @@ export async function startFakeAuthServer(): Promise<FakeAuthServer> {
     metadata: {},
     exchange: null,
     refresh: null,
-    refreshHeld: null,
+    held: null,
+    confidential: false,
     revokeHangs: false,
     accepts: (token) => token !== undefined && access.has(token),
     dropAccessTokens: () => access.clear(),

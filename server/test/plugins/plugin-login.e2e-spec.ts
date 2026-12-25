@@ -20,6 +20,8 @@ import { PrismaService } from '../../src/infrastructure/database/prisma.service.
 import type { PluginPackage } from '../../src/modules/plugins/package-loader.js';
 import { PackagesService } from '../../src/modules/plugins/packages.service.js';
 import { PluginAuthService } from '../../src/modules/plugins/plugin-auth.service.js';
+import type { AppLogin } from '../../src/modules/plugins/oauth-provider.js';
+import { SecretBox } from '../../src/modules/plugins/secret-box.js';
 import { PluginToolsService } from '../../src/modules/plugins/plugin-tools.service.js';
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
@@ -113,6 +115,24 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
       { toolCallId: 'c1', messages: [], context: {} },
     ) as Promise<string>;
   };
+  /** A login the fake server never gave, as it would be stored. */
+  const sealed = (id: string, name: string) => {
+    const login: AppLogin = {
+      client: { client_id: 'client-1', authorization_server: auth.url },
+      tokens: { access_token: name, token_type: 'bearer' },
+      expiresAt: null,
+    };
+    return app.get(SecretBox).seal(id, login);
+  };
+  /** Until another transaction waits for a lock that is held here. */
+  const someoneWaits = () =>
+    vi.waitFor(async () => {
+      const waiting = await prisma.$queryRaw<unknown[]>`
+        SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      expect(waiting.length).toBeGreaterThan(0);
+    });
+  const revoked = () => auth.revocations.map((form) => form.token);
   const token = (id: string, rejected?: string) =>
     app.get(PluginAuthService).accessToken(id, pkg(), rejected);
 
@@ -358,6 +378,12 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
         },
       ],
       [
+        'a login page that is no web page',
+        () => {
+          auth.metadata = { authorization_endpoint: `blob:${auth.url}/x` };
+        },
+      ],
+      [
         'the registration',
         () => {
           auth.metadata = {
@@ -521,6 +547,71 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
       expect((await disconnect(id)).status).toBe(204);
     });
 
+    it('shows the secret of a confidential client, to the app only', async () => {
+      auth.confidential = true;
+      const id = await connected();
+      await token(id, await token(id));
+      expect(auth.calls.refresh).toBe(1);
+      const access = await token(id);
+      expect((await disconnect(id)).status).toBe(204);
+      await vi.waitFor(() => expect(auth.revocations).toHaveLength(2));
+      expect(auth.revocations[0]!.client_secret).toEqual(expect.any(String));
+      expect(auth.accepts(access)).toBe(false);
+    });
+
+    it('revokes the token of a refresh that ends at the same moment', async () => {
+      const id = await connected();
+      let running!: Promise<unknown>;
+      await prisma.$transaction(async (tx) => {
+        await tx.pluginCredential.update({
+          where: { pluginId: id },
+          data: { secret: sealed(id, 'refreshed') },
+        });
+        running = disconnect(id);
+        await someoneWaits();
+      });
+      await running;
+      await vi.waitFor(() => expect(revoked()).toEqual(['refreshed']));
+      expect((await row(id)).credential).toBeNull();
+    });
+
+    it('cancels a login that was started', async () => {
+      const id = await connected();
+      const { body } = await send('post', `/${id}/connect`);
+      const params = await auth.visit(body.authorizationUrl);
+      await disconnect(id);
+      expect(await prisma.pluginAuthFlow.count()).toBe(0);
+      expect((await callback(params)).body).toEqual({
+        code: 'PLUGIN_AUTH_EXPIRED',
+      });
+      expect(auth.calls.exchange).toBe(1);
+    });
+
+    it('cancels a login whose code is being exchanged', async () => {
+      const { plugin, authorizationUrl } = await install();
+      const params = await auth.visit(authorizationUrl);
+      let release!: () => void;
+      auth.held = new Promise((resolve) => (release = resolve));
+      const running = callback(params);
+      await vi.waitFor(() => expect(auth.calls.exchange).toBe(1));
+      await disconnect(plugin.id);
+      release();
+      expect((await running).body).toEqual({
+        pluginId: plugin.id,
+        result: 'failed',
+      });
+      expect(await row(plugin.id)).toMatchObject({
+        status: 'needs_auth',
+        credential: null,
+      });
+      await vi.waitFor(() => expect(auth.revocations).toHaveLength(2));
+      // A login started after that is a new decision.
+      auth.held = null;
+      const again = await install(200);
+      const res = await callback(await auth.visit(again.authorizationUrl));
+      expect(res.body.result).toBe('connected');
+    });
+
     it('does not wait for an app that hangs', async () => {
       const id = await connected();
       auth.revokeHangs = true;
@@ -546,7 +637,7 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
       const id = await connected();
       const old = await token(id);
       let release!: () => void;
-      auth.refreshHeld = new Promise((resolve) => (release = resolve));
+      auth.held = new Promise((resolve) => (release = resolve));
       const outcome = expect(token(id, old)).rejects.toMatchObject({
         code: 'NEEDS_AUTH',
       });
@@ -583,6 +674,30 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
       expect(await prisma.userPlugin.count()).toBe(0);
       await vi.waitFor(() => expect(auth.calls.revoke).toBe(2));
     });
+
+    it('revokes a login that was finished while the app was removed', async () => {
+      const { plugin } = await install();
+      const pluginId = plugin.id;
+      let running!: Promise<{ status: number }>;
+      await prisma.$transaction(async (tx) => {
+        await tx.userPlugin.update({
+          where: { id: pluginId },
+          data: { status: 'ready' },
+        });
+        await tx.pluginCredential.create({
+          data: {
+            pluginId,
+            secret: sealed(pluginId, 'late'),
+            connectedAt: new Date(),
+          },
+        });
+        running = send('delete', `/${pluginId}`);
+        await someoneWaits();
+      });
+      expect((await running).status).toBe(204);
+      expect(await prisma.userPlugin.count()).toBe(0);
+      await vi.waitFor(() => expect(revoked()).toEqual(['late']));
+    });
   });
 
   describe('connecting again', () => {
@@ -600,7 +715,12 @@ describe.skipIf(!hasDb)('logging in to an app (e2e)', () => {
       expect(await token(id)).toBe(old);
       const res = await callback(await auth.visit(url));
       expect(res.body.result).toBe('connected');
-      expect(await token(id)).not.toBe(old);
+      const now = await token(id);
+      expect(now).not.toBe(old);
+      // Only the login it replaced is revoked.
+      await vi.waitFor(() => expect(auth.revocations).toHaveLength(2));
+      expect(revoked()).toContain(old);
+      expect(auth.accepts(now)).toBe(true);
     });
 
     it.each(['deny', 'fail'] as const)(

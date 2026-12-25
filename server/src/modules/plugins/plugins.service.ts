@@ -204,7 +204,7 @@ export class PluginsService {
     if (!row) return false;
     const pkg = this.packageOf(row);
     // Without its package nobody knows where a login may be revoked.
-    if (pkg && row.credential) await this.auth.disconnect(id, pkg);
+    if (pkg) return this.auth.uninstall(id, pkg);
     const { count } = await this.prisma.userPlugin.deleteMany({
       where: { id, userId },
     });

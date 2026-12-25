@@ -1,7 +1,7 @@
 import { createGuardedFetch } from 'guarded-fetch';
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+export const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /**
  * The only way the server calls an app (docs/specs/plugins/design.md §5,

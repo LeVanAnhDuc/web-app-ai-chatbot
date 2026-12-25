@@ -58,6 +58,11 @@ export class PluginAuthService {
    * again can end the whole login.
    */
   private readonly refreshing = new Map<string, Promise<string>>();
+  /**
+   * For every `finish` that runs, the apps disconnected since it began: its flow is
+   * already gone from the database, so nothing there can cancel it.
+   */
+  private readonly finishing = new Set<Set<string>>();
 
   constructor(
     @Inject(ENV) env: Env,
@@ -136,29 +141,13 @@ export class PluginAuthService {
     userId: string,
     input: { state: string; code?: string; iss?: string; error?: string },
   ): Promise<AuthCallbackResult> {
-    // One statement: a flow is used once, and that of someone else stays theirs.
-    // The time is a parameter, not now(): Prisma sends dates without a zone, so they
-    // only compare with one it sent too when the database is not set to UTC.
-    const [flow] = await this.prisma.$queryRaw<
-      { pluginId: string; secret: string; catalogId: string | null }[]
-    >`
-      DELETE FROM "PluginAuthFlow" f USING "UserPlugin" p
-      WHERE f."stateHash" = ${sha256(input.state)}
-        AND f."expiresAt" > ${new Date()}::timestamptz
-        AND p.id = f."pluginId"
-        AND p."userId" = ${userId}::uuid
-      RETURNING f."pluginId", f.secret, p."catalogId"`;
-    if (!flow) throw new ApiException(400, { code: 'PLUGIN_AUTH_EXPIRED' });
-
-    const { pluginId } = flow;
-    if (input.error === 'access_denied') return { pluginId, result: 'denied' };
-    const pkg = flow.catalogId ? this.packages.find(flow.catalogId) : null;
-    const pending = this.box.open<PendingLogin>(pluginId, flow.secret);
-    if (!pkg || !pending) return { pluginId, result: 'failed' };
-
-    const failure = await this.connect(pluginId, pkg, pending, input);
-    if (failure) this.logFailure('Login', pkg, failure);
-    return { pluginId, result: failure ? 'failed' : 'connected' };
+    const disconnected = new Set<string>();
+    this.finishing.add(disconnected);
+    try {
+      return await this.finishFlow(userId, input, disconnected);
+    } finally {
+      this.finishing.delete(disconnected);
+    }
   }
 
   /**
@@ -185,22 +174,68 @@ export class PluginAuthService {
     return started;
   }
 
-  /** Forgets the token, then revokes it in the background. */
+  /** Forgets the token and every login in progress, then revokes in the background. */
   async disconnect(pluginId: string, pkg: PluginPackage): Promise<void> {
     const secret = await this.prisma.$transaction(async (tx) => {
       await lockApp(tx, pluginId);
-      const stored = await tx.pluginCredential.findUnique({
-        where: { pluginId },
-      });
-      await tx.pluginCredential.deleteMany({ where: { pluginId } });
+      // With the lock held, so a login is either stored by now or not at all.
+      for (const disconnected of this.finishing) disconnected.add(pluginId);
+      await tx.pluginAuthFlow.deleteMany({ where: { pluginId } });
       await tx.userPlugin.updateMany({
         where: { id: pluginId },
         data: { status: 'needs_auth' },
       });
-      return stored?.secret;
+      return takeSecret(tx, pluginId);
     });
-    const login = secret && this.box.open<AppLogin>(pluginId, secret);
-    if (login) this.revoke(pkg, login);
+    this.revokeSealed(pluginId, pkg, secret);
+  }
+
+  /** Deletes the app with its login, then revokes that. False when it was gone. */
+  async uninstall(pluginId: string, pkg: PluginPackage): Promise<boolean> {
+    const { removed, secret } = await this.prisma.$transaction(async (tx) => {
+      const found = await lockApp(tx, pluginId);
+      const taken = await takeSecret(tx, pluginId);
+      await tx.userPlugin.deleteMany({ where: { id: pluginId } });
+      return { removed: found, secret: taken };
+    });
+    this.revokeSealed(pluginId, pkg, secret);
+    return removed;
+  }
+
+  private async finishFlow(
+    userId: string,
+    input: { state: string; code?: string; iss?: string; error?: string },
+    disconnected: ReadonlySet<string>,
+  ): Promise<AuthCallbackResult> {
+    // One statement: a flow is used once, and that of someone else stays theirs.
+    // The time is a parameter, not now(): Prisma sends dates without a zone, so they
+    // only compare with one it sent too when the database is not set to UTC.
+    const [flow] = await this.prisma.$queryRaw<
+      { pluginId: string; secret: string; catalogId: string | null }[]
+    >`
+      DELETE FROM "PluginAuthFlow" f USING "UserPlugin" p
+      WHERE f."stateHash" = ${sha256(input.state)}
+        AND f."expiresAt" > ${new Date()}::timestamptz
+        AND p.id = f."pluginId"
+        AND p."userId" = ${userId}::uuid
+      RETURNING f."pluginId", f.secret, p."catalogId"`;
+    if (!flow) throw new ApiException(400, { code: 'PLUGIN_AUTH_EXPIRED' });
+
+    const { pluginId } = flow;
+    if (input.error === 'access_denied') return { pluginId, result: 'denied' };
+    const pkg = flow.catalogId ? this.packages.find(flow.catalogId) : null;
+    const pending = this.box.open<PendingLogin>(pluginId, flow.secret);
+    if (!pkg || !pending) return { pluginId, result: 'failed' };
+
+    const failure = await this.connect(
+      pluginId,
+      pkg,
+      pending,
+      input,
+      disconnected,
+    );
+    if (failure) this.logFailure('Login', pkg, failure);
+    return { pluginId, result: failure ? 'failed' : 'connected' };
   }
 
   /** Exchanges the code and stores what it gave. Undefined when it went well. */
@@ -209,6 +244,7 @@ export class PluginAuthService {
     pkg: PluginPackage,
     pending: PendingLogin,
     { code, iss, error }: { code?: string; iss?: string; error?: string },
+    disconnected: ReadonlySet<string>,
   ): Promise<string | undefined> {
     if (error !== undefined || !code) return 'REFUSED';
     const provider = new FinishProvider(
@@ -229,6 +265,7 @@ export class PluginAuthService {
     const login = provider.login!;
 
     let stored = false;
+    let replaced: string | undefined;
     try {
       const tools = await fetchTools(this.mcp, pkg, {
         url: pkg.url,
@@ -243,10 +280,10 @@ export class PluginAuthService {
       const connectedAt = new Date();
       stored = await this.prisma.$transaction(async (tx) => {
         if (!(await lockApp(tx, pluginId))) return false;
-        await tx.pluginCredential.upsert({
-          where: { pluginId },
-          create: { pluginId, secret, connectedAt },
-          update: { secret, connectedAt },
+        if (disconnected.has(pluginId)) return false;
+        replaced = await takeSecret(tx, pluginId);
+        await tx.pluginCredential.create({
+          data: { pluginId, secret, connectedAt },
         });
         await tx.userPlugin.updateMany({
           where: { id: pluginId },
@@ -258,7 +295,9 @@ export class PluginAuthService {
         });
         return true;
       });
-      return stored ? undefined : 'REMOVED';
+      if (!stored) return 'CANCELLED';
+      this.revokeSealed(pluginId, pkg, replaced);
+      return undefined;
     } finally {
       if (!stored) this.revoke(pkg, login);
     }
@@ -361,6 +400,15 @@ export class PluginAuthService {
     });
   }
 
+  private revokeSealed(
+    pluginId: string,
+    pkg: PluginPackage,
+    secret: string | undefined,
+  ): void {
+    const login = secret && this.box.open<AppLogin>(pluginId, secret);
+    if (login) this.revoke(pkg, login);
+  }
+
   /** In the background, when the app has a way to do it. */
   private revoke(pkg: PluginPackage, { client, tokens }: AppLogin): void {
     const send = this.fetchFor(pkg, AbortSignal.timeout(REVOKE_MS));
@@ -419,6 +467,20 @@ async function lockApp(
     unknown[]
   >`SELECT id FROM "UserPlugin" WHERE id = ${id}::uuid FOR UPDATE`;
   return rows.length > 0;
+}
+
+/**
+ * Deletes the stored login and gives its secret. One statement: a refresh that is
+ * storing a new token is waited for, and that token is the one returned.
+ */
+async function takeSecret(
+  tx: Prisma.TransactionClient,
+  pluginId: string,
+): Promise<string | undefined> {
+  const rows = await tx.$queryRaw<{ secret: string }[]>`
+    DELETE FROM "PluginCredential" WHERE "pluginId" = ${pluginId}::uuid
+    RETURNING secret`;
+  return rows[0]?.secret;
 }
 
 function isUsable(login: AppLogin, rejected: string | undefined): boolean {

@@ -457,6 +457,59 @@ describe('McpClientService with a login', () => {
     expect(sentCalls()).toHaveLength(1);
   });
 
+  // The library awaits it while connecting, and fails when it is refused.
+  it('asks for a new token when only notifications/initialized is refused', async () => {
+    protect('t2', 'notifications/initialized');
+    const token = tokens('t1', 't2');
+
+    await expect(run(token)).resolves.toBe('found');
+    expect(token.mock.calls).toEqual([[], ['t1']]);
+    expect(sentCalls()).toHaveLength(1);
+  });
+
+  it('is not misled by background requests that are refused', async () => {
+    // A GET for events and the DELETE of the session get 401, the call fails.
+    const url = await listen((req, res) => {
+      if (req.method !== 'POST') {
+        res.writeHead(401).end();
+        return;
+      }
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        const { id, method } = JSON.parse(body) as {
+          id?: number;
+          method: string;
+        };
+        if (id === undefined) res.writeHead(202).end();
+        else if (method === 'initialize') {
+          res.setHeader('mcp-session-id', 's1');
+          const serverInfo = { name: 'rpc', version: '1.0.0' };
+          const capabilities = { tools: {} };
+          const protocolVersion = '2025-06-18';
+          reply(res, {
+            id,
+            result: { protocolVersion, capabilities, serverInfo },
+          });
+        } else if (method === 'tools/call') {
+          setTimeout(() => res.writeHead(503).end(), 100);
+        } else {
+          const error = { code: -32601, message: 'Method not found' };
+          reply(res, { id, error });
+        }
+      });
+    });
+
+    await expect(
+      service().callTool(
+        { url, token: tokens('t1', 't2') },
+        'search',
+        {},
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ code: 'UNREACHABLE', sent: true });
+  });
+
   it('gives NEEDS_AUTH when the new token is refused too', async () => {
     protect('other');
     const token = tokens('t1', 't2');

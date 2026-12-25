@@ -205,14 +205,13 @@ function callingOnce(send: typeof fetch) {
     fetch: typeof fetch;
     refused?: PluginCallError;
     sent: boolean;
-    /** The answer to the last request was a 401. */
+    /** The answer to the last message of `awaitedIn` was a 401. */
     unauthorized: boolean;
   } = {
     sent: false,
     unauthorized: false,
     fetch: async (input, init) => {
-      // Notifications and the end of a session run beside the requests.
-      const message = requestIn(init?.body);
+      const message = awaitedIn(init?.body);
       if (!message) return send(input, init);
       if (message.method === 'tools/call') {
         if (once.sent) {
@@ -233,12 +232,18 @@ function callingOnce(send: typeof fetch) {
   return once;
 }
 
-/** The JSON-RPC request in a body; undefined for a notification or no body. */
-function requestIn(body: unknown): { method: string } | undefined {
+/**
+ * The message in a body when the library waits for its answer, one after the other:
+ * a request, or the notification that ends the handshake. Undefined for the rest,
+ * which runs beside them.
+ */
+function awaitedIn(body: unknown): { method: string } | undefined {
   if (typeof body !== 'string') return undefined;
   const message = JSON.parse(body) as { id?: unknown; method?: string };
-  return message.id !== undefined && message.method !== undefined
-    ? { method: message.method }
+  const { id, method } = message;
+  if (method === undefined) return undefined;
+  return id !== undefined || method === 'notifications/initialized'
+    ? { method }
     : undefined;
 }
 

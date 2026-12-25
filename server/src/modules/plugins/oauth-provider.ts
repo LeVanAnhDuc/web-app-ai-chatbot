@@ -5,6 +5,8 @@ import type {
   OAuthTokens,
 } from '@ai-sdk/mcp';
 
+import { LOOPBACK_HOSTS } from './outbound-fetch.js';
+
 /** What a started login has to remember, stored encrypted with its flow. */
 export interface PendingLogin {
   client: OAuthClientInformation;
@@ -24,11 +26,19 @@ export class ForeignOriginError extends Error {
   override readonly name = 'ForeignOriginError';
 }
 
+/**
+ * Only https, as `blob:` urls have the origin of the address inside them. http is for
+ * the fake servers of the tests: a package can only name https origins.
+ */
 export function assertOrigin(
   url: string | URL,
   allowed: ReadonlySet<string>,
 ): void {
-  if (!allowed.has(new URL(url).origin)) {
+  const { protocol, hostname, origin } = new URL(url);
+  const isWeb =
+    protocol === 'https:' ||
+    (protocol === 'http:' && LOOPBACK_HOSTS.has(hostname));
+  if (!isWeb || !allowed.has(origin)) {
     throw new ForeignOriginError('the package does not allow this origin');
   }
 }
