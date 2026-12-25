@@ -92,13 +92,19 @@ secret). Giải mã không được (đổi khoá) thì coi như mất kết n�
 - "Ngắt kết nối" xoá token (gọi thu hồi nếu ứng dụng hỗ trợ, không chờ quá 5 giây), giữ quyền đã chỉnh. "Gỡ ứng dụng" xoá hết, có hộp xác nhận.
 - Từ chat, "Kết nối lại" mở tab mới để không mất chữ đang gõ.
 
-**Địa chỉ tự dán** (ADR-0021). Không hỏi người dùng ứng dụng có đăng nhập hay không: server đọc danh sách công cụ khi chưa có token, bị `401` thì bắt đầu đăng nhập. Ứng dụng đã thêm không cần đăng nhập mà sau này trả `401` thì thành `needs_auth` và kết nối được.
+**Địa chỉ tự dán** (ADR-0021). Không hỏi người dùng ứng dụng có đăng nhập hay không: server đọc danh sách công cụ khi chưa có token, bị `401` thì bắt đầu đăng nhập. Ứng dụng đã thêm không cần đăng nhập mà sau này trả `401` thì thành `needs_auth`.
+
+**Kết nối lại ứng dụng tự thêm chưa có token** (bấm "Kết nối lại", hoặc thêm lại cùng địa chỉ): server đọc danh sách công cụ không kèm token trước, vì `401` có thể chỉ là nhất thời. Đọc được thì lưu công cụ, đặt `ready`, giữ quyền đã chỉnh và trả lời không có `authorizationUrl`; bị `401` mới bắt đầu đăng nhập; lỗi khác thì trả lời như lúc thêm địa chỉ và giữ `needs_auth`. Một lần đăng nhập vừa hoàn tất trong lúc đó được giữ nguyên.
+
+**Hơn 40 công cụ sau khi đăng nhập:** callback trả `failed` kèm `reason: 'TOOLS_LIMIT'`, trang callback nói đúng lý do và không mời đăng nhập lại. Token vừa nhận không được lưu và được thu hồi như các lần đăng nhập hỏng khác; ứng dụng vẫn `needs_auth` (hoặc giữ kết nối cũ nếu đang có).
 
 - Địa chỉ: chỉ `https`, không kèm tên, mật khẩu hay `#`, tối đa 2 000 ký tự; được có query. Thêm lại cùng địa chỉ (so theo dạng đã chuẩn hoá) trả ứng dụng đã có.
 - `tools/list` đọc tối đa 10 trang. Còn trang nữa hoặc hơn 40 công cụ thì không thêm được, còn làm mới thì giữ bản cũ. Tên công cụ phải là 1–128 ký tự ASCII nhìn thấy, khác `.` và `..`; tên khác bị bỏ qua.
 - Tên cho model: `x` + 8 chữ số hex đầu của id ứng dụng, `__`, rồi tên công cụ. Tên người dùng đặt không dùng ở đây.
 
 **Origin của đăng nhập tự dán.** Lúc bắt đầu, việc tìm máy chủ đăng nhập được đi tới mọi origin `https` công khai. Kết thúc bước đó thì ghim: origin của ứng dụng, của metadata máy chủ đăng nhập, và của địa chỉ token, đăng ký, thu hồi. Danh sách này lưu cùng lần đăng nhập dở rồi cùng token; đổi code, làm mới và thu hồi chỉ đi tới đó. Trang đăng nhập phải là `https` nhưng không ghim, vì chỉ trình duyệt tới đó. Khi làm mới token, nếu ứng dụng nêu máy chủ đăng nhập khác, hoặc máy chủ nêu địa chỉ token khác, thì thành `needs_auth` và không gửi gì tới chỗ mới; metadata tạm thời không đọc được thì không tính.
+
+**Thu hồi.** Với địa chỉ tự dán, chính địa chỉ thu hồi (không chỉ origin) được ghim lúc bắt đầu và lưu cùng token; gói trong chợ vẫn tra địa chỉ này trong metadata lúc thu hồi. Đăng nhập bị bỏ vì ứng dụng đổi máy chủ được thu hồi ở máy chủ cũ. Địa chỉ tự dán mà máy chủ đăng nhập không nêu địa chỉ thu hồi thì không thu hồi gì, chỉ ghi log `NO_ENDPOINT`.
 
 **Gõ cửa trước khi đăng ký client.** Server gửi một `HEAD /` tới mỗi origin mà metadata nêu (token, đăng ký, thu hồi, trang đăng nhập), trừ origin đã trả metadata. Trả lời gì cũng được, chuyển hướng không đi theo. Lý do: lúc bắt đầu đăng nhập không có request nào khác tới địa chỉ token, thu hồi và trang đăng nhập, mà địa chỉ nội bộ và địa chỉ chết phải kết thúc giống nhau (`PLUGIN_UNREACHABLE`, chưa lưu gì). Cái giá: ứng dụng có địa chỉ thu hồi (không bắt buộc) đang chết thì không thêm được.
 

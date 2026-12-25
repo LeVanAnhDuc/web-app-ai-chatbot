@@ -14,7 +14,9 @@ Người dùng dán được địa chỉ MCP bất kỳ. Ứng dụng đó khô
 Một hàm (`sourceOf`) đưa một hàng đã cài về cùng một dạng `AppSource`, lấy từ gói hoặc dựng từ hàng; đăng nhập, lượt
 chat, duyệt và các trang làm việc trên dạng đó. Chỉ khác ở: origin được phép, quyền mặc định và nhãn. Có đăng nhập
 hay không là tự phát hiện, không thêm cột: hàng `needs_auth` hoặc đã có token là có. Origin của đăng nhập được tìm
-một lần lúc bắt đầu rồi ghim; về sau không gửi gì ra ngoài danh sách đó. Mọi điều ứng dụng tự khai chỉ để hiển thị.
+một lần lúc bắt đầu rồi ghim; về sau không gửi gì ra ngoài danh sách đó. Địa chỉ thu hồi cũng được ghim lúc đó, còn gói
+thì vẫn tra lúc thu hồi. Ứng dụng chưa có token được hỏi danh sách công cụ trước khi bắt đầu đăng nhập,
+cả khi kết nối lại. Mọi điều ứng dụng tự khai chỉ để hiển thị.
 Chi tiết ở `docs/specs/plugins/design.md` §5.
 
 ## 3. Phương án đã loại
@@ -30,10 +32,14 @@ Chi tiết ở `docs/specs/plugins/design.md` §5.
 
 **Được:**
 - Gói không đổi hành vi; ứng dụng tự thêm có đủ duyệt, quyền và mất kết nối mà không viết lại.
-- Token không đi theo ứng dụng khi nó đổi chỗ.
+- Token không đi theo ứng dụng khi nó đổi chỗ; đăng nhập bị bỏ vì vậy được thu hồi ở máy chủ cũ.
+- Ứng dụng không cần đăng nhập mà lỡ trả `401` một lần thì kết nối lại được, giữ quyền đã chỉnh.
 
 **Mất / phải chấp nhận:**
 - Ứng dụng đổi máy chủ đăng nhập hợp lệ thì người dùng phải kết nối lại.
 - Công cụ chỉ đọc cũng hỏi cho tới khi người dùng chọn "Tự chạy".
+- Máy chủ đăng nhập không nêu địa chỉ thu hồi thì token không được thu hồi, chỉ có một dòng log `NO_ENDPOINT`.
+- Ứng dụng có hơn 40 công cụ sau khi đăng nhập thì không dùng được: token vừa nhận bị bỏ và được thu hồi, ứng dụng vẫn `needs_auth`, và người dùng được biết lý do.
+- **Còn rủi ro nhầm máy chủ (mix-up).** Một ứng dụng xấu mà người dùng tự thêm rồi đồng ý đăng nhập có thể nêu trang đăng nhập của một dịch vụ thật nhưng giữ địa chỉ token của chính nó, và nhận được mã đăng nhập của dịch vụ đó. Thư viện chỉ nhận ra khi callback có `iss`. Giảm nhẹ: hộp báo hiện tên miền của trang đăng nhập, mọi địa chỉ tự thêm đều ghi là chưa kiểm duyệt, và trang đồng ý của dịch vụ thật nêu tên app của chúng ta. Chấp nhận, vì nhiều ứng dụng thật có trang đăng nhập khác origin với máy chủ đăng nhập.
 
 **Điều kiện xem lại quyết định này:** khi cần loại ứng dụng thứ ba, hoặc đăng nhập cần API key hay header riêng.

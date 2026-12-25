@@ -24,7 +24,8 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 - [ ] Phần 2: đăng nhập (Notion, Linear), mã hoá token, quyền và khung duyệt, công cụ ghi (FR-27, 29). Code xong, mới thử với ứng dụng và máy chủ đăng nhập giả.
   **Đang chờ:** người dùng đăng nhập thật lần đầu vào Notion và Linear; mỗi gói thử một câu đọc và một lệnh ghi đã duyệt bằng cả hai model, gói không đạt thì bỏ. Tên công cụ của Linear là tạm cho tới lần đó.
 - [x] Phần 3: skill đi kèm gói, địa chỉ MCP riêng (FR-30, 32). Nhánh xếp trên phần 2 nên merge sau phần 2.
-  Trước khi merge còn thử thật: skill của Context7 và DeepWiki bằng cả hai model, thêm DeepWiki bằng địa chỉ; skill của Notion và Linear chờ lần đăng nhập thật ở phần 2.
+  Đã thử thật ngày 25.12.2026: `/deepwiki:hoi-repo` và `/context7:tra-tai-lieu` bằng Gemini Flash-Lite và Nemotron; thêm DeepWiki bằng địa chỉ và cho phép một lần gọi bằng Nemotron.
+  **Còn chờ:** skill của Notion và Linear, thử cùng lần đăng nhập thật ở phần 2.
 
 Khi lên bản mới: `server/.env` phải có `CREDENTIALS_KEY`, và chạy migration trước khi khởi động server (production: `prisma migrate deploy`).
 
@@ -98,6 +99,7 @@ Khi lên bản mới: `server/.env` phải có `CREDENTIALS_KEY`, và chạy mig
 | Client — thử lại so sánh khi trước nó còn khung chờ duyệt (FR-20, FR-29) | Lần đầu mất kết nối và không đọc được bản đã lưu; bấm thử lại mà bị từ chối (hết trần, model không còn) thì `ChatView` không đọc lại: câu cũ vẫn ghi "đang chờ bạn" dù có thể đã bị từ chối ở server | Cần hai lỗi liền nhau; tải lại là đúng | Khi có người gặp |
 | Client — mất kết nối giữa chừng khi tạo lại, sau khi câu mới đã có chữ (`keepsOld`, FR-06) | Server đã thay câu cũ bằng câu mới, nhưng client chưa nhận được `finish` nên hiện lại câu cũ cho tới khi tải lại trang | Client không biết server đã lưu chưa | Cùng lúc với dòng stop-race |
 | Skill của gói (FR-30, FR-31) | Chỉ theo công tắc chung của ứng dụng: tắt riêng trong một cuộc chat thì skill vẫn hiện và gọi được, nhưng không có công cụ | Chữ của skill nói chỗ bật lại | Khi có người gọi skill rồi không hiểu vì sao AI không làm được |
-| Đăng nhập bị bỏ vì ứng dụng đổi máy chủ đăng nhập (FR-32) | Token cũ không được thu hồi ở máy chủ cũ | Token bị xoá khỏi DB; chỉ xảy ra khi ứng dụng đổi máy chủ | Khi review bảo mật trước deploy |
+| Ứng dụng tự thêm chỉ công bố metadata ở đường dẫn khác (FR-32) | `resource_metadata` trong `WWW-Authenticate` của ứng dụng không được chuyển cho thư viện, nên ứng dụng chỉ để metadata đăng nhập ở đường dẫn riêng thì không thêm được | Ít gặp; thêm một địa chỉ do người ngoài đặt nên cần review riêng | Khi có người không thêm được một ứng dụng như vậy |
+| Ứng dụng tự thêm cho xem công cụ mà không cần đăng nhập, chỉ đòi đăng nhập khi chạy (FR-32) | "Kết nối lại" đọc được danh sách công cụ nên đặt `ready` mà không mở đăng nhập; lần chạy sau lại `401`, và cứ thế lặp lại | Server không lưu lần `401` đến từ lúc đọc danh sách hay lúc chạy công cụ | Khi có người thêm một ứng dụng như vậy |
 | `server/src/modules/plugins/plugin-auth.service.ts` | Một file hơn 600 dòng: bắt đầu, hoàn tất, làm mới và thu hồi | Chung khoá và chung quy tắc về token, tách vội dễ sót | Khi sửa đăng nhập lần tới |
-| Chữ của sáu skill trong `server/marketplace/*/skills` (FR-30) | Chưa thử với model thật | Test chỉ kiểm được dạng file và việc không nêu tên kỹ thuật của công cụ | Trước khi merge (Context7, DeepWiki); Notion, Linear sau lần đăng nhập thật |
+| Chữ của sáu skill trong `server/marketplace/*/skills` (FR-30) | Bốn skill của Notion và Linear chưa thử với model thật. Khi thử, Nemotron trả lời một câu hỏi tiếng Việt bằng tiếng Anh; quy tắc ngôn ngữ đã viết chặt hơn ở cả sáu skill nhưng chưa thử lại | Test chỉ kiểm được dạng file và việc không nêu tên kỹ thuật của công cụ | Notion, Linear: sau lần đăng nhập thật; ngôn ngữ: lần thử tới với Nemotron |
