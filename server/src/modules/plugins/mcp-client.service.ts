@@ -10,6 +10,8 @@ import { createOutboundFetch } from './outbound-fetch.js';
 const RESULT_MAX = 16_000;
 const APP_ERROR_MAX = 500;
 const CUT_NOTE = '[cut: the result was longer]';
+/** How the transport of the library starts the messages it writes itself. */
+const TRANSPORT_ERROR = 'MCP HTTP Transport Error';
 
 export interface ToolDefinition {
   name: string;
@@ -91,10 +93,11 @@ export class McpClientService {
     const deadline = AbortSignal.timeout(this.timeoutMs);
     const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
     let client: MCPClient | undefined;
+    const once = callingOnce(this.fetch);
     try {
       signal.throwIfAborted();
       client = await createMCPClient({
-        transport: { type: 'http', url, fetch: this.fetch },
+        transport: { type: 'http', url, fetch: once.fetch },
         initializationOptions: { signal },
         maxRetries: 0,
         // Errors also reject the call. These may quote the app: never logged.
@@ -103,6 +106,8 @@ export class McpClientService {
       return await use(client, signal);
     } catch (error) {
       caller?.throwIfAborted();
+      // The library wraps what its fetch throws.
+      if (once.refused) throw once.refused;
       if (error instanceof PluginCallError) throw error;
       if (deadline.aborted) {
         throw new PluginCallError('TIMEOUT', 'the app did not answer in time');
@@ -115,22 +120,57 @@ export class McpClientService {
   }
 }
 
+/**
+ * A fetch that lets one `tools/call` leave. `maxRetries` does not cover the
+ * client sending it again, up to 10 times, when a stateless app answers
+ * `input_required`, and a repeated call may repeat what it does.
+ */
+function callingOnce(send: typeof fetch) {
+  let sent = false;
+  const once: { fetch: typeof fetch; refused?: PluginCallError } = {
+    fetch: async (input, init) => {
+      if (isToolCall(init?.body)) {
+        if (sent) {
+          once.refused = new PluginCallError(
+            'APP_ERROR',
+            'the app asked for the call to be sent again',
+          );
+          throw once.refused;
+        }
+        sent = true;
+      }
+      return send(input, init);
+    },
+  };
+  return once;
+}
+
+function isToolCall(body: unknown): boolean {
+  if (typeof body !== 'string') return false;
+  return (JSON.parse(body) as { method?: string }).method === 'tools/call';
+}
+
 function classify(error: unknown, connected: boolean): PluginCallError {
   const unreachable = new PluginCallError(
     'UNREACHABLE',
     'the app could not be reached',
   );
   if (MCPClientError.isInstance(error)) {
-    const status = error.statusCode ?? 0;
-    if (status >= 500 || status === 429 || error.cause instanceof TypeError) {
-      return unreachable;
-    }
-    // A JSON-RPC error from an app that already completed the handshake.
-    if (connected && error.code !== undefined) {
+    // A JSON-RPC error from an app that completed the handshake, whatever the
+    // HTTP status. The transport reports a lost answer the same way.
+    if (
+      connected &&
+      error.code !== undefined &&
+      !error.message.startsWith(TRANSPORT_ERROR)
+    ) {
       return new PluginCallError(
         'APP_ERROR',
         cut(error.message, APP_ERROR_MAX),
       );
+    }
+    const status = error.statusCode ?? 0;
+    if (status >= 500 || status === 429 || error.cause instanceof TypeError) {
+      return unreachable;
     }
   } else if (error instanceof TypeError || isGuardedFetchError(error)) {
     return unreachable;

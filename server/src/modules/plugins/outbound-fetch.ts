@@ -4,8 +4,9 @@ const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 /**
- * The only way the server calls an app (NFR-SEC-06): https, no internal
- * address, no redirect, 2 MB. There is no timeout, the caller passes a signal.
+ * The only way the server calls an app (docs/specs/plugins/design.md §5,
+ * "Gọi ra ngoài"): https, no internal address, no redirect, 2 MB. There is no
+ * timeout, the caller passes a signal.
  *
  * `allowLoopback` is for the fake servers of the tests and lets plain http on
  * this machine skip the address checks.

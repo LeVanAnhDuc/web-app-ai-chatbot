@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import type { RequestListener, Server } from 'node:http';
+import type { RequestListener, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { startFakeMcp } from '../../../test/utils/fake-mcp.js';
 import type { FakeTool } from '../../../test/utils/fake-mcp.js';
@@ -44,6 +44,74 @@ async function listen(handler: RequestListener): Promise<string> {
 }
 
 const never = () => new Promise<string>(() => {});
+
+function reply(res: ServerResponse, message: object, status = 200): void {
+  res
+    .writeHead(status, { 'content-type': 'application/json' })
+    .end(JSON.stringify({ jsonrpc: '2.0', ...message }));
+}
+
+/**
+ * A server whose answer to `tools/call` is up to the test. `stateless` speaks
+ * the 2026-07-28 protocol, otherwise the one that starts with `initialize`.
+ */
+function listenRpc(
+  onCall: (res: ServerResponse, id: number) => void,
+  { stateless = false } = {},
+): Promise<string> {
+  return listen((req, res) => {
+    if (req.method !== 'POST') {
+      res.writeHead(405).end();
+      return;
+    }
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      const { id, method, params } = JSON.parse(body) as {
+        id?: number;
+        method: string;
+        params?: { protocolVersion?: string };
+      };
+      const capabilities = { tools: {} };
+      if (id === undefined) {
+        res.writeHead(202).end();
+      } else if (method === 'tools/call') {
+        onCall(res, id);
+      } else if (method === 'server/discover' && stateless) {
+        const supportedVersions = ['2026-07-28'];
+        reply(res, {
+          id,
+          result: { resultType: 'complete', supportedVersions, capabilities },
+        });
+      } else if (method === 'initialize') {
+        const serverInfo = { name: 'rpc', version: '1.0.0' };
+        const protocolVersion = params?.protocolVersion;
+        reply(res, {
+          id,
+          result: { protocolVersion, capabilities, serverInfo },
+        });
+      } else {
+        reply(res, {
+          id,
+          error: { code: -32601, message: 'Method not found' },
+        });
+      }
+    });
+  });
+}
+
+function events(res: ServerResponse): ServerResponse {
+  return res.writeHead(200, { 'content-type': 'text/event-stream' });
+}
+
+function event(id: number, text: string): string {
+  const result = { content: [{ type: 'text', text }] };
+  return `data: ${JSON.stringify({ jsonrpc: '2.0', id, result })}\n\n`;
+}
+
+function callRpc(url: string): Promise<string> {
+  return service().callTool(url, 'search', {}, new AbortController().signal);
+}
 
 beforeEach(async () => {
   fake = await startFakeMcp();
@@ -209,35 +277,74 @@ describe('McpClientService.callTool', () => {
 
   // The client wraps network errors only on the stateless protocol (2026-07-28).
   it('gives UNREACHABLE when a stateless app drops the call', async () => {
-    const url = await listen((req, res) => {
-      let body = '';
-      req.on('data', (chunk) => (body += chunk));
-      req.on('end', () => {
-        const { id, method } = JSON.parse(body) as {
-          id: number;
-          method: string;
-        };
-        if (method !== 'server/discover') {
-          res.destroy();
-          return;
-        }
-        res.writeHead(200, { 'content-type': 'application/json' }).end(
-          JSON.stringify({
-            jsonrpc: '2.0',
-            id,
-            result: {
-              resultType: 'complete',
-              supportedVersions: ['2026-07-28'],
-              capabilities: { tools: {} },
-            },
-          }),
-        );
-      });
+    const url = await listenRpc((res) => res.destroy(), { stateless: true });
+
+    await expect(callRpc(url)).rejects.toMatchObject({ code: 'UNREACHABLE' });
+  });
+
+  // Without this the client sends the call again, up to 10 more times.
+  it('sends tools/call once even when the app asks for it again', async () => {
+    let posts = 0;
+    const url = await listenRpc(
+      (res, id) => {
+        posts += 1;
+        const result = { resultType: 'input_required', requestState: 's' };
+        reply(res, { id, result });
+      },
+      { stateless: true },
+    );
+
+    await expect(callRpc(url)).rejects.toMatchObject({
+      name: 'PluginCallError',
+      code: 'APP_ERROR',
+      message: 'the app asked for the call to be sent again',
+    });
+    expect(posts).toBe(1);
+  });
+
+  it('reads an answer sent as an event stream', async () => {
+    const url = await listenRpc((res, id) => {
+      events(res).end(event(id, 'streamed'));
     });
 
-    await expect(
-      service().callTool(url, 'search', {}, new AbortController().signal),
-    ).rejects.toMatchObject({ code: 'UNREACHABLE' });
+    await expect(callRpc(url)).resolves.toBe('streamed');
+  });
+
+  it('gives APP_ERROR for an event stream over 2 MB', async () => {
+    const url = await listenRpc((res, id) => {
+      events(res).end(event(id, 'a'.repeat(3 * 1024 * 1024)));
+    });
+
+    await expect(callRpc(url)).rejects.toMatchObject({
+      code: 'APP_ERROR',
+      message: 'the answer of the app was unreadable',
+    });
+  });
+
+  it('does not pass off the text of the library as that of the app', async () => {
+    const url = await listenRpc((res) => {
+      events(res).end();
+    });
+
+    await expect(callRpc(url)).rejects.toMatchObject({
+      code: 'APP_ERROR',
+      message: 'the answer of the app was unreadable',
+    });
+  });
+
+  it('keeps the message of a JSON-RPC error sent with HTTP 500', async () => {
+    const url = await listenRpc((res, id) => {
+      reply(
+        res,
+        { id, error: { code: -32603, message: 'index is down' } },
+        500,
+      );
+    });
+
+    await expect(callRpc(url)).rejects.toMatchObject({
+      code: 'APP_ERROR',
+      message: 'index is down',
+    });
   });
 
   it('rejects at once, calling nothing, when already aborted', async () => {
