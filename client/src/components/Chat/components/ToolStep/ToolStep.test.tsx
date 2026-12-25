@@ -55,8 +55,8 @@ describe('ToolStep', () => {
     // Known before its error comes.
     ['đang bị chặn', waitingPart({}, { outcome: 'blocked' }), true],
     ['đang chờ bạn', waitingPart(), true],
-    // The user went on with something else.
-    ['bạn đã từ chối', waitingPart(), false],
+    // Also when the answer is no longer the last one: nothing declined it yet.
+    ['đang chờ bạn', waitingPart(), false],
     // Its answer ended without a word about it.
     ['Không rõ đã chạy xong chưa', waitingPart({}, { outcome: undefined }), false],
   ])('says "%s"', async (words, part, streaming) => {

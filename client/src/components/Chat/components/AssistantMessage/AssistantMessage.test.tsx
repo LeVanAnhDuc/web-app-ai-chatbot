@@ -213,7 +213,8 @@ describe('AssistantMessage: tools that need the user', () => {
     last.unmount();
     const older = setup(message, { approvals: approvals(), isLast: false });
     expect(screen.queryByRole('button', { name: 'Cho phép' })).toBeNull();
-    expect(screen.getByRole('button', { name: /bạn đã từ chối/ })).toBeInTheDocument();
+    // Nobody has declined it: the message after it may not even arrive.
+    expect(screen.getByRole('button', { name: /đang chờ bạn/ })).toBeInTheDocument();
     older.unmount();
     setup(message, { approvals: approvals(), streaming: true });
     expect(screen.queryByRole('button', { name: 'Cho phép' })).toBeNull();

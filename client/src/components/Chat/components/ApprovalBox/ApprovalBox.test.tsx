@@ -74,6 +74,47 @@ describe('ApprovalBox', () => {
     expect(container.querySelector('img, a, b, strong')).toBeNull();
   });
 
+  it.each([
+    ['\u202e', '\\u202E'],
+    ['\u2066', '\\u2066'],
+    ['\u200b', '\\u200B'],
+    ['\u200f', '\\u200F'],
+    ['\ufeff', '\\uFEFF'],
+    ['\u0007', '\\u0007'],
+    ['\u007f', '\\u007F'],
+    ['\u009b', '\\u009B'],
+    ['\r', '\\u000D'],
+  ])('writes out a character that cannot be seen (%j)', async (hidden, shown) => {
+    const { container, user } = setup(
+      waitingPart({ input: { [`na${hidden}me`]: `a${hidden}b`, deep: { x: `c${hidden}d` } } }),
+    );
+    expect(screen.getAllByRole('term')[0].textContent).toBe(`na${shown}me`);
+    expect(screen.getAllByRole('definition')[0].textContent).toBe(`a${shown}b`);
+    await user.click(button('Xem toàn bộ dữ liệu sẽ gửi'));
+    expect(container.textContent).not.toContain(hidden);
+    const all = screen.getByRole('group', { name: 'Toàn bộ dữ liệu sẽ gửi' }).textContent!;
+    // Still the exact data: JSON may write any character like this.
+    expect(JSON.parse(all)).toEqual({
+      [`na${hidden}me`]: `a${hidden}b`,
+      deep: { x: `c${hidden}d` },
+    });
+  });
+
+  it('leaves Vietnamese, line breaks, tabs and emoji as they are', async () => {
+    const text = 'Đặng Thuỳ Trâm\n\tkế hoạch 🎉';
+    const { user } = setup(
+      waitingPart({ input: { a: text.normalize('NFC'), b: text.normalize('NFD') } }),
+    );
+    expect(screen.getAllByRole('definition').map((el) => el.textContent)).toEqual([
+      text.normalize('NFC'),
+      text.normalize('NFD'),
+    ]);
+    await user.click(button('Xem toàn bộ dữ liệu sẽ gửi'));
+    const all = screen.getByRole('group', { name: 'Toàn bộ dữ liệu sẽ gửi' }).textContent!;
+    expect(all).toContain('Đặng Thuỳ Trâm'.normalize('NFD'));
+    expect(all).not.toContain('\\u');
+  });
+
   it('says so when nothing is sent, and still speaks without the names', () => {
     setup(waitingPart({ input: {}, toolMetadata: { outcome: 'waiting' } }));
     expect(screen.getByRole('group', { name: 'Ứng dụng muốn i-notion__create' })).toHaveTextContent(

@@ -22,9 +22,9 @@ import { TopBarSlotContext } from '@/contexts/TopBarSlot';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/libs/api';
 import { getMessages } from '@/requests/conversations';
-import { declineWaiting, versionsOf } from '../../libs/answerState';
+import { anyWaits, declineWaiting, versionsOf } from '../../libs/answerState';
 import { markChanged, wasChangedHere } from '../../libs/changedConversations';
-import { chatErrorCode, usedUpModelIds } from '../../libs/chatErrors';
+import { chatErrorCode, isRefusal, usedUpModelIds } from '../../libs/chatErrors';
 import { LiveState, type LastRequest, type PendingEdit, type SentText } from '../../libs/liveState';
 import { registerChatStop } from '@/libs/chatStops';
 import {
@@ -251,9 +251,7 @@ export function ChatView({
           const http = chatErrorStatus(e);
           const code = chatErrorCode(e);
           if (http === 404) setStaleEdit(e);
-          const refused =
-            http === 400 || (http === 409 && code === 'CHAT_BUSY') || code === 'QUOTA_EXCEEDED';
-          live.failEdit(refused ? code : null, usedUp);
+          live.failEdit(isRefusal(e) ? code : null, usedUp);
         }
       },
       // ai 7 also calls onFinish for failed requests and aborts (flags say which).
@@ -568,8 +566,36 @@ export function ChatView({
     };
   }, [id, isNew]);
 
+  const requests = useAnswerRequests({
+    live,
+    chat: { messages, setMessages, sendMessage, regenerate, stop, clearError },
+    running: status === 'submitted' || status === 'streaming' || compareRunning,
+    error: reloading || skillGone || notSent ? undefined : error,
+    modelId: selected?.id ?? null,
+    isUnsaved: (messageId) => unsaved.has(messageId),
+    onStart: (messageId, request) => {
+      compare.clear();
+      setEditing(null);
+      setStopped(false);
+      setFailedModelId(null);
+      startRequest(messageId, request);
+    },
+    onAsked: setAskedModelId,
+    onDecided: focusComposer, // the button is gone
+    onStopped: (known) => (known ? setStopped(true) : setTurnedDown(true)),
+    onRefused: (refusal, texts) => {
+      sayRefused(refusal);
+      giveBack(texts);
+    },
+    onNotStored: (texts) => {
+      toast(t('putBack'));
+      giveBack(texts);
+    },
+    loadStored,
+  });
+  const { approvals, busy, retry } = requests;
+
   // Announce completion once instead of per token (the reply text is not a live region).
-  const busy = status === 'submitted' || status === 'streaming' || compareRunning;
   const [wasBusy, setWasBusy] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   if (busy !== wasBusy) {
@@ -584,26 +610,6 @@ export function ChatView({
             : t('answered'),
     );
   }
-
-  const requests = useAnswerRequests({
-    live,
-    chat: { messages, setMessages, sendMessage, regenerate, stop },
-    busy,
-    modelId: selected?.id ?? null,
-    isUnsaved: (messageId) => unsaved.has(messageId),
-    onStart: (messageId, request) => {
-      compare.clear();
-      setEditing(null);
-      setStopped(false);
-      setFailedModelId(null);
-      startRequest(messageId, request);
-    },
-    onAsked: setAskedModelId,
-    onDecided: focusComposer, // the button is gone
-    onStopped: (known) => (known ? setStopped(true) : setTurnedDown(true)),
-    loadStored,
-  });
-  const { approvals, retry } = requests;
 
   // However a turn ended, it may have used tokens.
   useEffect(() => {
@@ -650,6 +656,8 @@ export function ChatView({
     const { message } = question;
     startRequest(message.id, null);
     let accepted = false; // of this attempt
+    let dealtWith = false;
+    const overBox = anyWaits(messages);
     const stopped = await compare.ask(question, live.isNew, {
       onAccepted: () => {
         accepted = true;
@@ -659,12 +667,19 @@ export function ChatView({
         live.markAccepted(id);
       },
       onReady: (answers) => setMessages((now) => [...now, ...answers]),
-      onRefused: (refusal) => {
+      onRefused: async (refusal) => {
         setTurnedDown(true);
-        return comparisonRefused(question, refusal, again);
+        const outcome = await comparisonRefused(question, refusal, again);
+        dealtWith = outcome === true;
+        return outcome;
       },
     });
     settleSent();
+    if (overBox && !accepted && !dealtWith) {
+      // Whether the calls that wait were declined is not known.
+      const text = { id: message.id, text: messageText(message), metadata: message.metadata };
+      if (await requests.readAgain([text])) compare.clear();
+    }
     // Stopped before the server answered: it may have stored the question all the same.
     if (accepted || stopped) live.hooks.onStreamEnd?.(id);
   }
@@ -706,6 +721,11 @@ export function ChatView({
       setGone(true);
       return true;
     }
+    if (code === 'CHAT_BUSY' && !again && anyWaits(messages)) {
+      sayRefused(refusal);
+      takeOff(text); // the boxes are back
+      return true;
+    }
     if (code !== 'COMPARE_PENDING' && code !== 'CHAT_DUPLICATE') return { code, stopped: false };
     const stored = await loadStored();
     if (stored === null) return { code: 'NETWORK', stopped: false };
@@ -716,6 +736,12 @@ export function ChatView({
       giveBack([text]);
     }
     return true;
+  }
+
+  function sayRefused(refusal: unknown) {
+    const code = chatErrorCode(refusal);
+    if (code === 'QUOTA_EXCEEDED') toastUsedUp(usedUpModelIds(refusal, [live.askedModelId]));
+    else toast.error(tErrors(code, { provider: '' }));
   }
 
   function toastUsedUp(modelIds: string[]) {
@@ -941,7 +967,7 @@ export function ChatView({
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
   const failure =
-    error && !reloading && !skillGone && !notSent
+    error && !reloading && !skillGone && !notSent && !requests.settling
       ? {
           code: chatErrorCode(error),
           provider: failedModel ? tProviders(failedModel.provider) : '',
@@ -1027,7 +1053,8 @@ export function ChatView({
           models={models}
           selected={selected}
           asked={models.find((m) => m.id === askedModelId) ?? selected}
-          status={status}
+          // Still busy with the last request: what is stored is being read.
+          status={requests.settling ? 'submitted' : status}
           stopped={stopped}
           failure={failure}
           onRegenerate={requests.regenerateLast}

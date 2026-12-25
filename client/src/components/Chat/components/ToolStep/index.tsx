@@ -36,8 +36,8 @@ export function stepState(part: DynamicToolUIPart, streaming: boolean): StepStat
   const { outcome, approved } = stepInfo(part);
   if (part.state === 'output-available') return approved ? 'allowed' : 'done';
   if (outcome === 'denied' || outcome === 'blocked' || outcome === 'unknown') return outcome;
-  // Once its answer is no longer the last one, the user went on without deciding.
-  if (isWaiting(part)) return streaming ? 'waiting' : 'denied';
+  // Also behind a newer message: the server may not have taken that one, and says when it did.
+  if (isWaiting(part)) return 'waiting';
   if (streaming && part.state !== 'output-error') return 'running';
   return mayHaveWritten(part) ? 'unknown' : 'failed';
 }

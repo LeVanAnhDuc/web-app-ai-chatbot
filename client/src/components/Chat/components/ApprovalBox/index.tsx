@@ -8,7 +8,7 @@ import { PluginTile } from '@/components/PluginTile';
 import { Button } from '@/components/ui/button';
 import { stepInfo } from '../../libs/answerState';
 import { callTitle } from '../../libs/callTitle';
-import { sentValues } from '../../libs/toolInput';
+import { revealHidden, sentValues } from '../../libs/toolInput';
 import { ToolData } from '../ToolData';
 
 /** Characters shown of one value; the rest is in the exact data below. */
@@ -71,8 +71,8 @@ export function ApprovalBox({ call, several, choice, onChoose }: ApprovalBoxProp
         <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5">
           {values.map(({ name, value }, i) => (
             <div key={i} className="contents">
-              <dt className="text-muted-foreground wrap-anywhere">{name}</dt>
-              <dd className="wrap-anywhere whitespace-pre-wrap">{cut(value)}</dd>
+              <dt className="text-muted-foreground wrap-anywhere">{name && revealHidden(name)}</dt>
+              <dd className="wrap-anywhere whitespace-pre-wrap">{revealHidden(cut(value))}</dd>
             </div>
           ))}
         </dl>
@@ -93,7 +93,7 @@ export function ApprovalBox({ call, several, choice, onChoose }: ApprovalBoxProp
           {open && (
             <div className="bg-background mt-1 rounded-md px-4 py-3">
               <ToolData title={t('approval.all')}>
-                {JSON.stringify(call.input, null, 2) ?? ''}
+                {revealHidden(JSON.stringify(call.input, null, 2) ?? '')}
               </ToolData>
             </div>
           )}

@@ -33,6 +33,10 @@ export const hasRunning = (message: ChatMessage) =>
 export const waitingCalls = (message: ChatMessage): DynamicToolUIPart[] =>
   message.parts.filter(isCall).filter(isWaiting);
 
+/** Some answer still waits for the user, as far as this page knows. */
+export const anyWaits = (messages: ChatMessage[]) =>
+  messages.some((message) => waitingCalls(message).length > 0);
+
 /** A cut-off call that may have changed something: nobody knows whether it did. */
 export function mayHaveWritten(part: DynamicToolUIPart): boolean {
   const { access } = stepInfo(part);

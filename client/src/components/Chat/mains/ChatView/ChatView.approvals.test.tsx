@@ -41,17 +41,20 @@ type Answer = (init: RequestInit) => Response | Promise<Response>;
 /** What `/chat` and `/chat/approvals` answer, in turn. */
 let chat: Answer[];
 let approvals: Answer[];
+let compare: Answer[];
 let stored: () => Response | Promise<Response>;
 
 beforeEach(() => {
   chat = [];
   approvals = [];
+  compare = [];
   stored = () => json({}, 500);
   toast.mockReset();
   toast.error.mockReset();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
     if (url.endsWith('/chat/approvals')) return approvals.shift()!(init);
+    if (url.endsWith('/chat/compare')) return compare.shift()!(init);
     if (url.endsWith('/chat')) return chat.shift()!(init);
     return stored();
   });
@@ -127,6 +130,11 @@ const composer = () => screen.getByRole('textbox', { name: t.composerLabel });
 const regenerateButton = () => screen.queryByRole('button', { name: t.regenerate });
 const stepRow = (words: string) => screen.findByRole('button', { name: words });
 const tick = () => act(async () => new Promise((r) => setTimeout(r, 20)));
+/** A request the server never answers; the browser ends it when it is stopped. */
+const untilStopped: Answer = (init) =>
+  new Promise((_, reject) =>
+    init.signal!.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError'))),
+  );
 const NOTE = 'Nhắn tin khác thì các yêu cầu đang chờ sẽ bị từ chối.';
 
 describe('ChatView: approving inside the answer', () => {
@@ -327,18 +335,122 @@ describe('ChatView: going on without deciding', () => {
     expect(bodies('/chat')[1].versions).toEqual({ a1: '1' });
   });
 
-  it('a refused new message declined nothing', async () => {
-    chat = [
-      () => json({ code: 'QUOTA_EXCEEDED', modelIds: ['m1'] }, 429),
-      () => stream(start('a3')),
-    ];
+  const refusals: [number, object, RegExp][] = [
+    [429, { code: 'QUOTA_EXCEEDED', modelIds: ['m1'] }, /hết hạn mức hôm nay của Model m1/],
+    [409, { code: 'CHAT_BUSY' }, /đang trả lời ở một tab khác/],
+    [400, { code: 'PLUGIN_TOO_MANY_TOOLS' }, /quá nhiều ứng dụng/],
+  ];
+  it.each(refusals)(
+    'a refused new message (%i) declined nothing: box and text are back',
+    async (status, body, words) => {
+      chat = [() => json(body, status)];
+      approvals = [() => new Promise(() => {})];
+      const { user } = setup(waitingAnswer());
+      await user.type(composer(), 'thôi{Enter}');
+      await box();
+      expect(toast.error.mock.calls[0][0]).toMatch(words);
+      expect(composer()).toHaveValue('thôi');
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByText(/bạn đã từ chối/)).toBeNull();
+      expect(document.querySelectorAll('[data-role="user"]')).toHaveLength(1);
+      await user.click(button('Cho phép'));
+      await waitFor(() => expect(bodies('/chat/approvals')).toHaveLength(1));
+      expect(bodies('/chat/approvals')[0].version).toBe('1?');
+    },
+  );
+
+  it('says that a call waits while the new message is on its way', async () => {
+    chat = [() => new Promise(() => {})];
     const { user } = setup(waitingAnswer());
     await user.type(composer(), 'thôi{Enter}');
-    await screen.findByRole('alert');
-    await user.click(screen.getAllByRole('button', { name: t.edit })[0]);
-    await user.type(screen.getByRole('textbox', { name: t.edit }), ' nhé{Enter}');
-    await waitFor(() => expect(bodies('/chat')).toHaveLength(2));
-    expect(bodies('/chat')[1].versions).toEqual({ a1: '1?' });
+    await stepRow('Notion · Tạo trang · đang chờ bạn');
+    noBox();
+  });
+
+  const lostWays: [string, Answer][] = [
+    ['lost', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a server error', () => json({ code: 'INTERNAL' }, 500)],
+  ];
+  it.each(lostWays)('%s, and the message was not stored: box and text are back', async (_, end) => {
+    chat = [end];
+    stored = () => json({ messages: [ask, waitingAnswer()], olderCursor: null });
+    const { user } = setup(waitingAnswer());
+    await user.type(composer(), 'thôi{Enter}');
+    await box();
+    expect(composer()).toHaveValue('thôi');
+    expect(toast).toHaveBeenCalledWith(t.putBack);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  const thoi = () => ({
+    id: bodies('/chat')[0].message.id,
+    role: 'user' as const,
+    parts: [say('thôi')],
+  });
+
+  it.each(lostWays)('%s, but the message was stored: shows it so', async (_, end) => {
+    chat = [end];
+    const declined = answer([step, denied(waitingPart())], 'complete');
+    stored = () => json({ messages: [ask, declined, thoi()], olderCursor: null });
+    const { user } = setup(waitingAnswer());
+    await user.type(composer(), 'thôi{Enter}');
+    await stepRow('Notion · Tạo trang · bạn đã từ chối');
+    expect(await screen.findByText(t.unanswered)).toBeInTheDocument();
+    expect(composer()).toHaveValue('');
+    noBox();
+  });
+
+  it('lost, and nothing can be read: claims nothing, and "Thử lại" sends the same', async () => {
+    chat = [lostWays[0][1], () => stream(start('a2'), ...text('đáp mới'))];
+    const { user } = setup(waitingAnswer());
+    await user.type(composer(), 'thôi{Enter}');
+    const alert = await screen.findByRole('alert');
+    await stepRow('Notion · Tạo trang · đang chờ bạn');
+    await user.click(within(alert).getByRole('button', { name: t.retry }));
+    await screen.findByText('đáp mới');
+    expect(bodies('/chat')[1].message.id).toBe(bodies('/chat')[0].message.id);
+    await stepRow('Notion · Tạo trang · bạn đã từ chối');
+  });
+
+  it('a repeated message that is refused may be stored since the first try: looks again', async () => {
+    chat = [lostWays[0][1], () => json(refusals[0][1], 429)];
+    const { user } = setup(waitingAnswer());
+    await user.type(composer(), 'thôi{Enter}');
+    const alert = await screen.findByRole('alert');
+    const declined = answer([step, denied(waitingPart())], 'complete');
+    stored = () => json({ messages: [ask, declined, thoi()], olderCursor: null });
+    await user.click(within(alert).getByRole('button', { name: t.retry }));
+    await stepRow('Notion · Tạo trang · bạn đã từ chối');
+    expect(composer()).toHaveValue('');
+  });
+
+  it('stopped before the server took it: shows what is stored and keeps the text', async () => {
+    chat = [untilStopped];
+    stored = () => json({ messages: [ask, waitingAnswer()], olderCursor: null });
+    const { user } = setup(waitingAnswer());
+    await user.type(composer(), 'thôi{Enter}');
+    await waitFor(() => expect(bodies('/chat')).toHaveLength(1));
+    await user.click(button(t.stop));
+    await box();
+    expect(composer()).toHaveValue('thôi');
+  });
+
+  it('a comparison over the box that is refused or lost gives both back too', async () => {
+    const answers: Answer[] = [() => json({ code: 'CHAT_BUSY' }, 409), lostWays[0][1]];
+    compare = [...answers];
+    stored = () => json({ messages: [ask, waitingAnswer()], olderCursor: null });
+    const { user } = setup(waitingAnswer());
+    await user.click(button(t.add));
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp(t.compare) }));
+    await user.type(composer(), 'thôi{Enter}');
+    await box();
+    expect(toast.error).toHaveBeenCalledWith(messages.errors.CHAT_BUSY);
+    expect(composer()).toHaveValue('thôi');
+    await user.type(composer(), '{Enter}');
+    await waitFor(() => expect(bodies('/chat/compare')).toHaveLength(2));
+    await box();
+    expect(composer()).toHaveValue('thôi');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('an edit warns that work in other apps stays', async () => {
@@ -494,14 +606,7 @@ describe('ChatView: stopping while a tool runs', () => {
   });
 
   it('stopped before the server answered: shows what is stored', async () => {
-    approvals = [
-      (init) =>
-        new Promise((_, reject) =>
-          init.signal!.addEventListener('abort', () =>
-            reject(new DOMException('stopped', 'AbortError')),
-          ),
-        ),
-    ];
+    approvals = [untilStopped];
     stored = () => json({ messages: [ask, waitingAnswer()], olderCursor: null });
     const { user } = setup(waitingAnswer());
     await user.click(button('Cho phép'));
@@ -511,14 +616,7 @@ describe('ChatView: stopping while a tool runs', () => {
   });
 
   it('stopped before that, and it cannot be read: the outcome is not known', async () => {
-    approvals = [
-      (init) =>
-        new Promise((_, reject) =>
-          init.signal!.addEventListener('abort', () =>
-            reject(new DOMException('stopped', 'AbortError')),
-          ),
-        ),
-    ];
+    approvals = [untilStopped];
     const { user } = setup(waitingAnswer());
     await user.click(button('Cho phép'));
     await waitFor(() => expect(bodies('/chat/approvals')).toHaveLength(1));
@@ -526,5 +624,29 @@ describe('ChatView: stopping while a tool runs', () => {
     await screen.findByRole('button', { name: t.retry });
     await stepRow(unknown);
     noBox();
+  });
+
+  it.each([
+    ['read', () => json({ messages: [ask, waitingAnswer()], olderCursor: null })],
+    ['not to be read', () => json({}, 500)],
+  ])('stays busy until what is stored is %s', async (_, end) => {
+    let read!: (res: Response) => void;
+    approvals = [untilStopped];
+    stored = () => new Promise((resolve) => (read = resolve));
+    const { user } = setup(waitingAnswer());
+    await user.click(button('Cho phép'));
+    await waitFor(() => expect(bodies('/chat/approvals')).toHaveLength(1));
+    await user.click(button(t.stop));
+    await waitFor(() => expect(read).toBeDefined());
+    await tick();
+    // The write may be running: no new answer, and no message that the read would wipe.
+    expect(regenerateButton()).toBeNull();
+    await user.type(composer(), 'khác{Enter}');
+    expect(bodies('/chat')).toHaveLength(0);
+    expect(composer()).toHaveValue('khác');
+    await user.click(button(t.stop)); // nothing more to stop
+    await act(async () => read(end()));
+    await waitFor(() => expect(screen.queryByRole('button', { name: t.stop })).toBeNull());
+    expect(button(t.send)).toBeEnabled();
   });
 });
