@@ -468,24 +468,56 @@ describe('runAnswer with tools', () => {
     });
   });
 
-  it('does not run a call that was cut off by the length limit', async () => {
-    const execute = vi.fn();
-    const end = await run(
-      steps([
-        callTool('c1'),
-        {
-          ...(finishWith(1, 1) as Extract<Chunk, { type: 'finish' }>),
-          finishReason: { unified: 'length', raw: undefined },
-        },
-      ]),
-      undefined,
-      { tools: look(execute) },
-    );
-    expect(execute).not.toHaveBeenCalled();
-    expect(end.parts[1]).toMatchObject({
-      state: 'output-error',
-      errorText: STOPPED,
+  it.each(['length', 'other'] as const)(
+    'does not run a call when the model ended with "%s"',
+    async (unified) => {
+      const execute = vi.fn();
+      const end = await run(
+        steps([
+          callTool('c1'),
+          {
+            ...(finishWith(1, 1) as Extract<Chunk, { type: 'finish' }>),
+            finishReason: { unified, raw: undefined },
+          },
+        ]),
+        undefined,
+        { tools: look(execute) },
+      );
+      expect(execute).not.toHaveBeenCalled();
+      expect(end.parts[1]).toMatchObject({
+        state: 'output-error',
+        errorText: 'It was not run.',
+      });
+    },
+  );
+
+  it('fails when the ninth call still wants a tool', async () => {
+    let n = 0;
+    const execute = vi.fn(() => 'found');
+    const model = new MockLanguageModelV4({
+      doStream: async () => {
+        const call = callTool(`c${++n}`);
+        return {
+          stream: streamOf(
+            n === 9
+              ? [...say('Hết.'), call, finishTools(1, 1)]
+              : [call, finishTools(1, 1)],
+          ),
+        };
+      },
     });
+    const end = await run(model, undefined, { tools: look(execute) });
+    expect(end).toMatchObject({
+      status: 'error',
+      errorCode: 'PROVIDER_UNAVAILABLE',
+      text: 'Hết.',
+      usage: { requests: 9 },
+    });
+    expect(execute).toHaveBeenCalledTimes(8);
+    const tools = end.parts.filter((p) => p.type === 'dynamic-tool');
+    expect(tools.map((p) => p.state)).toEqual(
+      Array<string>(8).fill('output-available'),
+    );
   });
 
   describe('the wait for the first text or tool call', () => {
@@ -553,6 +585,43 @@ describe('runAnswer with tools', () => {
       outputTokens: 52,
       charged: true,
       requests: 2,
+    });
+  });
+
+  describe('estimates the arguments a model writes', () => {
+    const streamed: Chunk[] = [
+      { type: 'tool-input-start', id: 'c1', toolName: 'look' },
+      { type: 'tool-input-delta', id: 'c1', delta: '{"q":' },
+      { type: 'tool-input-delta', id: 'c1', delta: '"a"}' },
+    ];
+
+    it('when it is cut off while it writes them', async () => {
+      const end = await run(
+        new MockLanguageModelV4({
+          doStream: async () => ({ stream: hanging(streamed) }),
+        }),
+        undefined,
+        { tools: look(() => 'found'), timeouts: { totalWithToolsMs: 100 } },
+      );
+      // 9 characters: 3 tokens.
+      expect(end.usage).toMatchObject({ outputTokens: 3, charged: true });
+    });
+
+    it('once when they arrive in pieces and then whole', async () => {
+      const end = await run(
+        steps(
+          [
+            ...streamed,
+            { type: 'tool-input-end', id: 'c1' },
+            callTool('c1'),
+            finishTools(),
+          ],
+          [...say('Xong.'), finishWith(1, 1)],
+        ),
+        undefined,
+        { tools: look(() => 'found') },
+      );
+      expect(end.usage).toMatchObject({ outputTokens: 4, requests: 2 });
     });
   });
 

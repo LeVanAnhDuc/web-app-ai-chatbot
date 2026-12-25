@@ -240,6 +240,8 @@ export async function runAnswer(
     if (step) step.output += output;
     if (reading === steps.length - 1) clearTimeout(firstTextTimer);
   };
+  /** Calls whose arguments were counted as they were written. */
+  const written = new Set<string>();
   let failure: { error: unknown } | undefined;
   let finish: Part | undefined;
   const reader = result.stream.getReader();
@@ -267,6 +269,11 @@ export async function runAnswer(
           if (tools) received('');
           break;
         case 'tool-input-delta':
+          if (tools && part.delta) {
+            written.add(part.id);
+            received(part.delta);
+          }
+          break;
         case 'tool-input-end':
           break;
         case 'tool-call':
@@ -274,7 +281,11 @@ export async function runAnswer(
         case 'tool-error': {
           // Without tools a call is the model's invention, not activity.
           if (!tools) break;
-          if (part.type === 'tool-call') received(valueText(part.input));
+          if (part.type === 'tool-call') {
+            // Forgotten here: a later step may use the id again.
+            const counted = written.delete(part.toolCallId);
+            received(counted ? '' : valueText(part.input));
+          }
           if (part.type === 'tool-result' && part.preliminary) break;
           const tool = recordTool(parts, part);
           if (tool) emit(toStreamPart(tool));
@@ -306,7 +317,9 @@ export async function runAnswer(
   clearTimeout(firstTextTimer);
   clearTimeout(totalTimer);
 
-  for (const tool of settleTools(parts)) emit(toStreamPart(tool));
+  for (const tool of settleTools(parts, signal.aborted)) {
+    emit(toStreamPart(tool));
+  }
   for (const part of parts) {
     if (part.type === 'text') part.text = storableText(part.text);
   }

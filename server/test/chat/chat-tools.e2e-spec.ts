@@ -289,19 +289,14 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
     expect((await answers())[1]!.parts).toEqual([{ type: 'text', text: 'c' }]);
   });
 
-  it('keeps an answer that was stopped while its tool ran', async () => {
+  /** Offers a tool that never ends; sends `sent` and leaves once it runs. */
+  const leaveDuringTool = async (sent: object) => {
     let running!: () => void;
     const started = new Promise<void>((r) => (running = r));
     offerTool(() => {
       running();
       return new Promise(() => undefined);
     });
-    const model = useModel(
-      stepModel(
-        useTool('a').filter((c) => !c.type.startsWith('text-')),
-        conclude('tiếp'),
-      ),
-    );
     const req = http.request({
       port,
       method: 'POST',
@@ -310,9 +305,24 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
     });
     req.on('error', () => undefined);
     req.on('response', (res) => res.on('error', () => undefined).resume());
-    req.end(JSON.stringify(body()));
+    req.end(JSON.stringify(sent));
     await started;
     req.destroy();
+  };
+  const withoutText = (chunks: Chunk[]) =>
+    chunks.filter((c) => !c.type.startsWith('text-'));
+  const regenerate = () =>
+    body('', {
+      isNew: false,
+      trigger: 'regenerate-message',
+      message: undefined,
+    });
+
+  it('keeps an answer that was stopped while its tool ran', async () => {
+    const model = useModel(
+      stepModel(withoutText(useTool('a')), conclude('tiếp')),
+    );
+    await leaveDuringTool(body());
     await vi.waitFor(async () => expect(await answers()).toHaveLength(1), {
       timeout: 3000,
       interval: 25,
@@ -333,5 +343,42 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
       'tool',
       'user',
     ]);
+  });
+
+  it('regenerates into an answer with steps', async () => {
+    useModel(stepModel(conclude('cũ')));
+    await send();
+    const [old] = await answers();
+    offerTool(() => 'found');
+    useModel(stepModel(useTool('a'), conclude('mới')));
+    await request(app.getHttpServer())
+      .post('/api/chat')
+      .set('Cookie', cookie)
+      .send(regenerate())
+      .expect(200);
+    const rows = await answers();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.id).not.toBe(old!.id);
+    expect(rows[0]!.searchText).toBe('a\n\nmoi');
+    expect(toolsOf(rows[0] as unknown as UIMessage)).toHaveLength(1);
+  });
+
+  it('keeps the old answer when a new one is stopped before any text', async () => {
+    offerTool(() => 'found');
+    useModel(stepModel(useTool('a'), conclude('cũ')));
+    await send();
+    const before = await answers();
+    vi.restoreAllMocks();
+    useModel(stepModel(withoutText(useTool('a'))));
+    await leaveDuringTool(regenerate());
+    // Counting comes after storing: once counted, nothing more is written.
+    await vi.waitFor(
+      async () =>
+        expect(await prisma.usageDaily.findMany()).toMatchObject([
+          { turns: 2 },
+        ]),
+      { timeout: 3000, interval: 25 },
+    );
+    expect(await answers()).toEqual(before);
   });
 });

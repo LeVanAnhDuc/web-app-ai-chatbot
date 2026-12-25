@@ -284,9 +284,9 @@ export class UsageService {
   }
 
   /**
-   * Adds one answer, all its model calls together, to the counters. Never throws: a count that is lost must
-   * not break an answer. The two counters fail apart, so the key's usage is kept
-   * even when the account was deleted meanwhile.
+   * Adds one answer, all its model calls together, to the counters. Never throws:
+   * a count that is lost must not break an answer. The two counters fail apart, so
+   * the key's usage is kept even when the account was deleted meanwhile.
    */
   async record(entry: UsageEntry): Promise<void> {
     const { charged, requests } = entry.usage;

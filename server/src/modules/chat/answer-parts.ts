@@ -14,8 +14,9 @@ type ToolStreamPart = Extract<
   { type: 'tool-call' | 'tool-result' | 'tool-error' }
 >;
 
-/** The error of a tool that never gave a result. */
+/** The errors of a tool that never gave a result. */
 const UNFINISHED = 'Stopped before it finished.';
+const NOT_RUN = 'It was not run.';
 
 export function isToolPart(part: { type: string }): part is DynamicToolUIPart {
   return part.type === 'dynamic-tool';
@@ -131,19 +132,26 @@ function settled(
   return { ...part, ...outcome } as DynamicToolUIPart;
 }
 
-/** The answer is over: a tool without a result will not get one. Returns those. */
-export function settleTools(parts: AnswerPart[]): DynamicToolUIPart[] {
-  const cutOff: DynamicToolUIPart[] = [];
+/**
+ * The answer is over: a tool without a result will not get one. Returns those.
+ * `cutOff`: a stop or a timeout ended the answer. Otherwise the model's own turn
+ * ended in a way that runs no tools, such as its length limit.
+ */
+export function settleTools(
+  parts: AnswerPart[],
+  cutOff: boolean,
+): DynamicToolUIPart[] {
+  const failed: DynamicToolUIPart[] = [];
   for (const [i, part] of parts.entries()) {
     if (!isToolPart(part) || part.state !== 'input-available') continue;
-    const failed = settled(part, {
+    const ended = settled(part, {
       state: 'output-error',
-      errorText: UNFINISHED,
+      errorText: cutOff ? UNFINISHED : NOT_RUN,
     });
-    parts[i] = failed;
-    cutOff.push(failed);
+    parts[i] = ended;
+    failed.push(ended);
   }
-  return cutOff;
+  return failed;
 }
 
 /**

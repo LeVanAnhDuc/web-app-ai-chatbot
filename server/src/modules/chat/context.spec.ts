@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { UIMessage } from 'ai';
+import type { ModelMessage, UIMessage } from 'ai';
 import type { AnswerPart } from './answer-parts.js';
-import { buildContext } from './context.js';
+import { buildContext, fitResults } from './context.js';
 
 function msg(
   id: string,
@@ -151,5 +151,58 @@ describe('buildContext', () => {
       ];
       expect(buildContext(history, 500).map((m) => m.id)).toEqual(['3']);
     });
+  });
+});
+
+describe('fitResults', () => {
+  const result = (id: number, value: string): ModelMessage => ({
+    role: 'tool',
+    content: [
+      {
+        type: 'tool-result',
+        toolCallId: `c${id}`,
+        toolName: 'look',
+        output: { type: 'text', value },
+      },
+    ],
+  });
+  const results = (messages: ModelMessage[]) =>
+    messages.flatMap((m) =>
+      m.role === 'tool'
+        ? m.content.flatMap((p) =>
+            p.type === 'tool-result' && p.output.type === 'text'
+              ? [{ id: p.toolCallId, length: p.output.value.length }]
+              : [],
+          )
+        : [],
+    );
+  const total = (messages: ModelMessage[]) =>
+    results(messages).reduce((sum, r) => sum + r.length, 0);
+
+  it.each([2_000, 16_000])(
+    'stays under 48 000 characters with 48 results of %i',
+    (size) => {
+      const messages = Array.from({ length: 48 }, (_, i) =>
+        result(i, 'r'.repeat(size)),
+      );
+      const fitted = fitResults(messages, 0);
+      expect(total(fitted)).toBeLessThanOrEqual(48_000);
+      // Every call still has its result, and the newest ones keep the most.
+      expect(results(fitted).map((r) => r.id)).toEqual(
+        results(messages).map((r) => r.id),
+      );
+      const lengths = results(fitted).map((r) => r.length);
+      expect(lengths[0]).toBeLessThan(100);
+      expect(lengths[0]).toBeGreaterThan(0);
+      expect(lengths.at(-1)).toBe(2_000);
+    },
+  );
+
+  it('neither counts nor cuts what came before the running answer', () => {
+    const messages = [
+      result(0, 'o'.repeat(40_000)),
+      result(1, 'n'.repeat(16_000)),
+    ];
+    expect(fitResults(messages, 1)).toBe(messages);
   });
 });

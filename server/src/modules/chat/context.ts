@@ -12,6 +12,7 @@ import type { AnswerPart } from './answer-parts.js';
 const OLD_RESULT_MAX = 2_000;
 /** All tool results of the running answer in one model call. */
 const RUNNING_RESULTS_MAX = 48_000;
+const LEFT_OUT = '[left out: too many results]';
 
 /** The characters a message sends: text, tool arguments and tool results. */
 function sizeOf(message: UIMessage): number {
@@ -76,8 +77,10 @@ export function resultText({ output }: ToolResultPart): string {
 }
 
 /**
- * The messages of the next model call of a running answer, which start at `from`:
- * when its tool results are too much together, the oldest are cut until they fit.
+ * The messages of the next model call of a running answer, which start at `from`.
+ * When its tool results are too much together, the oldest are cut until they fit,
+ * and when that is not enough, the oldest are left out. Each call keeps a result:
+ * providers refuse one without.
  */
 export function fitResults(
   messages: ModelMessage[],
@@ -86,19 +89,26 @@ export function fitResults(
   const results = messages
     .slice(from)
     .flatMap((m) => (m.role === 'tool' ? m.content : []))
-    .filter((p) => p.type === 'tool-result');
-  let total = results.reduce((sum, r) => sum + resultText(r).length, 0);
+    .filter((p) => p.type === 'tool-result')
+    .map((part) => ({ part, text: resultText(part) }));
+  let total = results.reduce((sum, { text }) => sum + text.length, 0);
+  if (total <= RUNNING_RESULTS_MAX) return messages;
+
   const short = new Map<unknown, ToolResultPart>();
-  for (const result of results) {
-    if (total <= RUNNING_RESULTS_MAX) break;
-    const text = resultText(result);
-    if (text.length <= OLD_RESULT_MAX) continue;
-    const value = cutWithNote(text, OLD_RESULT_MAX);
-    const type = result.output.type.startsWith('error') ? 'error-text' : 'text';
-    short.set(result, { ...result, output: { type, value } });
-    total -= text.length - value.length;
-  }
-  if (short.size === 0) return messages;
+  const shorten = (to: (text: string) => string) => {
+    for (const result of results) {
+      if (total <= RUNNING_RESULTS_MAX) return;
+      const value = to(result.text);
+      if (value.length >= result.text.length) continue;
+      total -= result.text.length - value.length;
+      result.text = value;
+      const { output } = result.part;
+      const type = output.type.startsWith('error') ? 'error-text' : 'text';
+      short.set(result.part, { ...result.part, output: { type, value } });
+    }
+  };
+  shorten((text) => cutWithNote(text, OLD_RESULT_MAX));
+  shorten(() => LEFT_OUT);
   return messages.map((m) =>
     m.role === 'tool'
       ? { ...m, content: m.content.map((p) => short.get(p) ?? p) }
