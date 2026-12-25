@@ -2,9 +2,9 @@ import { ValidationPipe } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
-import { ApiExceptionFilter } from './common/api-exception.filter.js';
-import { validationExceptionFactory } from './common/api-exception.js';
-import { requestGuard } from './common/request-guard.middleware.js';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
+import { validationExceptionFactory } from './common/exceptions/api-exception.js';
+import { requestGuard } from './common/middleware/request-guard.middleware.js';
 import type { Env } from './config/env.js';
 
 /** A message of MESSAGE_MAX characters plus REMOVES_MAX ids; the default 100kb holds ~2 000 ids. */

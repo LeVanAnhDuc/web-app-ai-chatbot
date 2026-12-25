@@ -22,6 +22,7 @@
 | [ADR-0012](0012-daily-token-quota-per-model.md) | Đặt trần token mỗi ngày theo từng model cho từng tài khoản, trần mềm, đếm bằng bộ đếm ngày | 2026-12-24 | accepted |
 | [ADR-0013](0013-admin-role-read-per-request.md) | Lưu role trong DB, đọc lại ở mỗi request quản trị, không đưa vào JWT | 2026-12-24 | accepted |
 | [ADR-0014](0014-provider-quota-adapters.md) | Đọc hạn mức nhà cung cấp qua một lớp adapter, mỗi con số mang theo nguồn của nó | 2026-12-24 | accepted |
+| [ADR-0015](0015-server-folders-by-responsibility.md) | Chia `server/src` thành `modules`, `common`, `infrastructure`, `config` | 2026-12-25 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`

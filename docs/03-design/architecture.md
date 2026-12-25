@@ -2,7 +2,7 @@
 
 > **Trả lời:** Hệ thống ghép lại thế nào, ranh giới giữa các phần ở đâu?
 > **Trạng thái:** 🟡 một phần — thiết kế đã chốt; code phần 1 (auth + khung app) và phần 2 (module `ai`, `chat`, `conversations` ở mức đọc một cuộc chat) và phần 3 (`conversations` liệt kê phân trang theo con trỏ, đổi tên, xoá) đã có; đợt 2 thêm `search`, phân trang tin nhắn, sửa tin, `settings`, `skills`, `projects`, so sánh hai model; mức dùng thêm `usage`, `quota`, `admin`
-> **Cập nhật:** 2026-12-24 · commit —
+> **Cập nhật:** 2026-12-25 · commit —
 > **Cập nhật khi:** thêm/bỏ một module hoặc service · đổi cách hai module nói chuyện
 
 <!-- CÁCH ĐIỀN
@@ -45,7 +45,7 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 
 ## 3. Module và ranh giới
 
-**server/**
+**server/** — mỗi module dưới đây nằm ở `server/src/modules/<tên>/`, riêng `prisma` ở `server/src/infrastructure/database/`. `common`, `config`, `infrastructure` không import từ `modules` (ADR-0015).
 
 | Module | Trách nhiệm một câu | Được phép gọi | **Không** được gọi |
 | --- | --- | --- | --- |
