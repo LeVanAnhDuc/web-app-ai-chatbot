@@ -1,7 +1,6 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
 import { toast } from 'sonner';
 import type { InstalledPlugin } from '@ai-chatbot/shared';
 import { Switch } from '@/components/ui/switch';
@@ -19,18 +18,12 @@ export function PluginSwitch({
   const t = useTranslations('plugins');
   const tAll = useTranslations();
   const { setEnabled } = usePluginActions();
-  const [busy, setBusy] = useState(false);
 
-  // One change at a time: two could reach the server in either order.
   async function toggle(next: boolean) {
-    if (busy) return;
-    setBusy(true);
     try {
       await setEnabled(plugin.id, next);
     } catch (err) {
       toast.error(tAll(apiErrorKey(err)));
-    } finally {
-      setBusy(false);
     }
   }
 

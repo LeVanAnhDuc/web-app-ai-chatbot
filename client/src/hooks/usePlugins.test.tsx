@@ -141,6 +141,118 @@ describe('usePluginActions', () => {
     expect(installed()?.[0].enabled).toBe(true);
   });
 
+  /** Holds writes until told; `answers` has one entry per write that reached the server. */
+  function holdWrites() {
+    const answers: { ok(): void; fail(): void }[] = [];
+    server.store.onWrite = () =>
+      new Promise((resolve, reject) =>
+        answers.push({ ok: resolve, fail: () => reject(new ApiError(0, null)) }),
+      );
+    return answers;
+  }
+
+  describe.each([
+    ['open app', '/plugins/i-deepwiki', () => usePlugin('i-deepwiki').data],
+    ['list', '/plugins', () => useInstalledPlugins().data?.[0]],
+  ])('the %s on its first load while a switch runs', (_name, path, useApp) => {
+    it.each([
+      ['ok', false],
+      ['fail', true],
+    ] as const)('does not stay loading (%s)', async (answer, enabled) => {
+      const { wrapper } = setup();
+      const answers = holdWrites();
+      let held = true;
+      apiFetch.mockImplementation((asked: string, init?: RequestInit) => {
+        if (asked !== path || init || !held) return server.fetch(asked, init);
+        held = false;
+        return new Promise(() => undefined);
+      });
+      const { result: actions } = renderHook(() => usePluginActions(), { wrapper });
+      const change = actions.current.setEnabled('i-deepwiki', false).catch(() => undefined);
+      await waitFor(() => expect(answers).toHaveLength(1));
+      const { result } = renderHook(useApp, { wrapper });
+      expect(held).toBe(false);
+      await act(async () => {
+        answers[0][answer]();
+        await change;
+      });
+      await waitFor(() => expect(result.current?.enabled).toBe(enabled));
+    });
+  });
+
+  it('an app opened while its switch runs already shows the new state', async () => {
+    const { wrapper } = setup();
+    const answers = holdWrites();
+    const { result: actions } = renderHook(() => usePluginActions(), { wrapper });
+    const change = actions.current.setEnabled('i-deepwiki', false);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    const { result } = renderHook(() => usePlugin('i-deepwiki'), { wrapper });
+    await waitFor(() => expect(result.current.data?.enabled).toBe(false));
+    await act(async () => {
+      answers[0].ok();
+      await change;
+    });
+    expect(result.current.data?.enabled).toBe(false);
+  });
+
+  it('sends the changes of one app one after the other: the last one wins', async () => {
+    const { actions, installed } = await loaded();
+    const answers = holdWrites();
+    let changes!: Promise<unknown>;
+    act(() => {
+      changes = Promise.all([
+        actions.setEnabled('i-deepwiki', false),
+        actions.setEnabled('i-deepwiki', true),
+      ]);
+    });
+    expect(installed()?.[0].enabled).toBe(true);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(answers).toHaveLength(1);
+    await act(async () => answers[0].ok());
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(installed()?.[0].enabled).toBe(true);
+    await act(async () => {
+      answers[1].ok();
+      await changes;
+    });
+    expect(installed()?.[0].enabled).toBe(true);
+    expect(server.store.installed[0].enabled).toBe(true);
+  });
+
+  it('goes back to what the server has when every change failed', async () => {
+    const { actions, installed } = await loaded();
+    server.store.onWrite = () => Promise.reject(new ApiError(0, null));
+    const get = server.fetch;
+    apiFetch.mockImplementation((path: string, init?: RequestInit) =>
+      init ? get(path, init) : Promise.reject(new ApiError(0, null)),
+    );
+    await act(() =>
+      Promise.allSettled([
+        actions.setEnabled('i-deepwiki', false),
+        actions.setEnabled('i-deepwiki', true),
+      ]),
+    );
+    expect(installed()?.[0].enabled).toBe(true);
+  });
+
+  it('a switch of an app that is gone refreshes both lists', async () => {
+    const { actions, installed, installedIds } = await loaded();
+    server.store.installed = [];
+    await act(() => expect(actions.setEnabled('i-deepwiki', false)).rejects.toThrow());
+    await waitFor(() => expect(installed()).toEqual([]));
+    await waitFor(() => expect(installedIds().deepwiki).toBeNull());
+  });
+
+  it('an app that turns out to be gone leaves both lists', async () => {
+    const { wrapper, installed, installedIds } = await loaded();
+    server.store.installed = [];
+    const { result } = renderHook(() => usePlugin('i-deepwiki'), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    await waitFor(() => expect(installed()).toEqual([]));
+    expect(installedIds()).toEqual({ context7: null, deepwiki: null });
+  });
+
   it('counts an app that is already gone as removed; other failures keep it', async () => {
     const { actions, installed } = await loaded();
     server.store.onWrite = () => Promise.reject(new ApiError(500, null));

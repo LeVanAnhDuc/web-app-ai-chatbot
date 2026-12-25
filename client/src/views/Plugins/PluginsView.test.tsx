@@ -164,6 +164,23 @@ describe('the installed apps', () => {
     expect(error).toHaveBeenCalledWith(messages.errors.NETWORK);
   });
 
+  it('accepts another press while the first change runs', async () => {
+    let finish = (): void => undefined;
+    server.store.onWrite = () => new Promise((resolve) => (finish = resolve));
+    const { user } = renderPage(<PluginsView />);
+    const toggle = await screen.findByRole('switch', { name: 'Bật DeepWiki' });
+    await user.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    await user.click(toggle);
+    await waitFor(() => expect(toggle).toBeChecked());
+    server.store.onWrite = async () => undefined;
+    finish();
+    const patches = () => apiFetch.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    await waitFor(() => expect(server.store.installed[0].enabled).toBe(true));
+    expect(toggle).toBeChecked();
+  });
+
   it('an app that is no longer supported has no switch', async () => {
     server.store.installed = [installedOf({ supported: false })];
     renderPage(<PluginsView />);
