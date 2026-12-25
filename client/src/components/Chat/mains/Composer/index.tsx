@@ -1,0 +1,353 @@
+'use client';
+
+import { ArrowUpIcon, SlashIcon, SquareIcon } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import {
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import { MESSAGE_MAX, type Skill } from '@ai-chatbot/shared';
+import { SkillDialog } from '@/components/SkillDialog';
+import { Button } from '@/components/ui/button';
+import { formatCount } from '@/libs/formatCount';
+import { matchSkills, slashQuery, useSkills } from '@/hooks/useSkills';
+import { ComposerMenu, type ComposerMenuItem } from '../../components/ComposerMenu';
+import { SkillChipButton } from '../../components/SkillChip';
+import { optionId, SkillMenu, type SkillMenuOption } from '../../components/SkillMenu';
+
+// 8 lines of the 26px message line height plus the 9px paddings (MASTER "Composer"), then
+// the box scrolls.
+const MAX_HEIGHT_PX = 8 * 26 + 2 * 9;
+
+/** The skill called for one message. */
+export type SkillRef = Pick<Skill, 'id' | 'name'>;
+
+export interface ComposerHandle {
+  focus(): void;
+  /**
+   * Returns unsent text to the box, in front of anything typed meanwhile, and focuses it.
+   * Its skill comes along unless another one was picked meanwhile.
+   */
+  putBack(text: string, skill?: SkillRef | null): void;
+  /** The skill of a text put back earlier, if that text is still in the box. */
+  addSkill(text: string, skill: SkillRef): void;
+}
+
+export interface ComposerProps {
+  ref?: Ref<ComposerHandle>;
+  onSend(text: string, skill: SkillRef | null): void;
+  onStop(): void;
+  streaming: boolean;
+  /** No usable model: sending is off (stopping a running reply is not). */
+  disabled: boolean;
+  /** Why nothing can be typed for now, shown in the box. A draft is kept and comes back. */
+  locked?: string | null;
+  /** Under the box, right-aligned: the model picker. */
+  belowSlot: ReactNode;
+  /** Entries of the "+" menu above "Dùng skill", which the composer adds itself. */
+  menuItems: ComposerMenuItem[];
+  placeholder?: string;
+  /** The box is near the top of the page: the "+" menu and the skill list open under it. */
+  menuBelow?: boolean;
+}
+
+export function Composer({
+  ref,
+  onSend,
+  onStop,
+  streaming,
+  disabled,
+  locked = null,
+  belowSlot,
+  menuItems,
+  placeholder,
+  menuBelow = false,
+}: ComposerProps) {
+  const t = useTranslations('chat');
+  const tSkills = useTranslations('skills');
+  const [draft, setDraft] = useState('');
+  const [skill, setSkill] = useState<SkillRef | null>(null);
+  // From addSkill, settled below against the draft of the same render.
+  const [offered, setOffered] = useState<{ text: string; skill: SkillRef } | null>(null);
+  const [focused, setFocused] = useState(false);
+  // The command being typed at the start of the box ("/di"), whatever text follows it.
+  const [command, setCommand] = useState<string | null>(null);
+  // "Dùng skill" over a draft: the menu is open although the text is not a command.
+  const [menuForced, setMenuForced] = useState(false);
+  // Closed with Escape; stays so until the command is gone.
+  const [menuDismissed, setMenuDismissed] = useState(false);
+  const [active, setActive] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const textarea = useRef<HTMLTextAreaElement | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => textarea.current?.focus(),
+      putBack: (text, itsSkill = null) => {
+        setDraft((typed) => (typed.trim() === '' ? text : `${text}\n\n${typed}`));
+        setSkill((picked) => picked ?? itsSkill);
+        setCommand(null);
+        textarea.current?.focus();
+      },
+      addSkill: (text, itsSkill) => setOffered({ text, skill: itsSkill }),
+    }),
+    [],
+  );
+
+  if (offered !== null) {
+    setOffered(null);
+    if (skill === null && draft.startsWith(offered.text)) setSkill(offered.skill);
+  }
+
+  useLayoutEffect(() => {
+    const el = textarea.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT_PX)}px`;
+  }, [draft, locked]);
+
+  const text = draft.trim();
+  const tooLong = text.length > MESSAGE_MAX;
+  const canSend = !streaming && !disabled && locked === null && text !== '' && !tooLong;
+  const hintId = useId();
+
+  const query = menuForced ? '' : command === null ? null : slashQuery(command);
+  const menuWanted = focused && locked === null && !menuDismissed && query !== null;
+  const skills = useSkills(menuWanted);
+  const found = matchSkills(skills.data ?? [], query ?? '');
+  const loadingSkills = skills.data === undefined && skills.isFetching;
+  // Nothing matches: it is ordinary text (a path, a command of something else).
+  const menuOpen = menuWanted && !(skills.data && query !== '' && found.length === 0);
+  const options: SkillMenuOption[] = skills.data
+    ? [...found.map((s) => ({ kind: 'skill' as const, skill: s })), { kind: 'create' }]
+    : skills.isError && !loadingSkills
+      ? [{ kind: 'retry' }]
+      : [];
+  const activeIndex = Math.min(active, options.length - 1);
+  const listId = useId();
+
+  /**
+   * What is typed from the first "/" up to the caret is a command. In front of other text only
+   * if it began by typing that "/" there: a path that is edited or pasted stays a path.
+   */
+  function commandIn(next: string, caret: number): string | null {
+    const typed = next.slice(0, caret);
+    const rest = next.slice(caret);
+    if (slashQuery(typed) === null) return null;
+    const started = typed === '/' && rest === draft;
+    const continued = command !== null && rest === draft.slice(command.length);
+    return rest === '' || started || continued ? typed : null;
+  }
+
+  function changeDraft(next: string, caret = next.length) {
+    const nextCommand = commandIn(next, caret);
+    setDraft(next);
+    setCommand(nextCommand);
+    setActive(0);
+    setMenuForced(false);
+    if (nextCommand === null) setMenuDismissed(false);
+  }
+
+  /** The picked skill takes the place of the typed command; any other text stays. */
+  function putSkill(picked: SkillRef) {
+    setSkill({ id: picked.id, name: picked.name });
+    setDraft(command === null ? draft : draft.slice(command.length));
+    setCommand(null);
+    setMenuForced(false);
+    setMenuDismissed(false);
+  }
+
+  function pick(option: SkillMenuOption) {
+    if (option.kind === 'skill') putSkill(option.skill);
+    else if (option.kind === 'retry') void skills.refetch();
+    else {
+      setMenuForced(false);
+      // Cancelling the dialog returns to the text, not to a menu that opens again.
+      setMenuDismissed(true);
+      setCreating(true);
+    }
+  }
+
+  function openMenu() {
+    setActive(0);
+    setMenuDismissed(false);
+    // An empty box starts a command, so that typing filters the list. Any other text stays as
+    // it is, also one that looks like a command.
+    if (draft.trim() === '' || draft === '/') {
+      setDraft('/');
+      setCommand('/');
+    } else {
+      setCommand(null);
+      setMenuForced(true);
+    }
+  }
+
+  function submit() {
+    if (!canSend) return;
+    onSend(text, skill);
+    changeDraft('');
+    setSkill(null);
+  }
+
+  /** Keys that belong to the open menu; true when the key was used up. */
+  function menuKey(e: KeyboardEvent<HTMLTextAreaElement>): boolean {
+    if (!menuOpen) return false;
+    const count = options.length;
+    if (e.key === 'Escape') {
+      setMenuForced(false);
+      setMenuDismissed(true);
+    } else if (e.key === 'ArrowDown' && count > 0) {
+      setActive((activeIndex + 1) % count);
+    } else if (e.key === 'ArrowUp' && count > 0) {
+      setActive((activeIndex - 1 + count) % count);
+    } else if ((e.key === 'Enter' || (e.key === 'Tab' && count > 0)) && !e.shiftKey) {
+      // Still loading: Enter does nothing rather than send a half-typed command.
+      if (count > 0) pick(options[activeIndex]);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    // An Enter that confirms an IME candidate (Vietnamese Telex/VNI, CJK) must not send or
+    // pick: Chrome sets isComposing, Safari/Android report keyCode 229 instead.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (locked !== null) return;
+    if (menuKey(e)) {
+      e.preventDefault();
+      return;
+    }
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    if (e.key === 'Backspace' && skill && selectionStart === 0 && selectionEnd === 0) {
+      e.preventDefault();
+      setSkill(null);
+      return;
+    }
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    e.preventDefault();
+    submit();
+  }
+
+  // The pressed button can vanish (sent, stopped, answer finished): do not drop the focus on
+  // <body>. Not on touch screens, where focusing the box would open the keyboard.
+  const actionFocused = useRef(false);
+  const showAction = streaming || (text !== '' && locked === null);
+  useLayoutEffect(() => {
+    if (showAction || !actionFocused.current) return;
+    actionFocused.current = false;
+    if (!window.matchMedia?.('(pointer: coarse)').matches) textarea.current?.focus();
+  }, [showAction]);
+
+  return (
+    <div>
+      <div className="bg-surface border-input shadow-float relative focus-within:outline-ring mx-auto flex min-h-[58px] max-w-[760px] items-end gap-1 rounded-xl border p-1.5 focus-within:outline-2 focus-within:outline-offset-2">
+        {menuOpen && (
+          <SkillMenu
+            id={listId}
+            options={options}
+            active={activeIndex}
+            loading={loadingSkills}
+            below={menuBelow}
+            onActive={setActive}
+            onPick={pick}
+          />
+        )}
+        <ComposerMenu
+          items={[
+            ...menuItems,
+            {
+              id: 'skill',
+              icon: SlashIcon,
+              label: tSkills('use'),
+              hint: tSkills('useHint'),
+              onSelect: openMenu,
+            },
+          ]}
+          disabled={locked !== null}
+          below={menuBelow}
+          onPicked={() => textarea.current?.focus()}
+        />
+        {/* On a phone a chip beside the text would leave it a very narrow column. */}
+        <div className="flex min-w-0 flex-1 flex-col items-start sm:flex-row">
+          {skill && locked === null && (
+            <SkillChipButton
+              name={skill.name}
+              onRemove={() => {
+                setSkill(null);
+                textarea.current?.focus();
+              }}
+              className="sm:max-w-[45%]"
+            />
+          )}
+          <textarea
+            ref={textarea}
+            aria-label={t('composerLabel')}
+            placeholder={locked ?? placeholder ?? t('composerPlaceholder')}
+            rows={1}
+            // Read-only rather than disabled: it keeps the focus and says why.
+            readOnly={locked !== null}
+            value={locked === null ? draft : ''}
+            onChange={(e) => changeDraft(e.target.value, e.target.selectionStart)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => {
+              setFocused(false);
+              setMenuForced(false);
+            }}
+            onKeyDown={onKeyDown}
+            aria-describedby={tooLong ? hintId : undefined}
+            {...(menuOpen && {
+              role: 'combobox',
+              'aria-expanded': true,
+              'aria-autocomplete': 'list',
+              'aria-controls': listId,
+              'aria-activedescendant':
+                options.length > 0 ? optionId(listId, activeIndex) : undefined,
+            })}
+            style={{ maxHeight: MAX_HEIGHT_PX }}
+            className="min-h-11 w-full min-w-0 resize-none sm:w-auto sm:flex-1 overflow-y-auto bg-transparent px-1 py-[9px] leading-[26px] outline-none read-only:cursor-not-allowed"
+          />
+        </div>
+        {showAction && (
+          <Button
+            type="button"
+            size="icon"
+            aria-label={t(streaming ? 'stop' : 'send')}
+            disabled={!streaming && !canSend}
+            onClick={streaming ? onStop : submit}
+            onFocus={() => (actionFocused.current = true)}
+            onBlur={() => (actionFocused.current = false)}
+            className="rounded-full"
+          >
+            {streaming ? (
+              <SquareIcon aria-hidden="true" className="fill-current" />
+            ) : (
+              <ArrowUpIcon aria-hidden="true" className="size-5" />
+            )}
+          </Button>
+        )}
+      </div>
+      {tooLong && locked === null && (
+        <p id={hintId} className="text-destructive mx-auto mt-1 max-w-[760px] px-3 text-xs">
+          {t('tooLong', { max: formatCount(MESSAGE_MAX) })}
+        </p>
+      )}
+      <div className="mx-auto mt-0.5 flex min-h-11 max-w-[760px] items-center justify-end">
+        {belowSlot}
+      </div>
+      <SkillDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onSaved={putSkill}
+        returnFocus={() => textarea.current?.focus()}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,43 @@
+import { LIST_DEFAULT, type ConversationPage, type ConversationSummary } from '@ai-chatbot/shared';
+import { apiFetch } from '@/libs/api';
+import type { ChatMessage } from '@/libs/chatTransport';
+
+/** A run of messages, oldest first; `olderCursor` is null when none are older. */
+export interface MessagePage {
+  messages: ChatMessage[];
+  olderCursor: string | null;
+}
+
+/** The conversations outside every project, or those of one. */
+export function getConversations(
+  projectId: string | null,
+  cursor: string | null,
+): Promise<ConversationPage> {
+  const qs = new URLSearchParams({ limit: String(LIST_DEFAULT) });
+  if (projectId !== null) qs.set('projectId', projectId);
+  if (cursor) qs.set('cursor', cursor);
+  return apiFetch<ConversationPage>(`/conversations?${qs.toString()}`);
+}
+
+/** The newest messages, or with `around` the ones from that message on. */
+export function getMessages(
+  id: string,
+  around?: string,
+): Promise<MessagePage & { aroundFound?: boolean }> {
+  const qs = around === undefined ? '' : `?${new URLSearchParams({ around })}`;
+  return apiFetch(`/conversations/${encodeURIComponent(id)}${qs}`);
+}
+
+export const getOlderMessages = (id: string, cursor: string) =>
+  apiFetch<MessagePage>(
+    `/conversations/${encodeURIComponent(id)}/messages?${new URLSearchParams({ cursor })}`,
+  );
+
+export const patchConversation = (id: string, title: string) =>
+  apiFetch<{ conversation: ConversationSummary }>(`/conversations/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  });
+
+export const deleteConversation = (id: string) =>
+  apiFetch(`/conversations/${id}`, { method: 'DELETE' });

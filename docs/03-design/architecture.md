@@ -63,7 +63,18 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | `quota` | Đọc hạn mức key ở từng nhà cung cấp qua adapter; đặt trần của key do admin nhập (ADR-0014) | `prisma`, `ai` (danh mục model), hàm ngày của `usage` | `chat`, `admin` |
 | `admin` | Route `/admin/*` sau `AccessGuard` + `AdminGuard` (ADR-0013): nhà cung cấp, trần, tài khoản, quyền | `auth`, `users` (đọc role), `usage`, `quota`, `prisma` (danh sách tài khoản, đổi role), `containsAll` của `search` | `chat`, `conversations` |
 
-**client/** — `app/(auth)/` trang đăng nhập/đăng ký · `app/(app)/` khung app cần đăng nhập · `app/(app)/admin` trang quản trị (mức dùng của mình nằm trong Cài đặt) · `lib/api` gọi server · `components/ui` (shadcn) · `messages/vi.json` chuỗi hiển thị.
+**client/** — nằm trong `client/src/`, import đi một chiều từ trên xuống, ESLint chặn chiều ngược (ADR-0016).
+
+| Thư mục | Trách nhiệm một câu | Được import |
+| --- | --- | --- |
+| `app/` | Route: `(auth)/` đăng nhập, đăng ký · `(app)/` khung app cần đăng nhập · `(app)/admin` quản trị | mọi tầng dưới |
+| `views/` | Một thư mục mỗi màn hình (mức dùng của mình nằm trong `Settings`) | `layouts` trở xuống, **không** view khác |
+| `layouts/` | `AppShell` (sidebar, tìm kiếm), `AuthShell`, `SessionGate` | `components` trở xuống |
+| `components/` | Dùng chung; `Chat/` là màn chat cho ba nơi, `ui/` là shadcn | `contexts` trở xuống |
+| `contexts/`, `hooks/` | React Query và trạng thái dùng chung | `requests` trở xuống |
+| `requests/` | Gọi server, một file mỗi tính năng; `server.ts` cho server component | `libs`, `constants` |
+| `libs/`, `constants/` | `libs/api` (fetch, làm mới phiên), hàm thuần, query key | — |
+| `locales/vi/` | Chuỗi hiển thị, một file mỗi namespace | — |
 
 ## 4. Luồng dữ liệu của đường đi quan trọng nhất
 

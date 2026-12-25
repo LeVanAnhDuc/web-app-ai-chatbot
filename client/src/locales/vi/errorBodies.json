@@ -1,0 +1,7 @@
+{
+  "PROVIDER_RATE_LIMITED": "Thử lại sau khoảng 1 phút, hoặc gửi lại bằng model khác.",
+  "PROVIDER_TIMEOUT": "Thử lại, hoặc gửi lại bằng model khác.",
+  "PROVIDER_UNAVAILABLE": "Kiểm tra kết nối rồi thử lại, hoặc gửi lại bằng model khác.",
+  "CHAT_BUSY": "Đợi tab kia trả lời xong rồi thử lại.",
+  "QUOTA_EXCEEDED": "Hạn mức làm mới lúc {time}. Bạn có thể gửi câu này bằng model khác."
+}

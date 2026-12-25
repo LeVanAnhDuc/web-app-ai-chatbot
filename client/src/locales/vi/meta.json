@@ -1,0 +1,12 @@
+{
+  "title": "AI Chatbot",
+  "titleTemplate": "%s · AI Chatbot",
+  "login": "Đăng nhập",
+  "register": "Tạo tài khoản",
+  "newChat": "Cuộc chat mới",
+  "projects": "Project",
+  "settings": "Cài đặt",
+  "chat": "Cuộc chat",
+  "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản.",
+  "admin": "Quản trị"
+}
