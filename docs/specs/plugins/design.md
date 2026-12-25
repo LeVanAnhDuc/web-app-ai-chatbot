@@ -127,18 +127,19 @@ Chỗ chừa cho các tin cũ hơn tối đa một nửa ngân sách.
 **Chờ duyệt** (ADR-0019). Server là nơi giữ sự thật; client không bao giờ gửi tham số hay lịch sử.
 1. AI gọi công cụ cần hỏi: lưu câu trả lời với `waiting`, ghi token đã dùng, kết thúc stream. Đóng trang rồi mở lại vẫn duyệt được, không có hạn.
 2. `POST /chat/approvals` gửi `conversationId`, `messageId`, `version` và `{ toolCallId, approved }` cho **mọi** công cụ đang chờ. Nhiều khung thì client gom đủ rồi gửi một lần.
-3. Server kiểm quyền sở hữu, model và hạn mức, rồi trong khoá cuộc chat kiểm câu trả lời còn chờ đúng phiên bản đó và chuyển từ "chờ" sang "đang chạy" bằng một lệnh nguyên tử **trước khi** gọi ứng dụng. Mỗi công cụ được cho phép chạy lần lượt, kiểm lại quyền lúc chạy (vừa bị chặn thì không chạy). Yêu cầu thứ hai nhận `409 APPROVAL_GONE`.
+3. Server kiểm quyền sở hữu, model và hạn mức, rồi trong khoá cuộc chat kiểm câu trả lời còn chờ đúng phiên bản đó và chuyển từ "chờ" sang "đang chạy" bằng một lệnh nguyên tử **trước khi** gọi ứng dụng. Mỗi công cụ được cho phép chạy lần lượt, kiểm lại quyền lúc chạy (vừa bị chặn, hoặc ứng dụng đã gỡ rồi cài lại, thì không chạy). Yêu cầu thứ hai nhận `409 APPROVAL_GONE`.
 4. Câu trả lời chạy tiếp vào **cùng tin nhắn**, cùng model đã viết nó. Model không còn thì `MODEL_UNAVAILABLE`; hết hạn mức thì `QUOTA_EXCEEDED`; cả hai giữ nguyên khung chờ duyệt.
 
 - Nhắn tin khác khi đang chờ: mọi công cụ đang chờ thành "từ chối", rồi tin mới chạy bình thường. Sửa tin cũ hoặc tạo lại cũng bỏ khung chờ.
 - Trước mỗi lần chạy công cụ không phải đọc, server lưu câu trả lời với công cụ ở trạng thái "đang chạy". Mất tiến trình, bấm dừng hoặc quá hạn khi chưa có kết quả thì hiện **"Không rõ đã chạy xong chưa"**; server không bao giờ tự chạy lại nó.
 - Không tự thử lại bất kỳ lệnh gọi công cụ nào.
+- Khi một lệnh ghi hoặc xoá trong câu trả lời đã thành "không rõ" (kể cả trước lúc duyệt), từ đó tới hết câu server từ chối mọi lệnh ghi và xoá chưa được duyệt, kể cả công cụ "Tự chạy", để AI không tự làm lại; lệnh đọc vẫn chạy.
 
 **Phiên bản của câu trả lời** (ADR-0020). Một câu trả lời đổi nội dung dưới cùng id, nên yêu cầu làm thay đổi nó nói rõ người dùng đã thấy trạng thái nào: `answerVersion` là số lệnh gọi công cụ (tính theo bước và id), thêm `?` khi còn lệnh chờ. Client và server tính bằng cùng một hàm trong `shared`.
 
 | Yêu cầu | Gửi kèm | Lệch hoặc thiếu |
 | --- | --- | --- |
-| Duyệt | `version` (bắt buộc) | `409 APPROVAL_GONE` |
+| Duyệt | `version` (bắt buộc) | Lệch: `409 APPROVAL_GONE`; thiếu: `400` |
 | Tạo lại, "Thử lại" (câu cuối có dùng công cụ) | `answerId`, `answerVersion` | `409 CONVERSATION_CHANGED` |
 | Sửa tin | `versions` (id → phiên bản, cho mọi câu có dùng công cụ trong `removes`) | `409 CONVERSATION_CHANGED` |
 
