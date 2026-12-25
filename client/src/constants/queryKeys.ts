@@ -24,3 +24,9 @@ export const skillsKey = ['skills'] as const;
 
 export const usageTodayKey = ['usage', 'today'] as const;
 export const usageHistoryKey = ['usage', 'history'] as const;
+
+/** As a prefix it matches everything about apps. */
+export const pluginsKey = ['plugins'] as const;
+export const catalogKey = [...pluginsKey, 'catalog'] as const;
+export const installedKey = [...pluginsKey, 'installed'] as const;
+export const pluginKey = (id: string) => [...pluginsKey, 'one', id] as const;

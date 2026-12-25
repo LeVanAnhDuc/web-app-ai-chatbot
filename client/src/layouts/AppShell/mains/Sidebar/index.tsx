@@ -1,4 +1,4 @@
-import { Folder, Search, SquarePen } from 'lucide-react';
+import { Folder, LayoutGrid, Search, SquarePen } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -19,7 +19,7 @@ const rowClass =
 
 /**
  * Shared by the fixed desktop sidebar and the mobile drawer: the "new chat" and search
- * rows, the projects, the conversation history, and the account menu.
+ * rows, the projects, the apps, the conversation history, and the account menu.
  */
 export function Sidebar({
   user,
@@ -32,10 +32,12 @@ export function Sidebar({
   const t = useTranslations('app');
   const tSearch = useTranslations('search');
   const tProjects = useTranslations('projects');
+  const tPlugins = useTranslations('plugins');
   const pathname = usePathname();
   const onNewChat = pathname === '/';
   const inProjectChat = useOpenProject() !== null;
   const inProjects = inProjectChat || pathname === '/projects' || pathname.startsWith('/projects/');
+  const inPlugins = pathname === '/plugins' || pathname.startsWith('/plugins/');
   const [searching, setSearching] = useState(false);
   const searchRow = useRef<HTMLButtonElement>(null);
   return (
@@ -78,6 +80,17 @@ export function Sidebar({
         >
           <Folder aria-hidden="true" className="size-4" />
           {tProjects('title')}
+        </Link>
+        <Link
+          href="/plugins"
+          onClick={(e) => {
+            if (!opensElsewhere(e)) onNavigate?.();
+          }}
+          aria-current={inPlugins ? 'page' : undefined}
+          className={cn(rowClass, inPlugins && 'bg-primary-tint')}
+        >
+          <LayoutGrid aria-hidden="true" className="size-4" />
+          {tPlugins('title')}
         </Link>
         <SearchDialog
           open={searching}

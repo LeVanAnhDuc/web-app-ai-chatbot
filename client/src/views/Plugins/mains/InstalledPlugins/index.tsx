@@ -1,0 +1,64 @@
+'use client';
+
+import { ChevronRight } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import type { InstalledPlugin } from '@ai-chatbot/shared';
+import { LoadState } from '@/components/LoadState';
+import { PluginSwitch } from '@/components/PluginSwitch';
+import { PluginTile } from '@/components/PluginTile';
+import { useInstalledPlugins } from '@/hooks/usePlugins';
+
+/** The account's apps: switch them on or off, or open one. */
+export function InstalledPlugins() {
+  const t = useTranslations('plugins');
+  const query = useInstalledPlugins();
+
+  if (query.data === undefined) {
+    return (
+      <LoadState
+        failed={query.isError && !query.isFetching}
+        message={t('loadFailed')}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+  if (query.data.length === 0) {
+    return (
+      <div className="py-8 text-center text-sm">
+        <p className="font-medium">{t('emptyInstalled')}</p>
+        <p className="text-muted-foreground mt-1">{t('emptyInstalledHint')}</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <ul className="border-border bg-surface divide-border divide-y rounded-md border">
+        {query.data.map((plugin) => (
+          <PluginRow key={plugin.id} plugin={plugin} />
+        ))}
+      </ul>
+      <p className="text-muted-foreground mt-3 text-xs">{t('installedNote')}</p>
+    </>
+  );
+}
+
+function PluginRow({ plugin }: { plugin: InstalledPlugin }) {
+  const t = useTranslations('plugins');
+  const state = !plugin.supported ? 'unsupported' : plugin.enabled ? 'on' : 'off';
+  return (
+    <li className="hover:bg-background relative flex min-h-[60px] items-center gap-3 px-4 py-2 text-sm transition-colors duration-150 first:rounded-t-md last:rounded-b-md">
+      <PluginTile name={plugin.name} />
+      {/* The link covers the whole row; only the switch lies above it. */}
+      <Link
+        href={`/plugins/${plugin.id}`}
+        className="focus-visible:after:outline-ring min-w-0 flex-1 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
+      >
+        <span className="block truncate font-medium">{plugin.name}</span>
+        <span className="text-muted-foreground block text-xs">{t(state)}</span>
+      </Link>
+      {plugin.supported && <PluginSwitch plugin={plugin} className="relative z-10" />}
+      <ChevronRight aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+    </li>
+  );
+}

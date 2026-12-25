@@ -132,6 +132,23 @@ describe('AppShell', () => {
     }
   });
 
+  it('has an "Ứng dụng" row under "Project", selected on every page of the apps', async () => {
+    const link = (name: string) =>
+      within(screen.getByRole('navigation')).getByRole('link', { name });
+    const row = () => link(messages.plugins.title);
+    setup();
+    expect(link(messages.projects.title).nextElementSibling).toBe(row());
+    expect(row()).toHaveAttribute('href', '/plugins');
+    expect(row()).not.toHaveAttribute('aria-current');
+    for (const path of ['/plugins', '/plugins/p1', '/plugins/catalog/context7']) {
+      cleanup();
+      pathname.value = path;
+      setup();
+      expect(row()).toHaveAttribute('aria-current', 'page');
+      expect(link(messages.projects.title)).not.toHaveAttribute('aria-current');
+    }
+  });
+
   it('does not touch the API for history after the logout POST (the list is still mounted)', async () => {
     const clear = vi.spyOn(QueryClient.prototype, 'clear');
     const u = setup();
