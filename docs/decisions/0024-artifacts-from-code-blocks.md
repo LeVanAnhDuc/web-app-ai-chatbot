@@ -12,7 +12,7 @@ Người dùng muốn thấy trang HTML AI viết chạy thật. HTML đó khôn
 
 - Trang là khối ` ```html ` chứa cả trang, hoặc hình ` ```svg `, trong chữ của câu trả lời. `shared/src/artifacts.ts` tìm chúng cho cả hai phía. Không có bảng riêng; các bản cùng `<title>` là phiên bản của nhau.
 - Khung `iframe` dùng `srcdoc` với `sandbox="allow-scripts allow-forms"`, **không** `allow-same-origin`. `allow-forms` chỉ để sự kiện `submit` chạy; `form-action 'none'` chặn việc gửi đi.
-- CSP chèn trước nội dung trang: không gọi mạng, không ảnh ngoài, thư viện chỉ từ 4 CDN và Google Fonts. App gửi `frame-src 'none'` để khung không chuyển được sang địa chỉ khác.
+- CSP chèn trước nội dung trang: không gọi mạng, không ảnh ngoài, thư viện chỉ từ 4 CDN và Google Fonts, không WebRTC. App gửi `frame-src 'none'` để khung không chuyển được sang địa chỉ khác.
 - Đoạn mã của app chạy trước trang: bộ nhớ tạm thay `localStorage` (không có origin thì trình duyệt báo lỗi và nhiều trang dừng ở đó), và xử lý link trong trang.
 - Trang mới nhất được gửi lại cho model ngoài ngân sách `contextChars`, tối đa `referenceChars`; bản cũ thành một dòng ghi chú.
 
@@ -31,6 +31,7 @@ Thử bằng Chromium ngày 26.12.2026: `parent.document`, `document.cookie`, `f
 **Được:** mọi model dùng được, câu trả lời cũ cũng xem được, không có dữ liệu mới phải dọn.
 
 **Mất / phải chấp nhận:**
+- Không chính sách nào chặn `<link rel="preconnect">`: trang vẫn khiến trình duyệt tra được một tên miền. Trang chỉ biết nội dung của chính nó, nên phần lộ ra là thứ AI đã viết vào trang.
 - Mỗi lần sửa AI viết lại cả trang. Trang rất dài có thể chạm giới hạn thời gian trả lời.
 - AI đổi `<title>` thì thành artifact khác.
 - Mỗi lượt chat thêm khoảng 300 token hướng dẫn.

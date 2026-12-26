@@ -58,8 +58,9 @@ const PAGE_HOSTS = [
 ].join(' ');
 
 /**
- * A page can send nothing out: no requests, no forms, and no picture from elsewhere, whose
- * address could carry what it knows. The frame has an origin of its own besides (ADR-0024).
+ * A page may make no requests, send no forms and show no picture from elsewhere, whose address
+ * could carry what it knows. Hints such as `preconnect` are not covered by any policy, so a name
+ * can still be looked up (ADR-0024). The frame has an origin of its own besides.
  */
 const POLICY = [
   "default-src 'none'",
@@ -72,6 +73,8 @@ const POLICY = [
   "connect-src 'none'",
   "form-action 'none'",
   "base-uri 'none'",
+  // Not known to every browser; the helpers take the constructors away as well.
+  "webrtc 'block'",
 ].join('; ');
 
 /**
@@ -81,6 +84,9 @@ const POLICY = [
  * their address is taken for one of this app.
  */
 const HELPERS = `(() => {
+  for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport']) {
+    Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false });
+  }
   for (const name of ['localStorage', 'sessionStorage']) {
     const data = new Map();
     const storage = {
@@ -108,6 +114,7 @@ const HELPERS = `(() => {
 const HEAD =
   '<!doctype html><meta charset="utf-8">' +
   `<meta http-equiv="Content-Security-Policy" content="${POLICY}">` +
+  '<meta http-equiv="x-dns-prefetch-control" content="off">' +
   `<script>${HELPERS}</script>`;
 
 const DRAWING_STYLE =

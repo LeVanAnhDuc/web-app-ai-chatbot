@@ -12,10 +12,9 @@ export interface PageBlock {
 }
 
 const OPENING = /^( {0,3})(`{3,}|~{3,})[ \t]*([\w+-]*)[^`\n]*$/;
-const BEFORE_PAGE = String.raw`^(?:\s|<!--[\s\S]*?-->|<\?xml[^>]*>)*`;
-const HTML_PAGE = new RegExp(`${BEFORE_PAGE}<(?:!doctype\\s+html|html)[\\s>]`, 'i');
-const SVG_IMAGE = new RegExp(`${BEFORE_PAGE}(?:<!doctype\\s+svg[^>]*>\\s*)?<svg[\\s>]`, 'i');
-const TITLE = /<title[^>]*>([\s\S]*?)<\/title>/i;
+const HTML_PAGE = /^<(?:!doctype\s+html|html)[\s>]/i;
+const SVG_IMAGE = /^<svg[\s>]/i;
+const SVG_DOCTYPE = /^<!doctype\s+svg[\s>]/i;
 const TITLE_SHOWN_MAX = 100;
 
 const ENTITIES: Record<string, string> = {
@@ -27,8 +26,32 @@ const ENTITIES: Record<string, string> = {
   '&amp;': '&',
 };
 
+/**
+ * The code from its first element on, without the space, comments and XML declaration before it.
+ * Step by step and not with one expression: a model can write thousands of comments, and
+ * backtracking over them would stop the server.
+ */
+function fromFirstElement(code: string): string {
+  let at = 0;
+  const skipPast = (end: string) => {
+    const found = code.indexOf(end, at);
+    at = found === -1 ? code.length : found + end.length;
+  };
+  for (;;) {
+    while (at < code.length && code[at]!.trim() === '') at++;
+    if (code.startsWith('<!--', at)) skipPast('-->');
+    else if (code.startsWith('<?xml', at)) skipPast('>');
+    else if (SVG_DOCTYPE.test(code.slice(at, at + 40))) skipPast('>');
+    else return code.slice(at, at + 40);
+  }
+}
+
 function titleOf(code: string): string {
-  const raw = TITLE.exec(code)?.[1] ?? '';
+  const lower = code.toLowerCase();
+  const tag = lower.indexOf('<title');
+  const start = tag === -1 ? -1 : lower.indexOf('>', tag) + 1;
+  const end = start > 0 ? lower.indexOf('</title', start) : -1;
+  const raw = end === -1 ? '' : code.slice(start, end);
   const text = raw
     .replace(/&(?:lt|gt|quot|#39|nbsp|amp);/g, (entity) => ENTITIES[entity]!)
     .replace(/\s+/g, ' ')
@@ -39,8 +62,10 @@ function titleOf(code: string): string {
 /** What a code block is; undefined for a piece of a page and for any other code. */
 export function pageKind(language: string | null, code: string): PageBlock['kind'] | undefined {
   const name = language?.toLowerCase() ?? '';
-  if ((name === 'html' || name === '') && HTML_PAGE.test(code)) return 'html';
-  if (['svg', 'xml', 'html', ''].includes(name) && SVG_IMAGE.test(code)) return 'svg';
+  if (!['html', 'svg', 'xml', ''].includes(name)) return undefined;
+  const first = fromFirstElement(code);
+  if ((name === 'html' || name === '') && HTML_PAGE.test(first)) return 'html';
+  if (SVG_IMAGE.test(first)) return 'svg';
   return undefined;
 }
 

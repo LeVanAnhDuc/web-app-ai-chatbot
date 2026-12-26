@@ -56,6 +56,13 @@ describe('findPages', () => {
     expect(found[0]!.code).not.toContain('\r');
   });
 
+  it('is not slowed down by thousands of comments or titles', () => {
+    const started = performance.now();
+    expect(findPages(fence(`${'<!---->'.repeat(20_000)}x`))).toEqual([]);
+    expect(findPages(fence(`<html>${'<title>'.repeat(20_000)}`))[0]!.title).toBe('');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('decodes and tidies a title', () => {
     expect(findPages(fence(page('  Trà &amp;\n Bánh ')))[0]!.title).toBe('Trà & Bánh');
     expect(findPages(fence(page('&amp;lt;')))[0]!.title).toBe('&lt;');
