@@ -24,6 +24,7 @@ import {
   type SkillRef,
 } from '@/hooks/useSkills';
 import { ComposerMenu, type ComposerMenuItem } from '../../components/ComposerMenu';
+import { WebToggle, type WebToggleProps } from '../../components/WebToggle';
 import { SkillChipButton } from '../../components/SkillChip';
 import { optionId, optionKey, SkillMenu, type SkillMenuOption } from '../../components/SkillMenu';
 
@@ -57,6 +58,7 @@ export interface ComposerProps {
   note?: string | null;
   /** Under the box, right-aligned: the model picker. */
   belowSlot: ReactNode;
+  web: WebToggleProps;
   /** Entries of the "+" menu above "Dùng skill", which the composer adds itself. */
   menuItems: ComposerMenuItem[];
   onMenuOpenChange?(open: boolean): void;
@@ -75,6 +77,7 @@ export function Composer({
   locked = null,
   note = null,
   belowSlot,
+  web,
   menuItems,
   onMenuOpenChange,
   placeholder,
@@ -313,6 +316,7 @@ export function Composer({
           onOpenChange={onMenuOpenChange}
           onPicked={() => textarea.current?.focus()}
         />
+        <WebToggle {...web} />
         {/* On a phone a chip beside the text would leave it a very narrow column. */}
         <div className="flex min-w-0 flex-1 flex-col items-start sm:flex-row">
           {skill && locked === null && (

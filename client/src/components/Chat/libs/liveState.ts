@@ -48,6 +48,8 @@ export class LiveState {
   fallback = true;
   /** The model in the newest request; `modelId` follows the picker, also during a turn. */
   askedModelId = '';
+  /** Whether the AI may search the web (FR-35). */
+  webSearch = false;
   hooks: {
     onConversationActivity?(e: { id: string; title: string }): void;
     onStreamEnd?(id: string): void;
@@ -71,9 +73,13 @@ export class LiveState {
     private readonly startedNew: boolean = isNew,
   ) {}
 
-  sync(modelId: string, fallback: boolean, hooks: LiveState['hooks']): void {
+  sync(
+    { modelId, fallback, webSearch }: Pick<LiveState, 'modelId' | 'fallback' | 'webSearch'>,
+    hooks: LiveState['hooks'],
+  ): void {
     this.modelId = modelId;
     this.fallback = fallback;
+    this.webSearch = webSearch;
     this.hooks = hooks;
   }
 

@@ -16,6 +16,8 @@ export interface Env {
   /** Workers AI needs both, so they are set together or not at all. */
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_API_TOKEN?: string;
+  /** Web search works without it, with a smaller allowance. */
+  EXA_API_KEY?: string;
 }
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
@@ -102,6 +104,7 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     ...optional('VAAYA_API_KEY'),
     ...optional('CLOUDFLARE_ACCOUNT_ID'),
     ...optional('CLOUDFLARE_API_TOKEN'),
+    ...optional('EXA_API_KEY'),
     NODE_ENV: nodeEnvRaw as Env['NODE_ENV'],
     PORT: port,
     DATABASE_URL: databaseUrl,

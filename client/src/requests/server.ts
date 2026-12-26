@@ -16,6 +16,8 @@ export type ConversationResult =
       project: ProjectRef | null;
       /** Ids of the apps switched off in it. */
       pluginsOff: string[];
+      /** Whether the AI may search the web in it. */
+      webSearch: boolean;
     } & MessagePage)
   /** 404: absent, deleted or someone else's. The only case that means "gone". */
   | { status: 'gone' }
@@ -42,6 +44,7 @@ export async function getConversation(id: string): Promise<ConversationResult> {
     conversation: ConversationSummary;
     project: ProjectRef | null;
     pluginsOff: string[];
+    webSearch: boolean;
   } & MessagePage;
   return {
     status: 'ok',
@@ -50,6 +53,7 @@ export async function getConversation(id: string): Promise<ConversationResult> {
     olderCursor: data.olderCursor,
     project: data.project,
     pluginsOff: data.pluginsOff,
+    webSearch: data.webSearch,
   };
 }
 

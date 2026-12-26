@@ -199,10 +199,10 @@ const toSkillCopy = (row: {
 /**
  * Ownership rule: every public method that starts from a request takes `userId`
  * (`findOwned`, `list`, `rename`, `remove`, `loadPage`, `loadAround`,
- * `createWithFirstMessage`, `pickAnswer`, `setPlugin`),
+ * `createWithFirstMessage`, `pickAnswer`, `setPlugin`, `webSearchOf`),
  * and every NEW public method must too. The methods keyed by `conversationId` alone (`findMessage`,
  * `loadContext`, `hasAssistantAfter`, `saveUserMessage`, `replaceFromMessage`, `lastMessage`, `lastUserSkill`,
- * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`, `pluginsOff`,
+ * `hasUnseenAfter`, `savePair`, `pendingCompare`, `projectOf`, `pluginsOff`, `setWebSearch`,
  * `putAssistant`, `claimWaiting`) are internal:
  * they trust that the caller has already proven ownership with `findOwned`.
  */
@@ -230,6 +230,22 @@ export class ConversationsService {
       select: { project: { select: { id: true, name: true } } },
     });
     return row?.project;
+  }
+
+  /** Whether the AI may search the web in it; false for an unknown one. */
+  async webSearchOf(userId: string, id: string): Promise<boolean> {
+    const row = await this.prisma.conversation.findFirst({
+      where: { id, userId },
+      select: { webSearch: true },
+    });
+    return row?.webSearch ?? false;
+  }
+
+  async setWebSearch(conversationId: string, on: boolean): Promise<void> {
+    await this.prisma.conversation.updateMany({
+      where: { id: conversationId, webSearch: !on },
+      data: { webSearch: on },
+    });
   }
 
   /** The ids of the apps switched off in the conversation. */

@@ -19,6 +19,7 @@ function setup(props: Partial<React.ComponentProps<typeof Composer>> = {}) {
           streaming={false}
           disabled={false}
           belowSlot={<span>picker</span>}
+          web={{ on: false, blocked: null, onChange: vi.fn() }}
           menuItems={[]}
           {...props}
         />
@@ -124,13 +125,14 @@ describe('Composer', () => {
     expect(textbox.className).toContain('overflow-y-auto');
   });
 
-  it('is one row: plus button, text, send, all anchored to the bottom', async () => {
+  it('is one row: plus button, web, text, send, all anchored to the bottom', async () => {
     const { textbox, user } = setup();
     await user.type(textbox, 'a');
     const plus = screen.getByRole('button', { name: messages.chat.add });
     const row = plus.parentElement!;
     const send = screen.getByRole('button', { name: messages.chat.send });
-    expect(Array.from(row.children)).toEqual([plus, textbox.parentElement, send]);
+    const web = screen.getByRole('button', { name: messages.chat.web.toggle });
+    expect(Array.from(row.children)).toEqual([plus, web, textbox.parentElement, send]);
     expect(row.className).toContain('items-end');
   });
 

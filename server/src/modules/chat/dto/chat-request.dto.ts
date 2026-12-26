@@ -198,6 +198,11 @@ export class ChatRequestDto extends TurnRequestDto {
   @IsOptional()
   @IsBoolean({ message: 'REQUIRED' })
   fallback?: boolean;
+
+  /** Stored in the conversation, which decides when it is left out. */
+  @IsOptional()
+  @IsBoolean({ message: 'REQUIRED' })
+  webSearch?: boolean;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */
