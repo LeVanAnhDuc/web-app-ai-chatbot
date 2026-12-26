@@ -15,6 +15,7 @@ function setup(props: Partial<React.ComponentProps<typeof EditMessage>> = {}) {
       <EditMessage
         initial="câu cũ"
         skillName={null}
+        files={[]}
         laterCount={2}
         laterWrites={false}
         disabled={false}
@@ -60,7 +61,7 @@ describe('EditMessage', () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(box).toHaveValue('câu cũ\nthêm  ');
     await user.keyboard('{Enter}');
-    expect(onSubmit).toHaveBeenLastCalledWith('câu cũ\nthêm', false);
+    expect(onSubmit).toHaveBeenLastCalledWith('câu cũ\nthêm', false, []);
     await user.click(again);
     expect(onSubmit).toHaveBeenCalledTimes(2);
   });
@@ -101,7 +102,7 @@ describe('EditMessage', () => {
     expect(chip()).toHaveTextContent('/dich');
     // Backspace inside the text is only an edit of the text.
     await user.type(box, '{Backspace}{Enter}');
-    expect(onSubmit).toHaveBeenCalledWith('câu c', true);
+    expect(onSubmit).toHaveBeenCalledWith('câu c', true, []);
   });
 
   it('drops the skill when the chip is pressed, back to the text', async () => {
@@ -110,7 +111,7 @@ describe('EditMessage', () => {
     expect(chip()).toBeNull();
     expect(box).toHaveFocus();
     await user.keyboard('{Enter}');
-    expect(onSubmit).toHaveBeenCalledWith('câu cũ', false);
+    expect(onSubmit).toHaveBeenCalledWith('câu cũ', false, []);
   });
 
   it('drops the skill with Backspace at the start of the text', () => {

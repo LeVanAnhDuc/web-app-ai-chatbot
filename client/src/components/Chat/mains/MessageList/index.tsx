@@ -3,7 +3,12 @@
 import { ArrowDownIcon, RotateCcwIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect } from 'react';
-import { hasWrites, type ModelInfo, type ProviderId } from '@ai-chatbot/shared';
+import {
+  type AttachmentInfo,
+  hasWrites,
+  type ModelInfo,
+  type ProviderId,
+} from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import type { ChatErrorCode } from '../../libs/chatErrors';
 import type { ChatMessage } from '@/libs/chatTransport';
@@ -44,7 +49,7 @@ export interface MessageListProps {
   canEdit(message: ChatMessage): boolean;
   onEdit(message: ChatMessage): void;
   onCancelEdit(): void;
-  onSubmitEdit(text: string, keepSkill: boolean): void;
+  onSubmitEdit(text: string, keepSkill: boolean, files: AttachmentInfo[]): void;
   showAround(page: MessagePage, messageId: string): boolean;
   onJumpFailed(): void;
   compare: {
@@ -227,6 +232,7 @@ export function MessageList({
                         ? {
                             text: editing.text,
                             skillName: editing.metadata?.skillName ?? null,
+                            files: editing.metadata?.attachments ?? [],
                             laterCount: messages.length - lost - 1 - i,
                             laterWrites: messages.slice(i + 1).some((x) => hasWrites(x.parts)),
                             disabled: selected === null,

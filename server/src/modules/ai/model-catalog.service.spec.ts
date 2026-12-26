@@ -77,7 +77,7 @@ describe('ModelCatalog', () => {
     for (const m of catalog.available()) {
       expect(
         Object.keys(m)
-          .filter((k) => k !== 'chatOnly')
+          .filter((k) => k !== 'chatOnly' && k !== 'images')
           .sort(),
       ).toEqual(['descriptionKey', 'id', 'label', 'provider']);
     }

@@ -32,6 +32,7 @@ model User {
   usageDays     UsageDaily[]
   modelLimits   UserModelLimit[]
   plugins       UserPlugin[]
+  attachments   Attachment[]
 
   // The admin's user search.
   @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -66,7 +67,7 @@ model Conversation {
   project       Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   // "Tìm web", as the last message was sent with it.
-  webSearch     Boolean  @default(false)
+  webSearch Boolean @default(false)
 
   messages   Message[]
   pluginsOff ConversationPluginOff[]
@@ -81,6 +82,35 @@ model Conversation {
 // unique INSIDE a conversation (composite key): a global key would let one user
 // probe whether an id exists in another user's conversation. seq orders messages
 // inside a conversation; createdAt can tie within a millisecond.
+enum AttachmentKind {
+  image
+  file
+}
+
+// A file the user uploaded for a message (ADR-0027). Without a message it was not sent yet.
+model Attachment {
+  id             String         @id @db.Uuid
+  userId         String         @db.Uuid
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String?        @db.Uuid
+  messageId      String?
+  message        Message?       @relation(fields: [conversationId, messageId], references: [conversationId, id], onDelete: Cascade)
+  name           String         @db.VarChar(200)
+  kind           AttachmentKind
+  // Bytes of the upload.
+  size           Int
+  // Images only.
+  mediaType      String?        @db.VarChar(50)
+  content        Bytes?
+  // Files only: what the AI is given; `cut` when the file has more.
+  text           String?
+  cut            Boolean        @default(false)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, messageId])
+  @@index([conversationId, messageId])
+}
+
 model Message {
   id             String
   conversationId String        @db.Uuid
@@ -94,7 +124,7 @@ model Message {
   fallbackFrom   String?
   fallbackCode   String?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
-  seq            BigInt        @default(autoincrement()) @unique
+  seq            BigInt        @unique @default(autoincrement())
   // normalizeSearch(text of parts): every write of parts must write this too. Stays
   // '' for an answer of a pair until it is picked.
   searchText     String        @default("") @db.Text
@@ -107,6 +137,8 @@ model Message {
   // user has not chosen; a message with a compareId counts only when picked is true.
   compareId String?  @db.Uuid
   picked    Boolean?
+
+  attachments Attachment[]
 
   @@id([conversationId, id])
   @@index([conversationId, seq])

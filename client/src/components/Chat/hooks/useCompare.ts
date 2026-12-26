@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isPickable, type CompareRequestBody } from '@ai-chatbot/shared';
 import { pickAnswer, postCompare } from '@/requests/compare';
 import type { ChatErrorCode } from '../libs/chatErrors';
-import { NotSentError, type ChatMessage } from '@/libs/chatTransport';
+import { attachmentIds, NotSentError, type ChatMessage } from '@/libs/chatTransport';
 import { readCompareStream } from '../libs/compareStream';
 import { messageText } from '../libs/messageText';
 import { markRateLimited } from '@/libs/rateLimitedModels';
@@ -127,6 +127,9 @@ export function useCompare({
       ...(skillId ? { skillId } : {}),
       ...(isNew && projectId ? { projectId } : {}),
     };
+
+    const files = attachmentIds(message);
+    if (files.length > 0) body.attachments = files;
 
     let done = false;
     let started = false;

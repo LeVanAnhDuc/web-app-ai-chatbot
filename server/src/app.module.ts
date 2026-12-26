@@ -3,6 +3,7 @@ import type { DynamicModule } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
+import { AttachmentsModule } from './modules/attachments/attachments.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { ConversationsModule } from './modules/conversations/conversations.module.js';
@@ -33,6 +34,7 @@ export class AppModule {
         AuthModule,
         AdminModule,
         AiModule,
+        AttachmentsModule,
         ConversationsModule,
         ChatModule,
         PluginsModule,

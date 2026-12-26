@@ -8,6 +8,7 @@ import type { PluginToolsService } from '../plugins/plugin-tools.service.js';
 import type { ProjectsService } from '../projects/projects.service.js';
 import type { SkillsService } from '../skills/skills.service.js';
 import type { UsageService } from '../usage/usage.service.js';
+import type { AttachmentsService } from '../attachments/attachments.service.js';
 import type { WebToolsService } from '../web/web-tools.service.js';
 import type { UsersService } from '../users/users.service.js';
 import type { AnswerService } from './answer.service.js';
@@ -38,6 +39,9 @@ function serviceWhereSaveFails(code: string): ChatService {
     {} as PluginsService,
     { forTurn: vi.fn() } as unknown as PluginToolsService,
     {} as WebToolsService,
+    {
+      assertUsable: vi.fn().mockResolvedValue(false),
+    } as unknown as AttachmentsService,
     {} as AnswerService,
     new FailedModels(),
   );

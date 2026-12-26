@@ -44,6 +44,7 @@ export class CompareService {
     const second = this.chat.resolveModel(b, 'modelIds');
     // The skills of apps come with the apps, and a comparison has none (design 6).
     if (body.skillId?.includes(':')) throw skillNotFound();
+    await this.chat.checkFiles(userId, body, [first.config, second.config]);
     // Before anything is stored (invariant 24).
     await this.usage.assertWithinQuota(userId, [a, b], startedAt);
     // Both answer the very same history, so the smaller budget counts.
@@ -51,6 +52,7 @@ export class CompareService {
     const configs = [first.config, second.config];
     const limits = {
       contextChars: Math.min(...configs.map((c) => c.contextChars)),
+      images: configs.every((c) => c.images) || undefined,
       referenceChars: Math.min(
         ...configs.map((c) => c.referenceChars ?? REFERENCE_CHARS_DEFAULT),
       ),

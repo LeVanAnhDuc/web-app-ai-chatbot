@@ -1,4 +1,5 @@
 export * from './artifacts';
+export * from './attachments';
 export * from './auth';
 export * from './chat';
 export * from './errors';
