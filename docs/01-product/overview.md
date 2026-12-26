@@ -42,8 +42,8 @@ học, lập trình. Bản đầu chỉ dùng API key miễn phí của bên mì
 - **Không cho dùng app khi chưa đăng nhập.** Lịch sử gắn với tài khoản; không có chế độ khách.
 
 **Để sau — không phải Non-Goal** (sẽ làm, chưa làm ở bản đầu): người dùng gắn API key riêng ·
-key trả phí của bên mình · quên mật khẩu / xác minh email · đăng nhập qua Ducker ID · gửi
-ảnh/file · chia sẻ cuộc chat · dark mode. (Tìm kiếm lịch sử và sửa tin nhắn đã vào đợt 2: FR-12, FR-14.)
+key trả phí của bên mình · quên mật khẩu / xác minh email · đăng nhập qua Ducker ID ·
+chia sẻ cuộc chat · dark mode. (Tìm kiếm lịch sử và sửa tin nhắn đã vào đợt 2: FR-12, FR-14; gửi ảnh/file đã vào đợt 3: FR-36, FR-37.)
 
 ## 5. Mô hình
 

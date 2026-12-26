@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AttachmentsModule } from '../attachments/attachments.module.js';
 import { AiModule } from '../ai/ai.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { ConversationsModule } from '../conversations/conversations.module.js';
@@ -19,6 +20,7 @@ import { FailedModels } from './failed-models.js';
   imports: [
     AuthModule,
     AiModule,
+    AttachmentsModule,
     ConversationsModule,
     PluginsModule,
     ProjectsModule,

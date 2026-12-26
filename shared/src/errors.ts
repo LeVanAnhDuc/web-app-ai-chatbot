@@ -49,6 +49,14 @@ export const FIELD_ERROR_CODES = [
   'SKILL_NOT_FOUND',
   'DOCUMENTS_TOO_LONG',
   'LIMIT_INVALID',
+  'FILE_TOO_LARGE',
+  'FILE_EMPTY',
+  'FILE_UNSUPPORTED',
+  'FILE_GONE',
+  'PDF_NO_TEXT',
+  'PDF_UNREADABLE',
+  'STORAGE_FULL',
+  'MODEL_NO_IMAGES',
 ] as const;
 export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
 

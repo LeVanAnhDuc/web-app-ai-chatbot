@@ -9,6 +9,8 @@ import {
   keptParts,
   makeTitle,
 } from '@ai-chatbot/shared';
+import { AttachmentsService } from '../attachments/attachments.service.js';
+import type { FilePart } from '../attachments/attachments.service.js';
 import { REFERENCE_CHARS_DEFAULT } from '../ai/models.config.js';
 import type { ModelConfig } from '../ai/models.config.js';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
@@ -37,7 +39,7 @@ import { pickStandIns } from './stand-ins.js';
 import { messageText } from './dto/chat-request.dto.js';
 import type { ChatRequestDto, TurnRequestDto } from './dto/chat-request.dto.js';
 import { ConversationLock } from './conversation-lock.js';
-import { buildContext } from './context.js';
+import { buildContext, fileText } from './context.js';
 import { buildSystemPrompt } from './system-prompt.js';
 
 /** What `runTurn` reads: a plain question, plus what only `POST /chat` may ask for. */
@@ -66,7 +68,7 @@ export interface GivenTools {
 /** How much of the conversation a model is given. */
 export type ContextLimits = Pick<
   ModelConfig,
-  'contextChars' | 'referenceChars'
+  'contextChars' | 'referenceChars' | 'images'
 >;
 
 function isUniqueViolation(err: unknown): boolean {
@@ -107,6 +109,7 @@ export class ChatService {
     private readonly plugins: PluginsService,
     private readonly pluginTools: PluginToolsService,
     private readonly web: WebToolsService,
+    private readonly attachments: AttachmentsService,
     private readonly answers: AnswerService,
     private readonly failed: FailedModels,
   ) {}
@@ -136,6 +139,7 @@ export class ChatService {
     const { config, model } = this.resolveModel(modelId, 'modelId');
     // Before anything is stored, edited or deleted (invariant 24).
     await this.usage.assertWithinQuota(userId, [modelId], startedAt);
+    const hasImage = await this.checkFiles(userId, body, [config]);
     const apps = config.chatOnly
       ? undefined
       : await this.pluginTools.forTurn(
@@ -156,7 +160,10 @@ export class ChatService {
         ? await this.standInsFor(
             userId,
             config,
-            apps !== undefined || web !== undefined,
+            {
+              tools: apps !== undefined || web !== undefined,
+              images: hasImage,
+            },
             startedAt,
           )
         : [];
@@ -186,6 +193,34 @@ export class ChatService {
     );
   }
 
+  /**
+   * Before anything is stored: 400 unless the files of the message may be used, and
+   * every model sees the images among them. Tells whether the question has one.
+   */
+  async checkFiles(
+    userId: string,
+    body: TurnBody,
+    models: ModelConfig[],
+  ): Promise<boolean> {
+    const { conversationId, message, replaceFrom, attachments } = body;
+    const hasImage =
+      body.trigger === 'regenerate-message'
+        ? await this.attachments.lastHasImage(userId, conversationId)
+        : await this.attachments.assertUsable(
+            userId,
+            attachments ?? [],
+            conversationId,
+            [message!.id, ...(replaceFrom ? [replaceFrom] : [])],
+          );
+    if (hasImage && !models.every((model) => model.images)) {
+      throw new ApiException(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { modelId: 'MODEL_NO_IMAGES' },
+      });
+    }
+    return hasImage;
+  }
+
   /** The web tools, when the user wants them: as asked for, or else as stored. */
   async webFor(
     userId: string,
@@ -201,12 +236,16 @@ export class ChatService {
   private async standInsFor(
     userId: string,
     chosen: ModelConfig,
-    withTools: boolean,
+    needs: { tools: boolean; images: boolean },
     now: Date,
   ) {
     const able = this.catalog.available().flatMap(({ id }) => {
       const found = this.catalog.resolve(id);
-      return found && !(withTools && found.config.chatOnly) ? [found] : [];
+      if (!found) return [];
+      const { chatOnly, images } = found.config;
+      return (needs.tools && chatOnly) || (needs.images && !images)
+        ? []
+        : [found];
     });
     const usedUp = await this.usage.usedUp(
       userId,
@@ -267,6 +306,7 @@ export class ChatService {
       id: message.id,
       text: messageText(message),
       skill: await this.skillFor(userId, id, message.id, body.skillId),
+      attachments: body.attachments,
     };
     // A conversation created here already holds its first user message.
     const userSaved = await this.ensureOwned(
@@ -386,14 +426,22 @@ export class ChatService {
     // At least the question was there: the conversation was just deleted.
     if (stored.length === 0) throw new ApiException(404, { code: 'NOT_FOUND' });
     const context = buildContext(
-      stored.filter((m) => m.id !== without),
+      await this.attachments.withTexts(stored.filter((m) => m.id !== without)),
       limits.contextChars,
       limits.referenceChars ?? REFERENCE_CHARS_DEFAULT,
     );
     if (context.length === 0) {
       throw new ApiException(400, { code: 'VALIDATION_FAILED' });
     }
-    return convertToModelMessages(context);
+    return convertToModelMessages(
+      await this.attachments.withImages(context, limits.images === true),
+      {
+        convertDataPart: (part) => ({
+          type: 'text',
+          text: fileText(part as FilePart),
+        }),
+      },
+    );
   }
 
   /**

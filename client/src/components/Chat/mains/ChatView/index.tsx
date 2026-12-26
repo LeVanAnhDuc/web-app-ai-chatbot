@@ -17,7 +17,13 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { answerVersion, makeTitle, type ModelInfo } from '@ai-chatbot/shared';
+import {
+  answerVersion,
+  makeTitle,
+  ATTACHMENTS_MAX,
+  type AttachmentInfo,
+  type ModelInfo,
+} from '@ai-chatbot/shared';
 import { TopBarSlotContext } from '@/contexts/TopBarSlot';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/libs/api';
@@ -42,6 +48,8 @@ import { useFallbackChoice } from '@/hooks/useFallbackChoice';
 import { useModels, useSelectedModel } from '@/hooks/useModels';
 import { startNewChatOnClick } from '@/hooks/useNewChat';
 import { useArtifacts } from '../../hooks/useArtifacts';
+import { useDraftFiles } from '../../hooks/useDraftFiles';
+import { useFileDrop } from '../../hooks/useFileDrop';
 import { useOlderMessages } from '../../hooks/useOlderMessages';
 import type { MessagePage } from '@/requests/conversations';
 import { projectSettled } from '@/hooks/useProjects';
@@ -168,6 +176,7 @@ export function ChatView({
     const ids = new Set(stored.map((m) => m.id));
     setUnsaved((unsavedIds) => new Set([...unsavedIds].filter((x) => !ids.has(x))));
   }
+  const files = useDraftFiles();
   const composer = useRef<ComposerHandle | null>(null);
   /** After a button that is gone now. Not on touch screens, where it opens the keyboard. */
   function focusComposer() {
@@ -429,6 +438,7 @@ export function ChatView({
     const text = texts.map((m) => m.text).join('\n\n');
     const known = skillName && skillId ? { id: skillId, name: skillName } : null;
     composer.current?.putBack(text, known);
+    files.putBack(texts.flatMap((m) => m.metadata?.attachments ?? []));
     if (!skillName || known) return;
     // Only the name is known after a reload. A stored copy cannot be sent with a new
     // message, so it calls the skill that has that name now, if there still is one.
@@ -506,29 +516,45 @@ export function ChatView({
     };
   }, [reloading, error, pickFirst, conflict, id, live, clearError, t]);
 
-  // SKILL_NOT_FOUND: the skill or its app is gone since the list was loaded, and the server stored
-  // nothing. Take the message back into the box instead of leaving one that cannot be retried.
-  const skillGone = error !== undefined && chatErrorCode(error) === 'SKILL_NOT_FOUND';
+  // An error whose question stays on the screen: the server may have it.
+  const [keptError, setKeptError] = useState<Error | null>(null);
+  // The skill or its app is gone since the list was loaded, or a file is, or the model does not
+  // see images (it was picked after a failure); the server stored nothing. Take the message back into the box instead of leaving one that cannot be retried.
+  const refusal = error === undefined || error === keptError ? null : chatErrorCode(error);
+  const cannotUse =
+    refusal === 'SKILL_NOT_FOUND' || refusal === 'FILE_GONE' || refusal === 'MODEL_NO_IMAGES'
+      ? refusal
+      : null;
   const takeBackUnsent = useEffectEvent(() => {
+    // An edit: submitEdit puts everything back.
+    if (cannotUse === null || live.edit?.refused) return;
+    // Another try or a new answer: only the model has to change.
+    if (cannotUse === 'MODEL_NO_IMAGES' && !(live.request && 'added' in live.request)) {
+      setKeptError(error ?? null);
+      return;
+    }
     const last = messages.at(-1);
     if (last?.role === 'user') {
       setMessages(messages.slice(0, -1));
       const { edit } = live;
       if (edit) live.setEdit({ ...edit, sent: edit.sent.filter((m) => m.id !== last.id) });
-      composer.current?.putBack(messageText(last));
+      const { skillName, skillId, attachments = [] } = last.metadata ?? {};
+      const skill = skillName && skillId ? { id: skillId, name: skillName } : null;
+      composer.current?.putBack(messageText(last), cannotUse === 'SKILL_NOT_FOUND' ? null : skill);
+      if (cannotUse !== 'FILE_GONE') files.putBack(attachments);
       // A question left without an answer keeps its way to ask again.
       if (messages.at(-2)?.role === 'user') setStopped(true);
     }
     if (titledBySend.current) setTitle(null);
     clearError();
-    toast.error(tErrors('SKILL_NOT_FOUND'));
-    forgetSkills(qc);
+    toast.error(tErrors(cannotUse));
+    if (cannotUse === 'SKILL_NOT_FOUND') forgetSkills(qc);
   });
   useEffect(() => {
     // Once per error: clearError ends it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (skillGone) takeBackUnsent();
-  }, [skillGone]);
+    if (cannotUse) takeBackUnsent();
+  }, [cannotUse]);
 
   // Not sent, because a project setting or an app switch it had to wait for could not be saved
   // (a toast said so). A new message goes back into the box; anything else is left as it was before.
@@ -587,7 +613,7 @@ export function ChatView({
     live,
     chat: { messages, setMessages, sendMessage, regenerate, stop, clearError },
     running: status === 'submitted' || status === 'streaming' || compareRunning,
-    error: reloading || skillGone || notSent ? undefined : error,
+    error: reloading || cannotUse || notSent ? undefined : error,
     modelId: selected?.id ?? null,
     isUnsaved: (messageId) => unsaved.has(messageId),
     onStart: (messageId, request) => {
@@ -643,10 +669,31 @@ export function ChatView({
 
   const canSend = !busy && selected !== null;
 
+  // While an edit is unconfirmed the next question goes to one model, whatever is shown.
+  const asksNext = comparing && !live.edit ? comparing : selected ? [selected] : [];
+  const blind = files.hasImage ? asksNext.find((m) => !m.images) : undefined;
+  const filesNote = blind
+    ? t('files.blindNote', { model: blind.label })
+    : files.tooMany
+      ? t('files.tooMany', { max: ATTACHMENTS_MAX })
+      : null;
+  const filesBlocked = files.uploading || filesNote !== null;
+
   function send(text: string, skill: SkillRef | null = null) {
     const clean = text.trim();
     if (!canSend || waitingForPick || clean === '') return;
-    const metadata = skill ? { skillName: skill.name, skillId: skill.id } : undefined;
+    if (filesBlocked) {
+      toast(filesNote ?? t('files.wait'));
+      return;
+    }
+    const attachments = files.take();
+    const metadata =
+      skill || attachments.length > 0
+        ? {
+            ...(skill ? { skillName: skill.name, skillId: skill.id } : {}),
+            ...(attachments.length > 0 ? { attachments } : {}),
+          }
+        : undefined;
     // While an edit is unconfirmed, what is typed after it belongs to that edit, and an
     // edit always asks one model.
     if (comparing && !live.edit) {
@@ -720,6 +767,13 @@ export function ChatView({
       if (!again) takeOff(text); // else it may be stored, so it stays
       return true;
     }
+    if (code === 'FILE_GONE' || code === 'MODEL_NO_IMAGES') {
+      toast.error(tErrors(code));
+      takeOff(
+        code === 'FILE_GONE' ? { ...text, metadata: { ...text.metadata, attachments: [] } } : text,
+      );
+      return true;
+    }
     if (code === 'MODEL_UNAVAILABLE' || code === 'SKILL_NOT_FOUND') {
       toast.error(tErrors(code));
       if (code === 'MODEL_UNAVAILABLE') {
@@ -731,7 +785,11 @@ export function ChatView({
       // It may be stored, so it stays, and can be answered by one model. (A missing skill
       // is only refused for a question that is not stored.)
       if (code === 'MODEL_UNAVAILABLE' && again) return true;
-      takeOff(code === 'SKILL_NOT_FOUND' ? { ...text, metadata: undefined } : text);
+      takeOff(
+        code === 'SKILL_NOT_FOUND'
+          ? { ...text, metadata: { attachments: text.metadata?.attachments } }
+          : text,
+      );
       return true;
     }
     if (chatErrorStatus(refusal) === 404) {
@@ -823,10 +881,13 @@ export function ChatView({
   }
 
   /** Edit: what follows the message goes away here at once, on the server when it accepts. */
-  async function submitEdit(text: string, keepSkill: boolean) {
+  async function submitEdit(text: string, keepSkill: boolean, attachments: AttachmentInfo[]) {
     if (!canSend || !editing) return;
     const target = editing.id;
-    const metadata = keepSkill ? { ...editing.metadata, skillFrom: target } : undefined;
+    const metadata = {
+      ...(keepSkill ? { ...editing.metadata, skillFrom: target } : {}),
+      attachments,
+    };
     const before = messages;
     const previous = live.edit;
     const later = all.slice(all.findIndex((m) => m.id === target) + 1);
@@ -953,10 +1014,17 @@ export function ChatView({
   const appsLeftOut =
     chatOnly && !comparing && apps.plugins?.some((plugin) => !apps.off.has(plugin.id));
 
+  // The newest question counts too: a new answer to it may be asked for.
+  const withImage =
+    files.hasImage ||
+    [editing, all.findLast((m) => m.role === 'user')].some((m) =>
+      m?.metadata?.attachments?.some((file) => file.kind === 'image'),
+    );
   const picker = comparing ? (
     <ComparePickers
       models={models}
       usage={usage}
+      withImage={withImage}
       value={comparing}
       onChange={setCompareIds}
       onOpen={refreshUsage}
@@ -976,6 +1044,7 @@ export function ChatView({
     <ModelPicker
       models={models}
       usage={usage}
+      withImage={withImage}
       fallback={{ on: fallback, onChange: setFallback }}
       value={selected}
       onChange={pickModel}
@@ -984,13 +1053,15 @@ export function ChatView({
     />
   );
 
+  const fileDrop = useFileDrop(files.add, compareRunning || waitingForPick);
+
   // A missing edit target only means "gone" once reading the conversation said so too.
   const gone = reloadFailed ? reloadFailure.gone : !targetGone && chatErrorStatus(error) === 404;
   if (gone || goneElsewhere) return <ConversationGone />;
 
   const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
   const failure =
-    error && !reloading && !skillGone && !notSent && !requests.settling
+    error && !reloading && !cannotUse && !notSent && !requests.settling
       ? {
           code: chatErrorCode(error),
           provider: failedModel ? tProviders(failedModel.provider) : '',
@@ -1010,7 +1081,14 @@ export function ChatView({
     selected !== null;
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="relative flex min-h-0 flex-1" {...fileDrop.handlers}>
+      {fileDrop.over && (
+        <div className="bg-overlay pointer-events-none absolute inset-0 z-40 flex items-center justify-center p-6">
+          <p className="bg-surface shadow-pop rounded-lg px-6 py-4 font-medium">
+            {t('files.drop')}
+          </p>
+        </div>
+      )}
       {/* The composer keeps its place in the tree in both layouts, and with it what is typed. */}
       <div
         className={cn(
@@ -1096,7 +1174,7 @@ export function ChatView({
               canEdit={(m) => !busy && !unsaved.has(m.id)}
               onEdit={(m) => setEditing({ id: m.id, text: messageText(m), metadata: m.metadata })}
               onCancelEdit={() => setEditing(null)}
-              onSubmitEdit={(text, keepSkill) => void submitEdit(text, keepSkill)}
+              onSubmitEdit={(...edited) => void submitEdit(...edited)}
               showAround={showAround}
               onJumpFailed={() => toast(t('jumpFailed'))}
               compare={{
@@ -1125,12 +1203,19 @@ export function ChatView({
             disabled={selected === null}
             noApps={comparing !== null || chatOnly}
             locked={compareRunning || waitingForPick ? t('pickFirst') : null}
+            files={{
+              files: files.files,
+              blocked: filesBlocked,
+              add: files.add,
+              remove: files.remove,
+            }}
             note={
-              approvals.waits
+              filesNote ??
+              (approvals.waits
                 ? t('approval.elsewise')
                 : appsLeftOut
                   ? t('chatOnlyNote', { model: selected.label })
-                  : null
+                  : null)
             }
             belowSlot={picker}
             web={{

@@ -3,9 +3,11 @@
 import { CheckIcon, CopyIcon, PencilIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef } from 'react';
+import type { AttachmentInfo } from '@ai-chatbot/shared';
 import type { ChatMessage } from '@/libs/chatTransport';
 import { messageText } from '../../libs/messageText';
 import { EditMessage } from '../EditMessage';
+import { MessageFiles } from '../MessageFiles';
 import { SkillChip } from '../SkillChip';
 import { useCopy } from '../../hooks/useCopy';
 
@@ -19,13 +21,14 @@ export interface UserMessageProps {
   editing: {
     text: string;
     skillName: string | null;
+    files: AttachmentInfo[];
     laterCount: number;
     laterWrites: boolean;
     disabled: boolean;
   } | null;
   onEdit(): void;
   onCancelEdit(): void;
-  onSubmitEdit(text: string, keepSkill: boolean): void;
+  onSubmitEdit(text: string, keepSkill: boolean, files: AttachmentInfo[]): void;
 }
 
 /** Right-aligned tinted bubble, plain text (what the user typed is never rendered as markdown). */
@@ -56,6 +59,7 @@ export function UserMessage({
       <EditMessage
         initial={editing.text}
         skillName={editing.skillName}
+        files={editing.files}
         laterCount={editing.laterCount}
         laterWrites={editing.laterWrites}
         disabled={editing.disabled}
@@ -68,9 +72,15 @@ export function UserMessage({
     );
   }
 
+  const files = message.metadata?.attachments ?? [];
   const CopyIcon_ = copied ? CheckIcon : CopyIcon;
   return (
     <div className="group -mb-4 flex flex-col items-end gap-0.5">
+      {files.length > 0 && (
+        <div className="mb-1.5 flex w-full justify-end">
+          <MessageFiles files={files} />
+        </div>
+      )}
       <article
         data-role="user"
         data-message-id={message.id}

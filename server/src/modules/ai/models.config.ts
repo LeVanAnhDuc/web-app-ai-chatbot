@@ -7,7 +7,7 @@ export interface ModelConfig extends ModelInfo {
   /** Max characters of history sent with a request (trimmed by Task 4). */
   contextChars: number;
   /**
-   * Max characters of pages an answer made, on top of `contextChars`;
+   * Max characters of attached files and of pages an answer made, on top of `contextChars`;
    * REFERENCE_CHARS_DEFAULT when left out.
    */
   referenceChars?: number;
@@ -59,6 +59,9 @@ export const FALLBACK_ORDER = [
  * `chatOnly` is for a model that chats well but fails with tools, most often in that
  * step. Tried the same day (ADR-0023); every other model below passed all of it.
  *
+ * `images` is for a model that read text and shapes in a test picture right, tried the same
+ * day; Qwen on Groq took one and described it wrong, the others refused or were not tried.
+ *
  * A model that several providers offer has the provider in its label: answers and
  * usage are listed by label alone.
  */
@@ -70,6 +73,7 @@ export const MODELS: ModelConfig[] = [
     descriptionKey: 'models.gemini-flash-lite.description',
     providerModelId: 'gemini-3.5-flash-lite',
     contextChars: CONTEXT_CHARS_DEFAULT,
+    images: true,
   },
   {
     id: 'gemini-3-1-flash-lite',
@@ -79,6 +83,7 @@ export const MODELS: ModelConfig[] = [
     providerModelId: 'gemini-3.1-flash-lite',
     contextChars: CONTEXT_CHARS_DEFAULT,
     chatOnly: true,
+    images: true,
   },
   {
     id: 'nemotron-lightning',
@@ -103,6 +108,7 @@ export const MODELS: ModelConfig[] = [
     descriptionKey: 'models.gemma-4-26b.description',
     providerModelId: '@cf/google/gemma-4-26b-a4b-it',
     contextChars: CONTEXT_CHARS_DEFAULT,
+    images: true,
   },
   {
     id: 'cloudflare-gpt-oss-120b',
@@ -120,6 +126,7 @@ export const MODELS: ModelConfig[] = [
     descriptionKey: 'models.vaaya-deepseek-v4-1-flash.description',
     providerModelId: 'deepseek/deepseek-v4.1-flash:free',
     contextChars: CONTEXT_CHARS_DEFAULT,
+    images: true,
   },
   {
     id: 'vaaya-gpt-oss-120b',
@@ -136,6 +143,7 @@ export const MODELS: ModelConfig[] = [
     descriptionKey: 'models.vaaya-gemma-4-26b.description',
     providerModelId: 'google/gemma-4-26b-a4b-it:free',
     contextChars: CONTEXT_CHARS_DEFAULT,
+    images: true,
   },
   {
     id: 'groq-gpt-oss-120b',

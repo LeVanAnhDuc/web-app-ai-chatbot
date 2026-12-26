@@ -9,6 +9,7 @@ chat, and conversation history — are done.
 
 - Email + password accounts with persistent JWT sessions and an app shell that works from phone to desktop.
 - Streamed chat with 11 free models of Gemini, OpenRouter, Cloudflare Workers AI, Vaaya and Groq (those that cannot use apps are tagged "chat only"), switchable mid-conversation, with stop, regenerate and clear provider errors.
+- Attach images, PDFs and text files (pick, paste or drop); models that cannot see images are marked in the picker.
 - Web search, switched on per chat: the AI searches and reads pages, and the answer lists its sources.
 - When a free model is overloaded, out of quota or silent, another one answers instead and says so (can be switched off).
 - Web pages and SVG drawings the AI writes open next to the chat and run in an isolated frame, with versions, code view and download.

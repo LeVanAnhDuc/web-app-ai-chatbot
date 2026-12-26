@@ -7,6 +7,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  ATTACHMENTS_MAX,
   cleanText,
   MESSAGE_MAX,
   PLUGIN_SKILL_ID,
@@ -127,6 +128,18 @@ export class TurnRequestDto {
       : 'SKILL_NOT_FOUND',
   )
   skillId?: string;
+
+  /** Submit only: the files of the message, uploaded before. */
+  @IsOptional()
+  @FieldRule((value) =>
+    Array.isArray(value) &&
+    value.length <= ATTACHMENTS_MAX &&
+    value.every(isUuid) &&
+    new Set(value).size === value.length
+      ? null
+      : 'REQUIRED',
+  )
+  attachments?: string[];
 
   /**
    * Apps switched off from the start. Only read when the conversation is created;

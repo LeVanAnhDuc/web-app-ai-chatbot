@@ -1,0 +1,123 @@
+import {
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import { ATTACHMENT_BYTES_MAX } from '@ai-chatbot/shared';
+import type { AttachmentInfo } from '@ai-chatbot/shared';
+import {
+  ApiException,
+  notFound,
+} from '../../common/exceptions/api-exception.js';
+import { isUuid } from '../../common/validation/uuid.js';
+import { AccessGuard } from '../auth/access.guard.js';
+import { CurrentUserId } from '../auth/current-user.decorator.js';
+import { UserThrottlerGuard } from '../auth/user-throttler.guard.js';
+import { AttachmentsService } from './attachments.service.js';
+import { refused } from './read-upload.js';
+
+/** Those of one message, and a few that replace one that was taken off. */
+const UPLOADS_AT_ONCE = 6;
+
+@Controller('attachments')
+@UseGuards(AccessGuard)
+export class AttachmentsController {
+  /** Uploads that run now, per account: each holds its file in memory. */
+  private readonly uploading = new Map<string, number>();
+
+  constructor(private readonly attachments: AttachmentsService) {}
+
+  /**
+   * One file as the whole body, `application/octet-stream` (ADR-0027), its name in
+   * `X-File-Name` as `encodeURIComponent` writes it: a name in the address would end
+   * up in logs.
+   */
+  @Post()
+  @UseGuards(UserThrottlerGuard)
+  @Throttle({ auth: { limit: 40, ttl: 60_000 } })
+  async upload(
+    @CurrentUserId() userId: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AttachmentInfo> {
+    const now = this.uploading.get(userId) ?? 0;
+    if (now >= UPLOADS_AT_ONCE) {
+      throw new ApiException(429, { code: 'RATE_LIMITED' });
+    }
+    this.uploading.set(userId, now + 1);
+    const gone = new AbortController();
+    res.once('close', () => gone.abort());
+    try {
+      const name = nameOf(req);
+      const body = await bodyOf(req);
+      return await this.attachments.create(userId, name, body, gone.signal);
+    } finally {
+      const left = this.uploading.get(userId)! - 1;
+      if (left > 0) this.uploading.set(userId, left);
+      else this.uploading.delete(userId);
+    }
+  }
+
+  @Get(':id/content')
+  async content(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const image = isUuid(id) ? await this.attachments.image(userId, id) : null;
+    if (!image) throw notFound();
+    res
+      .set({
+        'Content-Type': image.mediaType,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        // It never changes, and only its owner may have it.
+        'Cache-Control': 'private, max-age=86400, immutable',
+        Vary: 'Cookie',
+      })
+      .end(image.content);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+  ): Promise<void> {
+    if (isUuid(id)) await this.attachments.removeUnsent(userId, id);
+  }
+}
+
+function nameOf(req: Request): string {
+  const header = req.headers['x-file-name'];
+  try {
+    return decodeURIComponent(typeof header === 'string' ? header : '');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * One that is too large is read to its end, up to a point: a browser that is answered
+ * while it still sends sees a broken connection, not the answer.
+ */
+async function bodyOf(req: Request): Promise<Buffer> {
+  let chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > 3 * ATTACHMENT_BYTES_MAX) break;
+    if (size > ATTACHMENT_BYTES_MAX) chunks = [];
+    else chunks.push(chunk);
+  }
+  if (size > ATTACHMENT_BYTES_MAX) throw refused('FILE_TOO_LARGE');
+  return Buffer.concat(chunks);
+}

@@ -1,3 +1,4 @@
+import type { AttachmentInfo } from './attachments';
 import type { ErrorCode } from './errors';
 import type { ProjectRef } from './projects';
 
@@ -10,6 +11,8 @@ export interface ModelInfo {
   descriptionKey: string;
   /** Answers from the chat alone: it is never given the user's apps (ADR-0023). */
   chatOnly?: true;
+  /** It can see images (FR-36). */
+  images?: true;
 }
 
 export interface AssistantMetadata {
@@ -132,9 +135,10 @@ export function partsText(parts: { type: string; text?: string }[]): string {
   return out;
 }
 
-/** A user message carries it only when a skill was used; its instructions never leave the server. */
 export interface UserMetadata {
+  /** Only when a skill was used; its instructions never leave the server. */
   skillName?: string;
+  attachments?: AttachmentInfo[];
 }
 
 export interface ChatRequestBody {
@@ -159,6 +163,11 @@ export interface ChatRequestBody {
    * `<package>:<name>` for one of an installed app, which a comparison refuses.
    */
   skillId?: string;
+  /**
+   * Ids of the files of this message (submit only), at most ATTACHMENTS_MAX. An edit names those
+   * of the edited message that it keeps.
+   */
+  attachments?: string[];
   /** Edit: id of the sent message that `message` replaces, with everything after it. */
   replaceFrom?: string;
   /**
@@ -201,7 +210,7 @@ export interface ApprovalRequestBody {
 /** `POST /chat/compare`: the question of a submit, for two different models. */
 export type CompareRequestBody = Pick<
   ChatRequestBody,
-  'conversationId' | 'isNew' | 'message' | 'projectId' | 'skillId' | 'pluginsOff'
+  'conversationId' | 'isNew' | 'message' | 'projectId' | 'skillId' | 'pluginsOff' | 'attachments'
 > & { modelIds: [string, string] };
 
 /**
@@ -212,10 +221,7 @@ export type CompareEvent =
   | {
       type: 'start';
       compareId: string;
-      sides: [
-        { messageId: string; modelId: string },
-        { messageId: string; modelId: string },
-      ];
+      sides: [{ messageId: string; modelId: string }, { messageId: string; modelId: string }];
     }
   | { type: 'delta'; side: 0 | 1; text: string }
   | { type: 'end'; side: 0 | 1; status: AssistantMetadata['status']; errorCode?: ErrorCode }
@@ -311,9 +317,8 @@ export function normalizeTitle(raw: string): string {
 
 /** Title length in graphemes. */
 export function titleLength(title: string): number {
-  return Array.from(
-    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(title),
-  ).length;
+  return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(title))
+    .length;
 }
 
 /** Conversation title from the first message: whitespace collapsed, cut at TITLE_MAX graphemes. */
