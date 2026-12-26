@@ -13,7 +13,10 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ATTACHMENT_BYTES_MAX } from '@ai-chatbot/shared';
 import type { AttachmentInfo } from '@ai-chatbot/shared';
-import { notFound } from '../../common/exceptions/api-exception.js';
+import {
+  ApiException,
+  notFound,
+} from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
 import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
@@ -21,9 +24,15 @@ import { UserThrottlerGuard } from '../auth/user-throttler.guard.js';
 import { AttachmentsService } from './attachments.service.js';
 import { refused } from './read-upload.js';
 
+/** Those of one message, and a few that replace one that was taken off. */
+const UPLOADS_AT_ONCE = 6;
+
 @Controller('attachments')
 @UseGuards(AccessGuard)
 export class AttachmentsController {
+  /** Uploads that run now, per account: each holds its file in memory. */
+  private readonly uploading = new Map<string, number>();
+
   constructor(private readonly attachments: AttachmentsService) {}
 
   /**
@@ -37,8 +46,24 @@ export class AttachmentsController {
   async upload(
     @CurrentUserId() userId: string,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<AttachmentInfo> {
-    return this.attachments.create(userId, nameOf(req), await bodyOf(req));
+    const now = this.uploading.get(userId) ?? 0;
+    if (now >= UPLOADS_AT_ONCE) {
+      throw new ApiException(429, { code: 'RATE_LIMITED' });
+    }
+    this.uploading.set(userId, now + 1);
+    const gone = new AbortController();
+    res.once('close', () => gone.abort());
+    try {
+      const name = nameOf(req);
+      const body = await bodyOf(req);
+      return await this.attachments.create(userId, name, body, gone.signal);
+    } finally {
+      const left = this.uploading.get(userId)! - 1;
+      if (left > 0) this.uploading.set(userId, left);
+      else this.uploading.delete(userId);
+    }
   }
 
   @Get(':id/content')

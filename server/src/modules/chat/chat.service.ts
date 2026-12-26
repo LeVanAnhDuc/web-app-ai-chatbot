@@ -162,7 +162,7 @@ export class ChatService {
             config,
             {
               tools: apps !== undefined || web !== undefined,
-              images: hasImage && config.images === true,
+              images: hasImage,
             },
             startedAt,
           )
@@ -203,15 +203,15 @@ export class ChatService {
     models: ModelConfig[],
   ): Promise<boolean> {
     const { conversationId, message, replaceFrom, attachments } = body;
-    if (body.trigger === 'regenerate-message') {
-      return this.attachments.lastHasImage(userId, conversationId);
-    }
-    const hasImage = await this.attachments.assertUsable(
-      userId,
-      attachments ?? [],
-      conversationId,
-      [message!.id, ...(replaceFrom ? [replaceFrom] : [])],
-    );
+    const hasImage =
+      body.trigger === 'regenerate-message'
+        ? await this.attachments.lastHasImage(userId, conversationId)
+        : await this.attachments.assertUsable(
+            userId,
+            attachments ?? [],
+            conversationId,
+            [message!.id, ...(replaceFrom ? [replaceFrom] : [])],
+          );
     if (hasImage && !models.every((model) => model.images)) {
       throw new ApiException(400, {
         code: 'VALIDATION_FAILED',

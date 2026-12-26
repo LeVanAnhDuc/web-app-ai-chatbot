@@ -1,12 +1,31 @@
-// Runs in a worker thread (src/modules/attachments/pdf-text.ts): PDF.js works on the event
-// loop of whoever calls it, and a hostile file must not hold up the server.
-import { parentPort, workerData } from 'node:worker_threads';
-import { getDocumentProxy } from 'unpdf';
+// Runs as a process of its own (src/modules/attachments/pdf-text.ts): a hostile file must
+// neither hold up the server nor take its memory. What PDF.js unpacks lies outside the
+// JavaScript heap, where no limit of Node holds, so a thread looks at the whole process and
+// ends it.
+import { isMainThread, Worker, workerData } from 'node:worker_threads';
 
-const { bytes, maxChars, maxPages } = workerData;
+if (isMainThread) {
+  process.once('message', (job) => void main(job));
+  process.once('disconnect', () => process.exit());
+} else {
+  setInterval(() => {
+    if (process.memoryUsage.rss() > workerData.maxRss) {
+      process.kill(process.pid, 'SIGKILL');
+    }
+  }, 10);
+}
 
-async function read() {
-  const pdf = await getDocumentProxy(bytes, {
+async function main({ bytes, maxChars, maxPages, maxRss }) {
+  const guard = new Worker(new URL(import.meta.url), { workerData: { maxRss } });
+  await new Promise((resolve) => guard.once('online', resolve));
+  const result = await read(bytes, maxChars, maxPages).catch(() => null);
+  process.send(result, () => process.exit());
+}
+
+async function read(bytes, maxChars, maxPages) {
+  const { getDocumentProxy } = await import('unpdf');
+  // A plain array of its own: PDF.js takes the memory over.
+  const pdf = await getDocumentProxy(new Uint8Array(bytes), {
     maxImageSize: 16_777_216,
     verbosity: 0,
   });
@@ -23,10 +42,6 @@ async function read() {
     if (written) text += (text ? '\n\n' : '') + written;
     page.cleanup();
   }
-  return { text, cut: at <= pdf.numPages };
+  // Enough to tell that there is more; a page can be far longer.
+  return { text: text.slice(0, maxChars + 1), cut: at <= pdf.numPages };
 }
-
-read().then(
-  (result) => parentPort.postMessage(result),
-  () => parentPort.postMessage(null),
-);

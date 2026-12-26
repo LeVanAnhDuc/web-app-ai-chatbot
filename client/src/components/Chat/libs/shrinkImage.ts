@@ -3,9 +3,15 @@ export const IMAGE_SIDE_MAX = 1568;
 /** A PNG over this is a photo in the wrong format. */
 const PNG_BYTES_MAX = 2 * 1024 * 1024;
 
+/** PNG, JPEG, GIF and WebP begin with these, whatever the file is called. */
+const MARKS = ['\x89PNG', '\xff\xd8\xff', 'GIF8', 'RIFF'];
+
 /** SVG is text to a model, as it is to the server. */
-export const isPicture = (file: Blob) =>
-  file.type.startsWith('image/') && file.type !== 'image/svg+xml';
+export async function isPicture(file: Blob): Promise<boolean> {
+  if (file.type.startsWith('image/')) return file.type !== 'image/svg+xml';
+  const start = String.fromCharCode(...new Uint8Array(await file.slice(0, 4).arrayBuffer()));
+  return MARKS.some((mark) => start.startsWith(mark));
+}
 
 const encode = (canvas: HTMLCanvasElement, type: string) =>
   new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.85));

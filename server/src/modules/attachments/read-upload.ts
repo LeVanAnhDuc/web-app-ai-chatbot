@@ -14,16 +14,47 @@ export const refused = (code: FieldErrorCode) =>
 const startsWith = (bytes: Buffer, at: number, text: string) =>
   bytes.toString('latin1', at, at + text.length) === text;
 
-/** By its first bytes: a name or a header says what the sender likes. */
-export function imageType(bytes: Buffer): string | null {
-  if (startsWith(bytes, 0, '\x89PNG\r\n\x1a\n')) return 'image/png';
-  if (startsWith(bytes, 0, '\xff\xd8\xff')) return 'image/jpeg';
-  if (startsWith(bytes, 0, 'GIF87a') || startsWith(bytes, 0, 'GIF89a')) {
-    return 'image/gif';
+/** The app draws every image anew, at most 1568 px wide and high. */
+const SIDE_MAX = 4096;
+const sideOk = (side: number) => side > 0 && side <= SIDE_MAX;
+
+/** Width and height lie in the first frame header (SOF) of a JPEG. */
+function jpegSizeOk(bytes: Buffer): boolean {
+  let at = 2;
+  while (at + 9 < bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1]!;
+    if (
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      ![0xc4, 0xc8, 0xcc].includes(marker)
+    ) {
+      return (
+        sideOk(bytes.readUInt16BE(at + 5)) && sideOk(bytes.readUInt16BE(at + 7))
+      );
+    }
+    at += 2 + bytes.readUInt16BE(at + 2);
   }
-  return startsWith(bytes, 0, 'RIFF') && startsWith(bytes, 8, 'WEBP')
-    ? 'image/webp'
-    : null;
+  return false;
+}
+
+/**
+ * PNG and JPEG are what the app makes of any image. By the bytes, as a name or a header
+ * says what the sender likes, and whole: a broken image would fail every later question.
+ */
+export function imageType(bytes: Buffer): string | null {
+  if (startsWith(bytes, 0, '\x89PNG\r\n\x1a\n')) {
+    const whole =
+      bytes.length > 45 &&
+      startsWith(bytes, 12, 'IHDR') &&
+      sideOk(bytes.readUInt32BE(16)) &&
+      sideOk(bytes.readUInt32BE(20)) &&
+      startsWith(bytes, bytes.length - 8, 'IEND');
+    return whole ? 'image/png' : null;
+  }
+  const isJpeg =
+    startsWith(bytes, 0, '\xff\xd8\xff') &&
+    startsWith(bytes, bytes.length - 2, '\xff\xd9');
+  return isJpeg && jpegSizeOk(bytes) ? 'image/jpeg' : null;
 }
 
 /** Null for what is no text: bytes that are not Unicode, or control characters. */
@@ -45,25 +76,29 @@ function decode(bytes: Buffer): string | null {
 }
 
 /** What an uploaded file is, and its text; throws the reason why it is not taken. */
-export async function readUpload(bytes: Buffer): Promise<ReadUpload> {
+export async function readUpload(
+  bytes: Buffer,
+  signal?: AbortSignal,
+): Promise<ReadUpload> {
   if (bytes.length === 0) throw refused('FILE_EMPTY');
   const mediaType = imageType(bytes);
   if (mediaType) return { kind: 'image', mediaType };
 
   let text: string;
   let isCut = false;
-  if (bytes.subarray(0, 1024).includes('%PDF-')) {
-    const read = await pdfText(bytes, ATTACHMENT_TEXT_MAX);
+  // The mark may come a little later in a PDF, but also in a text about PDFs.
+  const marked = bytes.subarray(0, 1024).indexOf('%PDF-');
+  const decoded = marked === 0 ? null : decode(bytes);
+  if (decoded !== null) {
+    text = storable(decoded).replaceAll('\r\n', '\n').trim();
+    if (!text) throw refused('FILE_EMPTY');
+  } else if (marked >= 0) {
+    const read = await pdfText(bytes, ATTACHMENT_TEXT_MAX, { signal });
     if (!read) throw refused('PDF_UNREADABLE');
     text = storable(read.text).trim();
     if (!text) throw refused('PDF_NO_TEXT');
     isCut = read.cut;
-  } else {
-    const decoded = decode(bytes);
-    if (decoded === null) throw refused('FILE_UNSUPPORTED');
-    text = storable(decoded).replaceAll('\r\n', '\n').trim();
-    if (!text) throw refused('FILE_EMPTY');
-  }
+  } else throw refused('FILE_UNSUPPORTED');
   return {
     kind: 'file',
     text: cut(text, ATTACHMENT_TEXT_MAX),

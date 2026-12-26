@@ -234,6 +234,38 @@ describe('ChatView: files (FR-36)', () => {
     expect(screen.getByRole('button', { name: removeName('a.png') })).toBeInTheDocument();
   });
 
+  it('refuses an image that cannot be drawn, whatever its type says', async () => {
+    shrinkImage.mockResolvedValue(null);
+    const user = setup();
+    const unnamed = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'hong', { type: '' });
+    await pickFiles(user, unnamed, png('cut.png'));
+    expect(await screen.findAllByText(errors.FILE_UNSUPPORTED)).toHaveLength(2);
+    expect(uploads).toHaveLength(0);
+  });
+
+  it('keeps a stored question when only the model is wrong for a new answer', async () => {
+    chosen = BLIND;
+    refuseChat = { code: 'VALIDATION_FAILED', fields: { modelId: 'MODEL_NO_IMAGES' } };
+    const user = setup({
+      isNew: false,
+      initialTitle: 'Cũ',
+      initialMessages: [
+        {
+          id: 'u1',
+          role: 'user',
+          parts: [{ type: 'text', text: 'cũ' }],
+          metadata: { attachments: [infoOf('a.png')] },
+        },
+      ],
+    });
+    await user.click(await screen.findByRole('button', { name: t.retry }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(errors.MODEL_NO_IMAGES);
+    expect(screen.getByText('cũ')).toBeInTheDocument();
+    expect(box()).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: t.switchModel }));
+    expect(await screen.findByText(t.files.blind)).toBeInTheDocument();
+  });
+
   it('an edit keeps the files that are not taken off', async () => {
     const user = setup({
       isNew: false,

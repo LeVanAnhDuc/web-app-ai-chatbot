@@ -97,8 +97,10 @@ model Attachment {
   message        Message?       @relation(fields: [conversationId, messageId], references: [conversationId, id], onDelete: Cascade)
   name           String         @db.VarChar(200)
   kind           AttachmentKind
-  // Bytes of the upload.
+  // Bytes of the upload, to show.
   size           Int
+  // Bytes kept of it, which count against what an account may store.
+  stored         Int
   // Images only.
   mediaType      String?        @db.VarChar(50)
   content        Bytes?

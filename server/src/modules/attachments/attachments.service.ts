@@ -57,40 +57,49 @@ export interface FilePart {
 export class AttachmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** `signal`: nobody waits for the answer any more. */
   async create(
     userId: string,
     name: string,
     bytes: Buffer,
+    signal?: AbortSignal,
   ): Promise<AttachmentInfo> {
-    await this.prisma.attachment.deleteMany({
-      where: {
-        userId,
-        messageId: null,
-        createdAt: { lt: new Date(Date.now() - UNSENT_MS) },
-      },
+    const read = await readUpload(bytes, signal);
+    const stored =
+      read.kind === 'image' ? bytes.length : Buffer.byteLength(read.text);
+    return this.prisma.$transaction(async (tx) => {
+      // One at a time per account: uploads that run together count each other.
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR NO KEY UPDATE`;
+      await tx.attachment.deleteMany({
+        where: {
+          userId,
+          messageId: null,
+          createdAt: { lt: new Date(Date.now() - UNSENT_MS) },
+        },
+      });
+      const { _sum } = await tx.attachment.aggregate({
+        where: { userId },
+        _sum: { stored: true },
+      });
+      if ((_sum.stored ?? 0) + stored > ATTACHMENTS_BYTES_PER_USER) {
+        throw refused('STORAGE_FULL');
+      }
+      const row = await tx.attachment.create({
+        data: {
+          id: randomUUID(),
+          userId,
+          // One line, and no more than a name.
+          name: cut(name.replace(/\p{Cc}+/gu, ' ').trim(), NAME_MAX) || 'file',
+          size: bytes.length,
+          stored,
+          ...(read.kind === 'image'
+            ? { ...read, content: new Uint8Array(bytes) }
+            : read),
+        },
+        select: ATTACHMENT_INFO.select,
+      });
+      return toInfo(row);
     });
-    const { _sum } = await this.prisma.attachment.aggregate({
-      where: { userId },
-      _sum: { size: true },
-    });
-    if ((_sum.size ?? 0) + bytes.length > ATTACHMENTS_BYTES_PER_USER) {
-      throw refused('STORAGE_FULL');
-    }
-    const read = await readUpload(bytes);
-    const row = await this.prisma.attachment.create({
-      data: {
-        id: randomUUID(),
-        userId,
-        // One line, and no more than a name.
-        name: cut(name.replace(/\p{Cc}+/gu, ' ').trim(), NAME_MAX) || 'file',
-        size: bytes.length,
-        ...(read.kind === 'image'
-          ? { ...read, content: new Uint8Array(bytes) }
-          : read),
-      },
-      select: ATTACHMENT_INFO.select,
-    });
-    return toInfo(row);
   }
 
   /** The bytes of an image of the user. */

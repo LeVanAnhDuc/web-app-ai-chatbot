@@ -1,14 +1,34 @@
+import { deflateSync } from 'node:zlib';
+
 /** A small PDF with one line of text on each page; a page without one stays empty. */
-export function makePdf(pages: string[]): Buffer {
+export const makePdf = (pages: string[]): Buffer =>
+  build(
+    pages.map((line) => ({
+      dict: '',
+      data: line ? `BT /F1 12 Tf 20 100 Td (${line}) Tj ET` : '',
+    })),
+  );
+
+/** One page whose content is spaces, `size` bytes once it is unpacked. */
+export const bombPdf = (size: number): Buffer =>
+  build([
+    {
+      dict: '/Filter /FlateDecode ',
+      data: deflateSync(Buffer.alloc(size, ' '), { level: 9 }).toString(
+        'latin1',
+      ),
+    },
+  ]);
+
+function build(pages: { dict: string; data: string }[]): Buffer {
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}] >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    ...pages.flatMap((line, i) => {
-      const draw = line ? `BT /F1 12 Tf 20 100 Td (${line}) Tj ET` : '';
+    ...pages.flatMap(({ dict, data }, i) => {
       return [
         `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`,
-        `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`,
+        `<< ${dict}/Length ${data.length} >>\nstream\n${data}\nendstream`,
       ];
     }),
   ];

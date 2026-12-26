@@ -4,7 +4,7 @@
 
 **Cách làm:** file tải lên trước và nhận `id`; tin nhắn chỉ mang `id`. `AttachmentsService` kiểm quyền trước khi lưu, rồi thêm chữ và ảnh vào ngữ cảnh ngay trước lúc gọi model.
 
-**Dễ sai:** file của người khác hoặc của tin khác · sửa tin làm mất file được giữ · chữ của file đẩy mất cuộc chat · file dài hơn cả ngân sách · file tự đóng thẻ của nó · PDF làm đứng server.
+**Dễ sai:** file của người khác hoặc của tin khác · sửa tin làm mất file được giữ · chữ của file đẩy mất cuộc chat · file dài hơn cả ngân sách · file tự đóng thẻ của nó · PDF làm đứng hoặc làm đầy bộ nhớ server.
 
 - [x] **1. Đọc file** — `readUpload`, `pdfText` + `workers/pdf-text.mjs`; unit test.
 - [x] **2. API** — bảng `Attachment`, `POST /attachments`, `GET /attachments/:id/content`, `DELETE /attachments/:id`; e2e `chat-attachments.e2e-spec.ts`.

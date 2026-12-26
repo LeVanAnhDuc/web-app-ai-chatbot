@@ -10,6 +10,7 @@ CREATE TABLE "Attachment" (
     "name" VARCHAR(200) NOT NULL,
     "kind" "AttachmentKind" NOT NULL,
     "size" INTEGER NOT NULL,
+    "stored" INTEGER NOT NULL,
     "mediaType" VARCHAR(50),
     "content" BYTEA,
     "text" TEXT,

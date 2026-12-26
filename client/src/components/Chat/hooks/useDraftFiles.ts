@@ -63,14 +63,20 @@ export function useDraftFiles() {
       toast.error(t('failed', { name: file.name }), { description: reason });
     };
     try {
-      const picture = isPicture(file);
+      const picture = await isPicture(file);
+      if (signal.aborted) return;
       if (file.size > (picture ? PICTURE_BYTES_MAX : ATTACHMENT_BYTES_MAX)) {
         refuse(tAll(errorKey('FILE_TOO_LARGE')));
         return;
       }
-      // One that cannot be read here goes up as it is: the server says what is wrong.
       const small = picture ? await shrinkImage(file) : null;
       if (signal.aborted) return;
+      if (picture && !small) {
+        // Never as it is: a broken image fails every later question, a whole one may say where
+        // it was taken.
+        refuse(tAll(errorKey('FILE_UNSUPPORTED')));
+        return;
+      }
       const info = await uploadAttachment(small ?? file, file.name, signal);
       if (signal.aborted) {
         void removeAttachment(info.id).catch(() => undefined);
@@ -98,7 +104,8 @@ export function useDraftFiles() {
       ...fresh.map(({ key, file }): DraftFile => ({
         key,
         name: file.name,
-        kind: isPicture(file) ? 'image' : 'file',
+        // Until it is up; the server has the last word.
+        kind: file.type.startsWith('image/') ? 'image' : 'file',
         picture: null,
         info: null,
       })),

@@ -16,6 +16,7 @@ import { MODELS } from '../../src/modules/ai/models.config.js';
 import { FailedModels } from '../../src/modules/chat/failed-models.js';
 import { error, finishWith, modelOf, say } from '../utils/answer-run.js';
 import { resetDb } from '../utils/db.js';
+import { PNG } from '../utils/images.js';
 import { makePdf } from '../utils/pdf.js';
 import { registerUser } from '../utils/register.js';
 import { createTestApp } from '../utils/test-app.js';
@@ -25,7 +26,6 @@ const hasDb = Boolean(process.env.DATABASE_URL_TEST);
 const SEES = 'gemini-flash-lite';
 const SEES_TOO = 'vaaya-deepseek-v4-1-flash';
 const BLIND = 'nemotron-lightning';
-const PNG = Buffer.from('\x89PNG\r\n\x1a\npixels', 'latin1');
 
 describe.skipIf(!hasDb)('files in a chat (e2e)', () => {
   let app: INestApplication;
@@ -171,7 +171,7 @@ describe.skipIf(!hasDb)('files in a chat (e2e)', () => {
     const { id } = await added(PNG);
     await prisma.attachment.update({
       where: { id },
-      data: { size: ATTACHMENTS_BYTES_PER_USER },
+      data: { stored: ATTACHMENTS_BYTES_PER_USER },
     });
     await refused(upload(PNG), 'STORAGE_FULL');
     await added(PNG, 'a.png', other); // counts per account
@@ -218,6 +218,31 @@ describe.skipIf(!hasDb)('files in a chat (e2e)', () => {
       { type: 'text', text: '[image "ảnh.png": you cannot see images]' },
       { type: 'text', text: 'Có gì ở đây?' },
     ]);
+  });
+
+  it('does not ask a model that sees no images for a new answer', async () => {
+    const image = await added(PNG);
+    await post(body([image.id])).expect(200);
+    const [, answer] = await shown();
+    const again = {
+      conversationId: conv,
+      isNew: false,
+      modelId: BLIND,
+      trigger: 'regenerate-message',
+    };
+    const res = await post(again).expect(400);
+    expect(res.body.fields).toEqual({ modelId: 'MODEL_NO_IMAGES' });
+    expect((await shown())[1]!.id).toBe(answer!.id);
+  });
+
+  it('uploads that run together count each other', async () => {
+    const { id } = await added(PNG);
+    await prisma.attachment.update({
+      where: { id },
+      data: { stored: ATTACHMENTS_BYTES_PER_USER - PNG.length },
+    });
+    const all = await Promise.all([1, 2, 3, 4].map(() => upload(PNG)));
+    expect(all.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 400, 400, 400]);
   });
 
   it('shows the four newest images', async () => {

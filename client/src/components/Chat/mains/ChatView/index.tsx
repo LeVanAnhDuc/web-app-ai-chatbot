@@ -516,9 +516,11 @@ export function ChatView({
     };
   }, [reloading, error, pickFirst, conflict, id, live, clearError, t]);
 
+  // An error whose question stays on the screen: the server may have it.
+  const [keptError, setKeptError] = useState<Error | null>(null);
   // The skill or its app is gone since the list was loaded, or a file is, or the model does not
   // see images (it was picked after a failure); the server stored nothing. Take the message back into the box instead of leaving one that cannot be retried.
-  const refusal = error === undefined ? null : chatErrorCode(error);
+  const refusal = error === undefined || error === keptError ? null : chatErrorCode(error);
   const cannotUse =
     refusal === 'SKILL_NOT_FOUND' || refusal === 'FILE_GONE' || refusal === 'MODEL_NO_IMAGES'
       ? refusal
@@ -526,6 +528,11 @@ export function ChatView({
   const takeBackUnsent = useEffectEvent(() => {
     // An edit: submitEdit puts everything back.
     if (cannotUse === null || live.edit?.refused) return;
+    // Another try or a new answer: only the model has to change.
+    if (cannotUse === 'MODEL_NO_IMAGES' && !(live.request && 'added' in live.request)) {
+      setKeptError(error ?? null);
+      return;
+    }
     const last = messages.at(-1);
     if (last?.role === 'user') {
       setMessages(messages.slice(0, -1));
@@ -1007,8 +1014,12 @@ export function ChatView({
   const appsLeftOut =
     chatOnly && !comparing && apps.plugins?.some((plugin) => !apps.off.has(plugin.id));
 
+  // The newest question counts too: a new answer to it may be asked for.
   const withImage =
-    files.hasImage || editing?.metadata?.attachments?.some((file) => file.kind === 'image');
+    files.hasImage ||
+    [editing, all.findLast((m) => m.role === 'user')].some((m) =>
+      m?.metadata?.attachments?.some((file) => file.kind === 'image'),
+    );
   const picker = comparing ? (
     <ComparePickers
       models={models}

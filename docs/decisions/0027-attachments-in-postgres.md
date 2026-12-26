@@ -12,7 +12,8 @@ Người dùng cần hỏi về ảnh, PDF và file chữ. Chỉ vài model mi�
 
 - Bảng `Attachment` trong PostgreSQL. Ảnh giữ nguyên nội dung; PDF và file chữ chỉ giữ chữ đã lấy ra, không giữ file gốc.
 - `POST /attachments` nhận một file làm cả body, `Content-Type: application/octet-stream`, tên nằm trong header `X-File-Name`. Form HTML không gửi được kiểu này, trang khác phải qua CORS preflight, nên hàng rào của ADR-0005 còn nguyên. `requestGuard` chỉ mở kiểu này cho đúng route đó.
-- Loại file xét theo nội dung. PDF đọc bằng `unpdf` trong worker riêng: 15 giây, 200 trang, 256 MB, hai file một lúc, không có biến môi trường.
+- Loại file xét theo nội dung. PDF đọc bằng `unpdf` trong một tiến trình riêng, không có biến môi trường: 15 giây, 200 trang, 400 MB bộ nhớ của cả tiến trình. Hai file một lúc, nhiều nhất 12 file chờ, quá thì trả 429.
+- Ảnh luôn được trình duyệt vẽ lại thành PNG hoặc JPEG; server chỉ nhận hai loại này và kiểm file còn nguyên.
 - Model nhận ảnh khai `images: true` trong `models.config.ts`, chỉ sau khi đã thử thật.
 
 ## 3. Phương án đã loại
@@ -24,6 +25,7 @@ Người dùng cần hỏi về ảnh, PDF và file chữ. Chỉ vài model mi�
 | Base64 trong JSON của tin nhắn | Phải nâng giới hạn JSON 1 MB cho mọi route |
 | Gửi nguyên PDF cho model | Chỉ vài model nhận, tốn token |
 | Đọc PDF ngay trong tiến trình chính | Một file xấu làm cả server đứng |
+| Đọc PDF trong `worker_threads` | Giới hạn bộ nhớ của worker không tính phần PDF.js giải nén: PDF 900 KB làm server tăng 1,9 GB |
 
 ## 4. Hệ quả
 
