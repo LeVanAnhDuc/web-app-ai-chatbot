@@ -72,7 +72,7 @@ export function useArtifacts(messages: ChatMessage[], writing: boolean) {
   return {
     wide,
     open,
-    setVersion: (version: number) => setChoice((now) => now && { ...now, version }),
+    setVersion: (version: number) => found && setChoice({ key: found.artifact.key, version }),
     close: () => setChoice(null),
     /** For the cards in the answers. */
     cards: useMemo(
