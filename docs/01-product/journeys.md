@@ -2,7 +2,7 @@
 
 > **Trả lời:** Người dùng đi qua những luồng nào từ đầu đến cuối?
 > **Trạng thái:** 🟢 đủ cho bản đầu
-> **Cập nhật:** 2026-12-25 · commit —
+> **Cập nhật:** 2026-12-26 · commit —
 > **Cập nhật khi:** có luồng người dùng mới · một luồng cũ đổi bản chất
 
 <!-- CÁCH ĐIỀN
@@ -197,3 +197,24 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Gửi tin gọi việc viết sẵn của ứng dụng vừa bị tắt hoặc gỡ → báo không dùng được, chữ không mất.
 
 **Chức năng liên quan:** FR-26 · FR-27 · FR-28 · FR-29 · FR-30 · FR-31 · FR-32
+
+---
+
+## US-09 · Nhờ AI làm một trang web
+
+**Bối cảnh:** Người dùng cần một trang, một trò chơi nhỏ hay một hình vẽ, và muốn thấy nó chạy chứ không đọc code.
+
+**Các bước:**
+1. Nhờ AI làm trang; trên máy tính khung xem mở bên cạnh và code hiện dần.
+2. AI viết xong thì trang chạy trong khung; trên điện thoại bấm thẻ trong câu trả lời để mở toàn màn hình.
+3. Nhờ AI sửa; có bản mới, bản cũ vẫn xem lại được.
+4. Sao chép code hoặc tải file về.
+
+**Kết quả mong đợi:** Thấy đúng trang AI viết, và trang đó không đọc được tài khoản hay cuộc chat.
+
+**Điều gì có thể sai:**
+- Bấm dừng hoặc mất mạng khi đang viết → thẻ ghi "Chưa viết xong", phần đã có vẫn xem được.
+- Trang cần ảnh hay dữ liệu từ web → không hiện, vì bị chặn.
+- AI chỉ đưa một đoạn HTML → vẫn là khối code bình thường.
+
+**Chức năng liên quan:** FR-33

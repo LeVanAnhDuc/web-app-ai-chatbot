@@ -8,6 +8,8 @@ import {
   keptParts,
   makeTitle,
 } from '@ai-chatbot/shared';
+import { REFERENCE_CHARS_DEFAULT } from '../ai/models.config.js';
+import type { ModelConfig } from '../ai/models.config.js';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
@@ -49,6 +51,12 @@ type TurnBody = TurnRequestDto &
       | 'continues'
     >
   >;
+
+/** How much of the conversation a model is given. */
+export type ContextLimits = Pick<
+  ModelConfig,
+  'contextChars' | 'referenceChars'
+>;
 
 function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === 'P2002';
@@ -120,7 +128,7 @@ export class ChatService {
     await this.runTurn(
       userId,
       body,
-      config.contextChars,
+      config,
       (turn) =>
         this.answers.send(res, {
           ...turn,
@@ -168,7 +176,7 @@ export class ChatService {
   async runTurn(
     userId: string,
     body: TurnBody,
-    contextChars: number,
+    limits: ContextLimits,
     answer: (turn: OpenTurn) => Promise<void>,
     apps?: TurnTools,
   ): Promise<void> {
@@ -215,7 +223,7 @@ export class ChatService {
         await this.saveUserTurn(id, turn);
       }
 
-      const given = await this.gather(userId, id, contextChars, {
+      const given = await this.gather(userId, id, limits, {
         without: old.answerId ?? old.replaceId,
         sent: turn !== undefined,
         apps,
@@ -269,7 +277,7 @@ export class ChatService {
   async gather(
     userId: string,
     conversationId: string,
-    contextChars: number,
+    limits: ContextLimits,
     opts: { without?: string; sent: boolean; apps?: TurnTools },
   ): Promise<Pick<ModelCall, 'messages' | 'instructions' | 'tools'>> {
     const { without, sent, apps } = opts;
@@ -277,7 +285,11 @@ export class ChatService {
     // At least the question was there: the conversation was just deleted.
     if (stored.length === 0) throw new ApiException(404, { code: 'NOT_FOUND' });
     const history = stored.filter((m) => m.id !== without);
-    const context = buildContext(history, contextChars);
+    const context = buildContext(
+      history,
+      limits.contextChars,
+      limits.referenceChars ?? REFERENCE_CHARS_DEFAULT,
+    );
     if (context.length === 0) {
       throw new ApiException(400, { code: 'VALIDATION_FAILED' });
     }
@@ -312,6 +324,7 @@ export class ChatService {
     }
     if (ref && sent) await this.projects.touch(ref.id);
     return buildSystemPrompt({
+      pages: true,
       accountInstructions:
         project?.useAccountInstructions === false
           ? undefined

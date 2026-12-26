@@ -1,9 +1,11 @@
 'use client';
 
-import { isValidElement, memo, type ReactNode } from 'react';
+import { isValidElement, memo, useContext, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
+import { ArtifactCardsContext } from '../../libs/artifactCards';
+import { ArtifactCard } from '../ArtifactCard';
 import { CodeBlock } from '../CodeBlock';
 
 // Safety (Review Focus 3): no `rehype-raw`, so raw HTML in a reply is rendered as text.
@@ -30,6 +32,28 @@ function languageOf(code: HastNode | undefined): string | null {
   if (!Array.isArray(classes)) return null;
   const match = classes.map(String).find((c) => c.startsWith('language-'));
   return match ? match.slice('language-'.length) : null;
+}
+
+/** A page that can be opened is a card, any other block its code. */
+function Fence({
+  language,
+  code,
+  children,
+}: {
+  language: string | null;
+  code: string;
+  children: ReactNode;
+}) {
+  const cards = useContext(ArtifactCardsContext);
+  const found = cards?.locate(code);
+  if (cards && found) {
+    return <ArtifactCard {...found} writing={cards.isWriting(code)} onShow={cards.show} />;
+  }
+  return (
+    <CodeBlock language={language} code={code}>
+      {children}
+    </CodeBlock>
+  );
 }
 
 const SAFE_HREF = /^(https?:|mailto:)/i;
@@ -62,9 +86,9 @@ const components: Components = {
       ? children.props
       : null;
     return (
-      <CodeBlock language={languageOf(code)} code={code ? hastText(code) : ''}>
+      <Fence language={languageOf(code)} code={code ? hastText(code) : ''}>
         <code className={inner?.className}>{inner?.children}</code>
-      </CodeBlock>
+      </Fence>
     );
   },
   // Only reached for inline code: fences are rendered by `pre` above.
