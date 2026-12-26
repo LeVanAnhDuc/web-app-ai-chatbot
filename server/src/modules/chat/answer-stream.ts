@@ -27,6 +27,8 @@ export interface ChatTimeouts {
    * PROVIDER_TIMEOUT (NFR-REL-01).
    */
   firstTextMs: number;
+  /** The same while another model could still answer instead (FR-34). */
+  firstTextWithStandInMs: number;
   /** The whole answer may not take longer than this -> PROVIDER_TIMEOUT. */
   totalMs: number;
   /** The same for an answer that may use tools. */
@@ -35,6 +37,7 @@ export interface ChatTimeouts {
 
 export const DEFAULT_TIMEOUTS: ChatTimeouts = {
   firstTextMs: 30_000,
+  firstTextWithStandInMs: 20_000,
   totalMs: 120_000,
   totalWithToolsMs: 240_000,
 };

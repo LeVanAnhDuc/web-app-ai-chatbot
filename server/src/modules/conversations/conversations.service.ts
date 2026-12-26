@@ -49,6 +49,8 @@ export interface StoredAssistant {
   modelId: string;
   status: AssistantMetadata['status'];
   errorCode?: ErrorCode;
+  /** The model this one stood in for, and what was wrong with it. */
+  fallback?: { from: string; code: ErrorCode };
 }
 
 /** Database row shape (Date); the wire type is `ConversationSummary` in shared. */
@@ -106,6 +108,14 @@ function toUIMessage(row: Message): ChatUIMessage {
       modelId: row.modelId ?? '',
       status: row.status,
       ...(row.errorCode ? { errorCode: row.errorCode as ErrorCode } : {}),
+      ...(row.fallbackFrom
+        ? {
+            fallback: {
+              from: row.fallbackFrom,
+              code: row.fallbackCode as ErrorCode,
+            },
+          }
+        : {}),
       ...(row.compareId
         ? { compare: { id: row.compareId, picked: row.picked } }
         : {}),
@@ -169,6 +179,8 @@ const assistantColumns = (msg: StoredAssistant) => ({
   modelId: msg.modelId,
   status: msg.status,
   errorCode: msg.errorCode ?? null,
+  fallbackFrom: msg.fallback?.from ?? null,
+  fallbackCode: msg.fallback?.code ?? null,
 });
 
 const skillColumns = (skill: SkillCopy | undefined) => ({

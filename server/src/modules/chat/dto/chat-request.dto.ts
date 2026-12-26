@@ -193,6 +193,11 @@ export class ChatRequestDto extends TurnRequestDto {
   @IsOptional()
   @IsBoolean({ message: 'REQUIRED' })
   continues?: boolean;
+
+  /** Another model may answer when this one fails before it wrote anything. */
+  @IsOptional()
+  @IsBoolean({ message: 'REQUIRED' })
+  fallback?: boolean;
 }
 
 /** The text of a validated message: trimmed, exactly what was validated. */

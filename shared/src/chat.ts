@@ -17,6 +17,11 @@ export interface AssistantMetadata {
   /** `waiting`: a tool call of the answer waits for the user to allow it. */
   status: 'complete' | 'stopped' | 'error' | 'waiting';
   errorCode?: ErrorCode;
+  /**
+   * `modelId` answered in place of the model the user chose, which failed (FR-34). Null only in a
+   * stream: none answered after all.
+   */
+  fallback?: { from: string; code: ErrorCode } | null;
   /** One of two answers to the same question; `picked` is null until the user has chosen. */
   compare?: { id: string; picked: boolean | null };
 }
@@ -175,6 +180,8 @@ export interface ChatRequestBody {
   answerVersion?: string;
   /** Regenerate: go on with that answer instead of starting again. */
   continues?: boolean;
+  /** Let another model answer when this one fails before it wrote anything (FR-34). */
+  fallback?: boolean;
 }
 
 /** `POST /chat/approvals`: what the user decided about every call that waits in one answer. */
