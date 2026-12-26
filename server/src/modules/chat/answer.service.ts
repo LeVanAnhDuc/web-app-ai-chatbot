@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { pipeUIMessageStreamToResponse, toUIMessageStream } from 'ai';
+import type { ModelMessage } from 'ai';
 import type { Response } from 'express';
 import { canContinue, partsText } from '@ai-chatbot/shared';
+import type { ErrorCode } from '@ai-chatbot/shared';
 import { PROVIDER_TIMEOUT_REASON } from '../ai/provider-errors.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
+import type { StoredAssistant } from '../conversations/conversations.service.js';
 import { UsageService } from '../usage/usage.service.js';
 import type { UsageEntry } from '../usage/usage.service.js';
+import { FailedModels } from './failed-models.js';
 import type { AnswerPart } from './answer-parts.js';
 import {
   answerErrorCode,
@@ -32,6 +36,15 @@ export interface OpenTurn extends Pick<
   release: () => void;
 }
 
+/** A model that may answer in place of the one the user chose (FR-34). */
+export interface StandIn extends Pick<
+  ModelCall,
+  'modelId' | 'model' | 'chatOnly'
+> {
+  /** What it is given: its room may differ. Rejects when the conversation is gone. */
+  messages: () => Promise<ModelMessage[]>;
+}
+
 /** What `prepare` works with. */
 export interface OpenAnswer {
   abort: AbortController;
@@ -50,7 +63,15 @@ export interface Turn
    * to go on from. It must not throw: the stream has begun.
    */
   prepare?: (answer: OpenAnswer) => Promise<AnswerPart[]>;
+  /** Tried in order while nothing was written; not together with `resume`. */
+  standIns?: StandIn[];
 }
+
+const PROVIDER_FAILURES: ReadonlySet<ErrorCode> = new Set([
+  'PROVIDER_RATE_LIMITED',
+  'PROVIDER_TIMEOUT',
+  'PROVIDER_UNAVAILABLE',
+]);
 
 /** Streams one answer to the browser, stores it and counts it. */
 @Injectable()
@@ -61,6 +82,7 @@ export class AnswerService {
   constructor(
     private readonly conversations: ConversationsService,
     private readonly usage: UsageService,
+    private readonly failed: FailedModels,
   ) {}
 
   /**
@@ -69,7 +91,8 @@ export class AnswerService {
    * message, try again) always sees the stored state and a free lock.
    */
   async send(res: Response, turn: Turn): Promise<void> {
-    const abort = new AbortController();
+    // One for each model that is tried: a timeout ends only its own.
+    let abort = new AbortController();
     const id = turn.answerId ?? randomUUID();
     let finished = false;
     let clientGone = false;
@@ -115,7 +138,11 @@ export class AnswerService {
         sendReasoning: false,
         generateMessageId: () => id,
         messageMetadata: ({ part }) =>
-          part.type === 'start' ? { modelId: turn.modelId } : undefined,
+          part.type === 'start'
+            ? { modelId: turn.modelId }
+            : part.type === 'raw'
+              ? part.rawValue
+              : undefined,
         // Only the code leaves the server: no provider text, no key.
         onError: (error) => answerErrorCode(error),
         // Those of a tool are the text the model was given, as it is stored.
@@ -123,12 +150,21 @@ export class AnswerService {
       }),
     }).catch(() => undefined);
 
+    /** Who answers; the browser hears of a change through `raw`, which no provider sends. */
+    let by: Pick<StoredAssistant, 'modelId' | 'fallback'> = {
+      modelId: turn.modelId,
+    };
+    const change = (to: typeof by) => {
+      by = to;
+      emit({ type: 'raw', rawValue: { ...by, fallback: by.fallback ?? null } });
+    };
+
     /** The answer has a row, and what it replaces is gone. */
     let stored = turn.answerId !== undefined;
     const store = async (end: AnswerEnd): Promise<void> => {
       await this.conversations.putAssistant(
         turn.conversationId,
-        { id, modelId: turn.modelId, ...end },
+        { id, ...by, ...end },
         stored ? undefined : turn.replaceId,
       );
       stored = true;
@@ -146,16 +182,50 @@ export class AnswerService {
       emit({ type: 'start' });
       resume = await turn.prepare({ abort, emit, store: storeCutOff });
     }
-    const { last, usage, ...end } = await runAnswer(
-      { ...turn, resume },
-      {
+    const standIns = turn.standIns ?? [];
+    /** Counts the newest try; the one that ends the answer only once that is stored. */
+    let count = async () => {};
+    const run = async (call: ModelCall, tried: number) => {
+      const { usage, ...result } = await runAnswer(call, {
         abort,
-        timeouts: this.timeouts,
+        timeouts:
+          tried < standIns.length
+            ? {
+                ...this.timeouts,
+                firstTextMs: this.timeouts.firstTextWithStandInMs,
+              }
+            : this.timeouts,
         emit,
         logger: this.logger,
         beforeWrite: storeCutOff,
-      },
-    );
+      });
+      count = () =>
+        this.usage.record({ ...turn, modelId: call.modelId, usage });
+      if (failedToAnswer(result)) this.failed.note(call.modelId);
+      return result;
+    };
+
+    let result = await run({ ...turn, resume }, 0);
+    const first = result;
+    for (const [i, standIn] of standIns.entries()) {
+      if (!failedToAnswer(result) || clientGone || hungUp(res)) break;
+      const messages = await standIn.messages().catch(() => undefined);
+      if (!messages) break;
+      await count();
+      abort = new AbortController();
+      if (hungUp(res)) abort.abort(CLIENT_STOP);
+      change({
+        modelId: standIn.modelId,
+        fallback: { from: turn.modelId, code: first.errorCode! },
+      });
+      result = await run({ ...turn, ...standIn, messages }, i + 1);
+    }
+    if (by.fallback && failedToAnswer(result)) {
+      // None could: the user is told about the model they chose.
+      result = first;
+      change({ modelId: turn.modelId });
+    }
+    const { last, ...end } = result;
     clearTimeout(budget);
 
     if (!addsNothing(turn, end) && (stored || isWorthKeeping(turn, end))) {
@@ -166,7 +236,7 @@ export class AnswerService {
         logStoreFailure(this.logger, turn.conversationId, err);
       }
     }
-    await this.usage.record({ ...turn, usage });
+    await count();
 
     finished = true;
     res.off('close', onClose);
@@ -178,6 +248,19 @@ export class AnswerService {
       // the client hung up and the stream is already cancelled
     }
   }
+}
+
+/** The provider failed before anything was written or done: another model may try. */
+function failedToAnswer(end: AnswerEnd): boolean {
+  return (
+    end.status === 'error' &&
+    end.errorCode !== undefined &&
+    PROVIDER_FAILURES.has(end.errorCode) &&
+    end.parts.every(
+      (p) =>
+        p.type === 'step-start' || (p.type === 'text' && p.text.trim() === ''),
+    )
+  );
 }
 
 /**

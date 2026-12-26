@@ -117,6 +117,73 @@ function bodyOf(call: number) {
   return JSON.parse((fetchMock.mock.calls[call][1] as RequestInit).body as string);
 }
 
+describe('ChatView: another model stands in (FR-34)', () => {
+  const streamOf = (metadata: object[], text: string | null) =>
+    new Response(
+      [
+        { type: 'start', messageId: 'a1', messageMetadata: { modelId: MODEL.id } },
+        ...metadata.map((messageMetadata) => ({ type: 'message-metadata', messageMetadata })),
+        ...(text
+          ? [
+              { type: 'text-start', id: 't1' },
+              { type: 'text-delta', id: 't1', delta: text },
+              { type: 'text-end', id: 't1' },
+              { type: 'finish' },
+            ]
+          : [{ type: 'error', errorText: 'PROVIDER_TIMEOUT' }]),
+      ]
+        .map((c) => `data: ${JSON.stringify(c)}\n\n`)
+        .join(''),
+      { status: 200, headers: { 'content-type': 'text/event-stream' } },
+    );
+  const swap = {
+    modelId: MODEL_B.id,
+    fallback: { from: MODEL.id, code: 'PROVIDER_RATE_LIMITED' },
+  };
+  const notice = 'Gemini Flash Lite đã hết hạn mức miễn phí nên Llama Fast trả lời thay.';
+
+  beforeEach(() => {
+    localStorage.clear();
+    clearRateLimited();
+  });
+
+  it('says who answered and why, and keeps the chosen model', async () => {
+    fetchMock.mockImplementation(async () => streamOf([swap], 'Chào'));
+    const { user } = setup();
+    await sendText(user, 'Hỏi');
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    expect(bodyOf(0)).toMatchObject({ modelId: MODEL.id, fallback: true });
+    await waitFor(() => expect(isRateLimited(MODEL.id)).toBe(true));
+    await sendText(user, 'Hỏi nữa');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1).modelId).toBe(MODEL.id);
+  });
+
+  it('shows the failure of the chosen model when nobody could answer', async () => {
+    const back = { modelId: MODEL.id, fallback: null };
+    fetchMock.mockImplementation(async () => streamOf([swap, back], null));
+    const { user } = setup();
+    await sendText(user, 'Hỏi');
+    expect(await screen.findByText('Gemini phản hồi quá lâu')).toBeInTheDocument();
+    expect(screen.queryByText(/trả lời thay/)).toBeNull();
+  });
+
+  it('is asked for no more once it is switched off, also after a reload', async () => {
+    fetchMock.mockImplementation(async () => streamOf([], 'Chào'));
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: /Gemini Flash Lite/ }));
+    const item = screen.getByRole('menuitemcheckbox', { name: /Tự đổi model khi lỗi/ });
+    expect(item).toBeChecked();
+    await user.click(item);
+    expect(item).not.toBeChecked();
+    expect(localStorage.getItem('ai-chatbot:fallback')).toBe('off');
+    await user.keyboard('{Escape}');
+    await sendText(user, 'Hỏi');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(bodyOf(0)).not.toHaveProperty('fallback');
+  });
+});
+
 describe('ChatView', () => {
   it('moves a new chat to /c/<id> on the first send, once, without navigating', async () => {
     fetchMock.mockImplementation(async () => streamResponse('Chào bạn'));

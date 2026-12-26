@@ -22,7 +22,7 @@ export function initialModel(input: {
 
 /**
  * The model of the newest answer. A failed attempt is no answer, and of two compared ones
- * only the picked one is.
+ * only the picked one is. When another model stood in, it is the one that was chosen.
  */
 export function lastAnswerModel(messages: ChatMessage[]): string | null {
   const answer = messages.findLast(
@@ -32,5 +32,5 @@ export function lastAnswerModel(messages: ChatMessage[]): string | null {
       metadata.status !== 'error' &&
       (!metadata.compare || metadata.compare.picked === true),
   );
-  return answer?.metadata?.modelId ?? null;
+  return answer?.metadata?.fallback?.from ?? answer?.metadata?.modelId ?? null;
 }

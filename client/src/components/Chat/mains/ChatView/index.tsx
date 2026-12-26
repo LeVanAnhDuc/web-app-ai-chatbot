@@ -38,6 +38,7 @@ import { quotaResetTime } from '@/libs/formatTime';
 import { initialModel, lastAnswerModel } from '../../libs/initialModel';
 import { messageText } from '../../libs/messageText';
 import { useConversationPlugins } from '@/hooks/useConversationPlugins';
+import { useFallbackChoice } from '@/hooks/useFallbackChoice';
 import { useModels, useSelectedModel } from '@/hooks/useModels';
 import { startNewChatOnClick } from '@/hooks/useNewChat';
 import { useArtifacts } from '../../hooks/useArtifacts';
@@ -129,6 +130,7 @@ export function ChatView({
       }))
     : globalModel;
   const selectModel = project ? setPickedId : selectGlobalModel;
+  const [fallback, setFallback] = useFallbackChoice();
   const [title, setTitle] = useConversationTitle(id, initialTitle);
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
@@ -145,7 +147,7 @@ export function ChatView({
   // useChat). Only effects and event handlers write to it.
   const [live] = useState(() => new LiveState(isNew, project !== null));
   useEffect(() => {
-    live.sync(selected?.id ?? '', { onConversationActivity, onStreamEnd });
+    live.sync(selected?.id ?? '', fallback, { onConversationActivity, onStreamEnd });
   });
 
   // The sent message being edited, and the text and skill its box opens on.
@@ -219,6 +221,7 @@ export function ChatView({
         setAskedModelId(modelId);
         return modelId;
       },
+      getFallback: () => live.fallback,
       isNew: () => live.isNew,
       projectId: project?.id,
       getPluginsOff: apps.offForNewChat,
@@ -262,6 +265,8 @@ export function ChatView({
       onFinish: ({ message, isError, isAbort }) => {
         if (isAbort) live.failEdit(null);
         settleSent();
+        const replaced = message.metadata?.fallback;
+        if (replaced?.code === 'PROVIDER_RATE_LIMITED') markRateLimited(replaced.from);
         if (!isError && !isAbort) live.markAccepted(id);
         live.endAnswer(message, { isError, isAbort });
         // A request that failed before streaming changed nothing on the server.
@@ -960,6 +965,7 @@ export function ChatView({
     <ModelPicker
       models={models}
       usage={usage}
+      fallback={{ on: fallback, onChange: setFallback }}
       value={selected}
       onChange={pickModel}
       open={pickerOpen}

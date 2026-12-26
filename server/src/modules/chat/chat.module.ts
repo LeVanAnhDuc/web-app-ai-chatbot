@@ -12,6 +12,7 @@ import { ChatApprovalService } from './chat-approval.service.js';
 import { ChatController } from './chat.controller.js';
 import { ChatService } from './chat.service.js';
 import { CompareService } from './compare.service.js';
+import { FailedModels } from './failed-models.js';
 
 @Module({
   imports: [
@@ -25,6 +26,12 @@ import { CompareService } from './compare.service.js';
     UsersModule,
   ],
   controllers: [ChatController],
-  providers: [AnswerService, ChatService, ChatApprovalService, CompareService],
+  providers: [
+    FailedModels,
+    AnswerService,
+    ChatService,
+    ChatApprovalService,
+    CompareService,
+  ],
 })
 export class ChatModule {}

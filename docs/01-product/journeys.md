@@ -54,13 +54,13 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 **Kết quả mong đợi:** Thấy câu trả lời ngay khi model bắt đầu viết; mỗi câu trả lời ghi rõ model nào viết; cuộc chat được lưu.
 
 **Điều gì có thể sai:**
-- Nhà cung cấp hết hạn mức miễn phí → báo rõ, cho thử lại hoặc gửi bằng model khác.
+- Model hết hạn mức, quá tải hoặc quá chậm khi chưa viết gì → model khác trả lời thay và nói rõ; tắt được. Không model nào trả lời được → báo rõ, cho thử lại hoặc gửi bằng model khác.
 - Nhà cung cấp không trả lời / quá thời gian → báo lỗi, không quay vòng chờ mãi.
 - Mất mạng giữa lúc đang trả lời → giữ phần đã nhận, báo lỗi, cho thử lại.
 - Bấm gửi hai lần → chỉ gửi một tin.
 - Bấm dừng → phần đã nhận được giữ và lưu.
 
-**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17
+**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17 · FR-34
 
 ---
 

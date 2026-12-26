@@ -44,6 +44,8 @@ export type LastRequest = { added: SentText } | { unanswered: boolean };
 /** Latest values the (build-once) transport and the useChat callbacks need to see. */
 export class LiveState {
   modelId = '';
+  /** Whether another model may answer (FR-34). */
+  fallback = true;
   /** The model in the newest request; `modelId` follows the picker, also during a turn. */
   askedModelId = '';
   hooks: {
@@ -69,8 +71,9 @@ export class LiveState {
     private readonly startedNew: boolean = isNew,
   ) {}
 
-  sync(modelId: string, hooks: LiveState['hooks']): void {
+  sync(modelId: string, fallback: boolean, hooks: LiveState['hooks']): void {
     this.modelId = modelId;
+    this.fallback = fallback;
     this.hooks = hooks;
   }
 

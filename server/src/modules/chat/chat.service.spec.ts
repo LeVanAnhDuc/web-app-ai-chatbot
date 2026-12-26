@@ -10,6 +10,7 @@ import type { SkillsService } from '../skills/skills.service.js';
 import type { UsageService } from '../usage/usage.service.js';
 import type { UsersService } from '../users/users.service.js';
 import type { AnswerService } from './answer.service.js';
+import { FailedModels } from './failed-models.js';
 import type { ChatRequestDto } from './dto/chat-request.dto.js';
 import { ChatService } from './chat.service.js';
 
@@ -35,6 +36,7 @@ function serviceWhereSaveFails(code: string): ChatService {
     {} as PluginsService,
     { forTurn: vi.fn() } as unknown as PluginToolsService,
     {} as AnswerService,
+    new FailedModels(),
   );
 }
 
