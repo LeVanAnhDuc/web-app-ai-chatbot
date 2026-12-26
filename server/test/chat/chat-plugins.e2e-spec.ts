@@ -26,6 +26,7 @@ import { resetDb } from '../utils/db.js';
 import { registerUser } from '../utils/register.js';
 import { startFakeMcp } from '../utils/fake-mcp.js';
 import type { FakeTool } from '../utils/fake-mcp.js';
+import { ownPrompt } from '../utils/prompt.js';
 
 const hasDb = Boolean(process.env.DATABASE_URL_TEST);
 if (!hasDb) {
@@ -298,7 +299,7 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
 
     const [call] = plain.doStreamCalls;
     expect(call!.tools).toBeUndefined();
-    expect(call!.prompt.map((m) => m.role)).toEqual([
+    expect(ownPrompt(call!.prompt).map((m) => m.role)).toEqual([
       'user',
       'assistant',
       'user',
@@ -329,7 +330,7 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
     await ask().expect(200);
     const [call] = model.doStreamCalls;
     expect(call!.tools).toBeUndefined();
-    expect(call!.prompt.map((m) => m.role)).toEqual(['user']);
+    expect(ownPrompt(call!.prompt).map((m) => m.role)).toEqual(['user']);
     expect((await answers())[0]!.parts).toEqual([
       { type: 'text', text: 'Xong.' },
     ]);
@@ -410,7 +411,9 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
       for (const m of [model, other]) {
         expect(m.doStreamCalls).toHaveLength(1);
         expect(toolNames(m)).toBeUndefined();
-        expect(m.doStreamCalls[0]!.prompt.map((p) => p.role)).toEqual(['user']);
+        expect(
+          ownPrompt(m.doStreamCalls[0]!.prompt).map((p) => p.role),
+        ).toEqual(['user']);
       }
       const { messages, pluginsOff } = await read();
       expect(pluginsOff).toEqual([alpha]);

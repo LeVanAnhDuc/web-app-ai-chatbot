@@ -2,7 +2,7 @@
 
 > **Trả lời:** Sửa gì thì hệ thống sai **âm thầm** — test vẫn xanh mà kết quả vẫn sai?
 > **Trạng thái:** 🟡 mặc định đề xuất, chưa rà theo dự án
-> **Cập nhật:** 2026-12-25 · commit —
+> **Cập nhật:** 2026-12-26 · commit —
 > **Cập nhật khi:** phát hiện một bất biến mới — thường là ngay sau khi ai đó vừa phá nó
 
 <!-- CÁCH ĐIỀN
@@ -57,3 +57,4 @@ KHÔNG chứa: quy ước format/naming (-> lint config), kiến trúc (-> archi
 | 33 | Câu trả lời có dùng công cụ **không bao giờ bị xoá hay thay khi client chưa thấy** bản hiện tại (`answerVersion`, ADR-0020) — trừ khi xoá cả cuộc chat —, và câu đã ghi thì không tạo lại | Tab cũ xoá dấu vết một việc đã làm ở ứng dụng ngoài, rồi AI làm lại việc đó |
 | 34 | Đăng nhập của ứng dụng tự thêm chỉ đi tới các origin **đã ghim lúc bắt đầu**, lưu cùng lần đăng nhập và token; khi làm mới hay thu hồi không lấy origin mới từ metadata (ADR-0021) | Ứng dụng đổi máy chủ đăng nhập và nhận được refresh token; đăng nhập vẫn chạy đúng |
 | 35 | Thêm hay kết nối một ứng dụng: địa chỉ nội bộ và địa chỉ không kết nối được cho **cùng một câu trả lời**, kể cả khi địa chỉ đó chỉ nằm trong metadata đăng nhập | Người dùng dò được mạng nội bộ của server qua chỗ khác nhau giữa hai lỗi |
+| 36 | HTML do AI viết chỉ chạy trong `iframe` **không có `allow-same-origin`**, qua `previewDocument` (CSP đứng trước mọi nội dung), và app luôn gửi `frame-src 'none'` (ADR-0024) | Trang đọc được cuộc chat, gọi API bằng phiên của người dùng, hoặc gửi dữ liệu ra ngoài; nhìn bằng mắt vẫn chạy đúng |

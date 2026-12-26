@@ -1,0 +1,87 @@
+'use client';
+
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import type { ChatMessage } from '@/libs/chatTransport';
+import { collectArtifacts, locateArtifact, type Artifact } from '../libs/artifacts';
+
+/** From here on a page is shown beside the chat instead of over it. */
+const WIDE = '(min-width: 1024px)';
+
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia?.(WIDE);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+
+function useIsWide(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia?.(WIDE).matches ?? false,
+    () => false,
+  );
+}
+
+/**
+ * What was asked for: a version of a page, or the page of an answer. That one has no lasting key
+ * while it is written: the title, which is part of it, comes only after the first lines.
+ */
+type Choice = { key: string; version: number } | { messageId: string };
+
+export interface OpenArtifact {
+  artifact: Artifact;
+  version: number;
+  /** This version is being written right now. */
+  writing: boolean;
+}
+
+/**
+ * The pages of a conversation and the one that is open. `writing`: the last message is an answer
+ * that is still coming in; beside the chat, its first page opens by itself, once per answer.
+ */
+export function useArtifacts(messages: ChatMessage[], writing: boolean) {
+  const wide = useIsWide();
+  const artifacts = useMemo(() => collectArtifacts(messages), [messages]);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+
+  const last = messages.at(-1);
+  const live = useMemo(
+    () => (writing && last?.role === 'assistant' ? collectArtifacts([last]) : []),
+    [writing, last],
+  );
+  if (wide && last && live[0] && openedFor !== last.id) {
+    setOpenedFor(last.id);
+    setChoice({ messageId: last.id });
+  }
+
+  let found: { artifact: Artifact; version: number } | null = null;
+  if (choice && 'messageId' in choice) {
+    const message = messages.find((m) => m.id === choice.messageId);
+    const code = message && collectArtifacts([message])[0]?.versions[0]?.code;
+    found = code === undefined ? null : locateArtifact(artifacts, code);
+  } else if (choice) {
+    const artifact = artifacts.find((a) => a.key === choice.key);
+    found = artifact?.versions[choice.version] ? { artifact, version: choice.version } : null;
+  }
+  const code = found?.artifact.versions[found.version]?.code;
+  const open: OpenArtifact | null = found && {
+    ...found,
+    writing: live.some((a) => a.versions.some((v) => v.code === code && !v.closed)),
+  };
+
+  return {
+    wide,
+    open,
+    setVersion: (version: number) => found && setChoice({ key: found.artifact.key, version }),
+    close: () => setChoice(null),
+    /** For the cards in the answers. */
+    cards: useMemo(
+      () => ({
+        locate: (code: string) => locateArtifact(artifacts, code),
+        isWriting: (code: string) => locateArtifact(live, code) !== null,
+        show: (key: string, version: number) => setChoice({ key, version }),
+      }),
+      [artifacts, live],
+    ),
+  };
+}

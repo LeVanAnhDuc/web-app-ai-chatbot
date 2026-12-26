@@ -115,5 +115,24 @@
   "goneAction": "Cuộc chat mới",
   "quotaResets": "Hạn mức làm mới lúc {time}.",
   "quotaLeft": "Còn {left} token hôm nay",
-  "quotaUsedUp": "Đã hết hôm nay · làm mới lúc {time}"
+  "quotaUsedUp": "Đã hết hôm nay · làm mới lúc {time}",
+  "artifact": {
+    "html": "Trang web",
+    "svg": "Hình vẽ",
+    "htmlUntitled": "Trang chưa đặt tên",
+    "svgUntitled": "Hình chưa đặt tên",
+    "version": "Bản {number}",
+    "writing": "Đang viết…",
+    "cutOff": "Chưa viết xong",
+    "panel": "Xem {title}",
+    "views": "Cách xem",
+    "preview": "Xem trước",
+    "code": "Code",
+    "versions": "Chọn bản",
+    "frame": "Trang đang chạy: {title}",
+    "previewLater": "Trang sẽ hiện ở đây khi AI viết xong.",
+    "copy": "Sao chép code",
+    "download": "Tải file",
+    "close": "Đóng khung xem"
+  }
 }

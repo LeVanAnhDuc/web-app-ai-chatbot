@@ -40,6 +40,7 @@ import { messageText } from '../../libs/messageText';
 import { useConversationPlugins } from '@/hooks/useConversationPlugins';
 import { useModels, useSelectedModel } from '@/hooks/useModels';
 import { startNewChatOnClick } from '@/hooks/useNewChat';
+import { useArtifacts } from '../../hooks/useArtifacts';
 import { useOlderMessages } from '../../hooks/useOlderMessages';
 import type { MessagePage } from '@/requests/conversations';
 import { projectSettled } from '@/hooks/useProjects';
@@ -57,6 +58,8 @@ import { ComparePickers } from '../../components/ComparePickers';
 import { Composer, type ComposerHandle } from '../Composer';
 import { ConversationGone } from '@/components/ConversationGone';
 import { MessageList } from '../MessageList';
+import { ArtifactPanel } from '../../components/ArtifactPanel';
+import { ArtifactCardsContext } from '../../libs/artifactCards';
 import { ModelPicker } from '@/components/ModelPicker';
 import { ProviderDot } from '@/components/ProviderDot';
 import { Suggestions } from '../../components/Suggestions';
@@ -313,6 +316,7 @@ export function ChatView({
     () => [...older, ...messages, ...(compared ?? [])],
     [older, messages, compared],
   );
+  const artifacts = useArtifacts(all, status === 'streaming');
   /** Two answers are there and none is picked: nothing else can be asked until then. */
   const waitingForPick = messages.at(-1)?.metadata?.compare?.picked === null;
 
@@ -989,147 +993,162 @@ export function ChatView({
     selected !== null;
 
   return (
-    // The composer keeps its place in the tree in both layouts, and with it what is typed.
-    <div
-      className={cn(
-        'min-h-0 flex-1',
-        atHome
-          ? 'grid grid-cols-[minmax(0,1fr)] content-start gap-x-8 overflow-y-auto px-4 pt-5 pb-10 min-[700px]:px-6 min-[700px]:pt-7 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_auto_1fr] lg:px-[max(24px,calc((100%-1100px)/2+24px))] lg:pt-8'
-          : 'flex flex-col',
-      )}
-    >
-      {topBarSlot &&
-        createPortal(
-          <>
-            {project && !atHome && (
-              <>
-                <Link
-                  href={`/projects/${project.id}`}
-                  onClick={startNewChatOnClick}
-                  className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex h-11 max-w-[45%] shrink-0 items-center rounded-sm px-1.5 text-sm focus-visible:outline-2"
-                >
-                  <span className="truncate">{project.name}</span>
-                </Link>
-                <span aria-hidden="true" className="text-muted-foreground -mx-2 text-sm">
-                  {' / '}
-                </span>
-              </>
-            )}
-            <span className="truncate px-1.5 text-sm font-medium">
-              {atHome && project ? project.name : title}
-            </span>
-          </>,
-          topBarSlot,
-        )}
-      <div role="status" className="sr-only">
-        {approvals.notice || (approvals.waits ? '' : announcement)}
-      </div>
-      {atHome ? (
-        home.above
-      ) : all.length === 0 ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex min-h-full max-w-[760px] flex-col items-center justify-center gap-6 px-4 py-6">
-            <div className="flex flex-col items-center gap-2 text-center">
-              <h1 className="text-xl font-semibold">{tApp('greeting')}</h1>
-              {comparing ? (
-                <p className="text-muted-foreground text-sm">
-                  {t('comparingModels', { first: comparing[0].label, second: comparing[1].label })}
-                </p>
-              ) : (
-                selected && (
-                  <p className="text-muted-foreground flex items-center gap-2 text-sm">
-                    <ProviderDot provider={selected.provider} />
-                    {t('usingModel', { model: selected.label })}
-                  </p>
-                )
-              )}
-            </div>
-            <Suggestions onPick={(text) => send(text)} />
-          </div>
-        </div>
-      ) : (
-        <MessageList
-          id={id}
-          messages={all}
-          older={olderPages}
-          models={models}
-          selected={selected}
-          asked={models.find((m) => m.id === askedModelId) ?? selected}
-          // Still busy with the last request: what is stored is being read.
-          status={requests.settling ? 'submitted' : status}
-          stopped={stopped}
-          failure={failure}
-          onRegenerate={requests.regenerateLast}
-          onRetry={retry}
-          onSwitchModel={
-            failure?.code === 'QUOTA_EXCEEDED' && models.length < 2
-              ? undefined
-              : switchModelAndResend
-          }
-          editing={editing}
-          canEdit={(m) => !busy && !unsaved.has(m.id)}
-          onEdit={(m) => setEditing({ id: m.id, text: messageText(m), metadata: m.metadata })}
-          onCancelEdit={() => setEditing(null)}
-          onSubmitEdit={(text, keepSkill) => void submitEdit(text, keepSkill)}
-          showAround={showAround}
-          onJumpFailed={() => toast(t('jumpFailed'))}
-          compare={{
-            running: compareRunning,
-            failure: compare.failure,
-            picking: compare.picking,
-            onPick: (answer) => void pickAnswer(answer),
-            onRetry: retryCompare,
-          }}
-          approvals={approvals}
-          unanswered={unanswered}
-        />
-      )}
+    <div className="flex min-h-0 flex-1">
+      {/* The composer keeps its place in the tree in both layouts, and with it what is typed. */}
       <div
         className={cn(
-          'shrink-0',
-          atHome ? 'mt-4 [&>div>*]:max-w-none' : 'px-2 pb-1 min-[700px]:px-6 min-[700px]:pb-2',
+          'min-h-0 min-w-0 flex-1',
+          atHome
+            ? 'grid grid-cols-[minmax(0,1fr)] content-start gap-x-8 overflow-y-auto px-4 pt-5 pb-10 min-[700px]:px-6 min-[700px]:pt-7 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_auto_1fr] lg:px-[max(24px,calc((100%-1100px)/2+24px))] lg:pt-8'
+            : 'flex flex-col',
         )}
       >
-        <Composer
-          ref={composer}
-          onSend={send}
-          onStop={() => (compareRunning ? compare.stop() : void requests.stopAnswer())}
-          streaming={busy}
-          disabled={selected === null}
-          noApps={comparing !== null || chatOnly}
-          locked={compareRunning || waitingForPick ? t('pickFirst') : null}
-          note={
-            approvals.waits
-              ? t('approval.elsewise')
-              : appsLeftOut
-                ? t('chatOnlyNote', { model: selected.label })
-                : null
-          }
-          belowSlot={picker}
-          menuItems={[
-            {
-              id: 'compare',
-              icon: Columns2Icon,
-              label: t('compare'),
-              hint: comparing
-                ? t('compareIsOn')
-                : models.length < 2
-                  ? t('compareNeedsTwo', { count: models.length })
-                  : t('compareHint'),
-              disabled: comparing !== null || models.length < 2,
-              onSelect: () => {
-                const other = models.find((m) => m.id !== selected?.id);
-                if (selected && other) setCompareIds([selected.id, other.id]);
+        {topBarSlot &&
+          createPortal(
+            <>
+              {project && !atHome && (
+                <>
+                  <Link
+                    href={`/projects/${project.id}`}
+                    onClick={startNewChatOnClick}
+                    className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex h-11 max-w-[45%] shrink-0 items-center rounded-sm px-1.5 text-sm focus-visible:outline-2"
+                  >
+                    <span className="truncate">{project.name}</span>
+                  </Link>
+                  <span aria-hidden="true" className="text-muted-foreground -mx-2 text-sm">
+                    {' / '}
+                  </span>
+                </>
+              )}
+              <span className="truncate px-1.5 text-sm font-medium">
+                {atHome && project ? project.name : title}
+              </span>
+            </>,
+            topBarSlot,
+          )}
+        <div role="status" className="sr-only">
+          {approvals.notice || (approvals.waits ? '' : announcement)}
+        </div>
+        {atHome ? (
+          home.above
+        ) : all.length === 0 ? (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto flex min-h-full max-w-[760px] flex-col items-center justify-center gap-6 px-4 py-6">
+              <div className="flex flex-col items-center gap-2 text-center">
+                <h1 className="text-xl font-semibold">{tApp('greeting')}</h1>
+                {comparing ? (
+                  <p className="text-muted-foreground text-sm">
+                    {t('comparingModels', {
+                      first: comparing[0].label,
+                      second: comparing[1].label,
+                    })}
+                  </p>
+                ) : (
+                  selected && (
+                    <p className="text-muted-foreground flex items-center gap-2 text-sm">
+                      <ProviderDot provider={selected.provider} />
+                      {t('usingModel', { model: selected.label })}
+                    </p>
+                  )
+                )}
+              </div>
+              <Suggestions onPick={(text) => send(text)} />
+            </div>
+          </div>
+        ) : (
+          <ArtifactCardsContext value={artifacts.cards}>
+            <MessageList
+              id={id}
+              messages={all}
+              older={olderPages}
+              models={models}
+              selected={selected}
+              asked={models.find((m) => m.id === askedModelId) ?? selected}
+              // Still busy with the last request: what is stored is being read.
+              status={requests.settling ? 'submitted' : status}
+              stopped={stopped}
+              failure={failure}
+              onRegenerate={requests.regenerateLast}
+              onRetry={retry}
+              onSwitchModel={
+                failure?.code === 'QUOTA_EXCEEDED' && models.length < 2
+                  ? undefined
+                  : switchModelAndResend
+              }
+              editing={editing}
+              canEdit={(m) => !busy && !unsaved.has(m.id)}
+              onEdit={(m) => setEditing({ id: m.id, text: messageText(m), metadata: m.metadata })}
+              onCancelEdit={() => setEditing(null)}
+              onSubmitEdit={(text, keepSkill) => void submitEdit(text, keepSkill)}
+              showAround={showAround}
+              onJumpFailed={() => toast(t('jumpFailed'))}
+              compare={{
+                running: compareRunning,
+                failure: compare.failure,
+                picking: compare.picking,
+                onPick: (answer) => void pickAnswer(answer),
+                onRetry: retryCompare,
+              }}
+              approvals={approvals}
+              unanswered={unanswered}
+            />
+          </ArtifactCardsContext>
+        )}
+        <div
+          className={cn(
+            'shrink-0',
+            atHome ? 'mt-4 [&>div>*]:max-w-none' : 'px-2 pb-1 min-[700px]:px-6 min-[700px]:pb-2',
+          )}
+        >
+          <Composer
+            ref={composer}
+            onSend={send}
+            onStop={() => (compareRunning ? compare.stop() : void requests.stopAnswer())}
+            streaming={busy}
+            disabled={selected === null}
+            noApps={comparing !== null || chatOnly}
+            locked={compareRunning || waitingForPick ? t('pickFirst') : null}
+            note={
+              approvals.waits
+                ? t('approval.elsewise')
+                : appsLeftOut
+                  ? t('chatOnlyNote', { model: selected.label })
+                  : null
+            }
+            belowSlot={picker}
+            menuItems={[
+              {
+                id: 'compare',
+                icon: Columns2Icon,
+                label: t('compare'),
+                hint: comparing
+                  ? t('compareIsOn')
+                  : models.length < 2
+                    ? t('compareNeedsTwo', { count: models.length })
+                    : t('compareHint'),
+                disabled: comparing !== null || models.length < 2,
+                onSelect: () => {
+                  const other = models.find((m) => m.id !== selected?.id);
+                  if (selected && other) setCompareIds([selected.id, other.id]);
+                },
               },
-            },
-            appsItem,
-          ]}
-          onMenuOpenChange={setMenuOpen}
-          placeholder={project ? tProjects('composerPlaceholder') : undefined}
-          menuBelow={atHome}
-        />
+              appsItem,
+            ]}
+            onMenuOpenChange={setMenuOpen}
+            placeholder={project ? tProjects('composerPlaceholder') : undefined}
+            menuBelow={atHome}
+          />
+        </div>
+        {atHome && home.below}
       </div>
-      {atHome && home.below}
+      {artifacts.open && (
+        <ArtifactPanel
+          {...artifacts.open}
+          wide={artifacts.wide}
+          onVersion={artifacts.setVersion}
+          onClose={artifacts.close}
+        />
+      )}
     </div>
   );
 }
