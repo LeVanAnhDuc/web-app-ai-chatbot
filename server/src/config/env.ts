@@ -12,12 +12,17 @@ export interface Env {
   GEMINI_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   GROQ_API_KEY?: string;
+  /** Workers AI needs both, so they are set together or not at all. */
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
 }
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
 const MIN_SECRET_LENGTH = 32;
 /** Exactly 32 bytes in base64. */
 const KEY_OF_32_BYTES = /^[A-Za-z0-9+/]{43}=?$/;
+/** It becomes part of a URL. */
+const CLOUDFLARE_ACCOUNT = /^[0-9a-f]{32}$/i;
 
 /**
  * Validates the environment once at boot. Throws a single Error that lists
@@ -70,6 +75,16 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     problems.push('CREDENTIALS_KEY must be 32 bytes in base64');
   }
 
+  const cloudflareAccount = source.CLOUDFLARE_ACCOUNT_ID?.trim();
+  if (!cloudflareAccount !== !source.CLOUDFLARE_API_TOKEN?.trim()) {
+    problems.push(
+      'CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN must be set together',
+    );
+  }
+  if (cloudflareAccount && !CLOUDFLARE_ACCOUNT.test(cloudflareAccount)) {
+    problems.push('CLOUDFLARE_ACCOUNT_ID must be 32 hexadecimal characters');
+  }
+
   if (problems.length > 0) {
     throw new Error(`Invalid environment:\n- ${problems.join('\n- ')}`);
   }
@@ -83,6 +98,8 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     ...optional('GEMINI_API_KEY'),
     ...optional('OPENROUTER_API_KEY'),
     ...optional('GROQ_API_KEY'),
+    ...optional('CLOUDFLARE_ACCOUNT_ID'),
+    ...optional('CLOUDFLARE_API_TOKEN'),
     NODE_ENV: nodeEnvRaw as Env['NODE_ENV'],
     PORT: port,
     DATABASE_URL: databaseUrl,

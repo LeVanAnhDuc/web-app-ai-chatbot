@@ -28,6 +28,7 @@ graph LR
   App --> Gemini[Google Gemini API]
   App --> Groq[Groq API]
   App --> OR[OpenRouter API]
+  App --> CF[Cloudflare Workers AI]
   App --> Apps["Ứng dụng ngoài — server MCP"]
   App --> Auth["Máy chủ đăng nhập của ứng dụng — OAuth"]
   User -->|đăng nhập| Auth
@@ -41,7 +42,7 @@ graph TD
   Browser -->|"JSON + SSE, cookie JWT (CORS credentials)"| API["server/ — NestJS :5400"]
   Web -->|"server-side: GET /auth/me, chuyển tiếp cookie"| API
   API -->|Prisma| DB[(PostgreSQL aichatbot)]
-  API -->|"AI SDK streamText + đọc hạn mức key OpenRouter, HTTPS"| Providers[Gemini · Groq · OpenRouter]
+  API -->|"AI SDK streamText + đọc hạn mức key OpenRouter, HTTPS"| Providers[Gemini · Groq · OpenRouter · Cloudflare]
   API -->|"MCP qua HTTPS, chặn địa chỉ nội bộ"| Apps["Ứng dụng: gói trong server/marketplace, hoặc địa chỉ người dùng thêm"]
   API -->|"OAuth qua HTTPS, cùng bộ chặn"| AuthSrv[Máy chủ đăng nhập của ứng dụng]
   Browser -->|"chuyển trang đăng nhập, quay về /plugins/callback"| AuthSrv
@@ -130,7 +131,7 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | Monorepo | pnpm 10 workspace: `shared/`, `server/`, `client/` | ADR-0002 |
 | Backend | NestJS + class-validator | ADR-0002 |
 | Datastore | PostgreSQL + Prisma | ADR-0002 |
-| Gọi AI | AI SDK (`ai`, `@ai-sdk/google`, `@ai-sdk/groq`, `@openrouter/ai-sdk-provider`) | ADR-0002 |
+| Gọi AI | AI SDK (`ai`, `@ai-sdk/google`, `@ai-sdk/groq`, `@openrouter/ai-sdk-provider`, `@ai-sdk/openai-compatible` cho Cloudflare) | ADR-0002, ADR-0022 |
 | Ứng dụng ngoài | MCP và OAuth (`@ai-sdk/mcp`), `guarded-fetch` | ADR-0017 |
 | Mã hoá token ứng dụng | AES-256-GCM (`node:crypto`) | ADR-0018 |
 | Frontend | Next.js App Router + Tailwind + shadcn/ui + `@ai-sdk/react` + next-intl | ADR-0002 · ADR-0001 |

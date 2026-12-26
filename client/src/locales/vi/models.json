@@ -4,5 +4,8 @@
   },
   "nemotron-lightning": {
     "description": "Mô hình miễn phí qua OpenRouter, trả lời nhanh."
+  },
+  "gemma-4-26b": {
+    "description": "Mô hình mở của Google, chạy trên Cloudflare."
   }
 }

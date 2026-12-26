@@ -1,7 +1,7 @@
 import type { ErrorCode } from './errors';
 import type { ProjectRef } from './projects';
 
-export type ProviderId = 'gemini' | 'openrouter' | 'groq';
+export type ProviderId = 'gemini' | 'openrouter' | 'groq' | 'cloudflare';
 
 export interface ModelInfo {
   id: string;

@@ -67,6 +67,29 @@ describe('loadEnv', () => {
     expect(loadEnv(valid).CREDENTIALS_KEY).toBe(KEY);
   });
 
+  it('accepts both Cloudflare values, or neither', () => {
+    const cloudflare = {
+      CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef'.repeat(2),
+      CLOUDFLARE_API_TOKEN: 't',
+    };
+    expect(loadEnv({ ...valid, ...cloudflare })).toMatchObject(cloudflare);
+    const blank = { CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_API_TOKEN: ' ' };
+    expect(loadEnv({ ...valid, ...blank })).not.toHaveProperty(
+      'CLOUDFLARE_API_TOKEN',
+    );
+  });
+
+  it.each([
+    [{ CLOUDFLARE_API_TOKEN: 't' }, /must be set together/],
+    [{ CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32) }, /must be set together/],
+    [
+      { CLOUDFLARE_ACCOUNT_ID: '../x', CLOUDFLARE_API_TOKEN: 't' },
+      /32 hexadecimal/,
+    ],
+  ])('rejects half or malformed Cloudflare settings', (part, message) => {
+    expect(() => loadEnv({ ...valid, ...part })).toThrow(message);
+  });
+
   it('rejects an invalid PORT', () => {
     expect(() => loadEnv({ ...valid, PORT: 'abc' })).toThrow(/PORT/);
   });

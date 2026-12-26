@@ -7,6 +7,7 @@ import { ENV } from '../../config/env.token.js';
 import type { Env } from '../../config/env.js';
 import { MODELS } from './models.config.js';
 import type { ModelConfig } from './models.config.js';
+import { createWorkersAi } from './workers-ai.js';
 
 type Factory = (providerModelId: string) => LanguageModel;
 
@@ -24,6 +25,12 @@ export class ModelCatalog {
     if (env.OPENROUTER_API_KEY) {
       const openrouter = createOpenRouter({ apiKey: env.OPENROUTER_API_KEY });
       this.factories.openrouter = (id) => openrouter.chat(id);
+    }
+    if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN) {
+      this.factories.cloudflare = createWorkersAi({
+        accountId: env.CLOUDFLARE_ACCOUNT_ID,
+        apiToken: env.CLOUDFLARE_API_TOKEN,
+      });
     }
     // groq: no model in part 2 (GROQ_API_KEY is accepted by Env but unused).
   }

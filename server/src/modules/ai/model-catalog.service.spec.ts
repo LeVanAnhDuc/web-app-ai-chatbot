@@ -24,6 +24,21 @@ describe('ModelCatalog', () => {
     expect(list.every((m) => m.provider === 'gemini')).toBe(true);
   });
 
+  it('lists the Workers AI model once the account and the token are set', () => {
+    const half = new ModelCatalog({ ...base, CLOUDFLARE_API_TOKEN: 't' });
+    expect(half.available()).toEqual([]);
+
+    const catalog = new ModelCatalog({
+      ...base,
+      CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+      CLOUDFLARE_API_TOKEN: 't',
+    });
+    expect(catalog.available().map((m) => m.id)).toEqual(['gemma-4-26b']);
+    expect(catalog.resolve('gemma-4-26b')?.model).toMatchObject({
+      modelId: '@cf/google/gemma-4-26b-a4b-it',
+    });
+  });
+
   it('is empty when no key is set', () => {
     expect(new ModelCatalog(base).available()).toEqual([]);
   });

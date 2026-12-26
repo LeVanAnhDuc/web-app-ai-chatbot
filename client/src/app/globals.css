@@ -28,6 +28,7 @@
   --color-provider-gemini: #2f62c9;
   --color-provider-groq: #b4480f;
   --color-provider-openrouter: #7343b8;
+  --color-provider-cloudflare: #a62b6b;
 
   /* Type scale (1.25, base 16): size / line-height */
   --text-xs: 0.75rem;
