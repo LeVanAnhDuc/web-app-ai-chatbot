@@ -45,6 +45,15 @@ describe('useArtifacts', () => {
     expect(result.current.open).toMatchObject({ version: 1, writing: false });
   });
 
+  it('shows another version of a page that opened by itself', () => {
+    screen(true);
+    const { result, rerender } = setup([answer('1', 'a'), answer('2', 'b', false)], true);
+    rerender({ m: [answer('1', 'a'), answer('2', 'b')], w: false });
+    expect(result.current.open?.version).toBe(1);
+    act(() => void result.current.setVersion(0));
+    expect(result.current.open?.version).toBe(0);
+  });
+
   it('stays open when the title comes after the first lines', () => {
     screen(true);
     const untitled: ChatMessage = {
