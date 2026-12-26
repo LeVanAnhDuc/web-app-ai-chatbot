@@ -52,9 +52,19 @@ export class CompareService {
     );
     await this.chat.runTurn(userId, body, contextChars, (turn) => {
       const { messages, instructions } = turn;
+      const call = (
+        modelId: string,
+        { config, model }: typeof first,
+      ): ModelCall => ({
+        modelId,
+        model,
+        chatOnly: config.chatOnly,
+        messages,
+        instructions,
+      });
       return this.answer(res, { ...turn, userId, startedAt }, [
-        { modelId: a, model: first.model, messages, instructions },
-        { modelId: b, model: second.model, messages, instructions },
+        call(a, first),
+        call(b, second),
       ]);
     });
   }

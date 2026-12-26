@@ -61,12 +61,11 @@ describe.skipIf(!hasDb)('GET /api/models (e2e)', () => {
     );
     expect(text).not.toContain(FAKE_KEYS.GEMINI_API_KEY);
     for (const m of models) {
-      expect(Object.keys(m).sort()).toEqual([
-        'descriptionKey',
-        'id',
-        'label',
-        'provider',
-      ]);
+      expect(
+        Object.keys(m)
+          .filter((k) => k !== 'chatOnly')
+          .sort(),
+      ).toEqual(['descriptionKey', 'id', 'label', 'provider']);
     }
   });
 

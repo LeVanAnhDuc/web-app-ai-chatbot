@@ -12,6 +12,7 @@ export interface Env {
   GEMINI_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   GROQ_API_KEY?: string;
+  VAAYA_API_KEY?: string;
   /** Workers AI needs both, so they are set together or not at all. */
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_API_TOKEN?: string;
@@ -98,6 +99,7 @@ export function loadEnv(source: Record<string, string | undefined>): Env {
     ...optional('GEMINI_API_KEY'),
     ...optional('OPENROUTER_API_KEY'),
     ...optional('GROQ_API_KEY'),
+    ...optional('VAAYA_API_KEY'),
     ...optional('CLOUDFLARE_ACCOUNT_ID'),
     ...optional('CLOUDFLARE_API_TOKEN'),
     NODE_ENV: nodeEnvRaw as Env['NODE_ENV'],

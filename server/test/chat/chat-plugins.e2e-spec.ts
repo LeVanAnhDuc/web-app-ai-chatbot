@@ -34,6 +34,7 @@ if (!hasDb) {
 
 const MODEL = 'gemini-flash-lite';
 const OTHER_MODEL = 'nemotron-lightning';
+const CHAT_ONLY = 'gemini-3-1-flash-lite';
 const DAY = 24 * 60 * 60 * 1000;
 
 type Chunk =
@@ -283,6 +284,31 @@ describe.skipIf(!hasDb)('apps in a conversation (e2e)', () => {
       'user',
     ]);
     expect(JSON.stringify(prompt[3])).toContain('quả quýt');
+  });
+
+  it('gives a chat-only model neither the apps nor the calls made before', async () => {
+    await seed('alpha');
+    useModel(stepModel(useTool(), conclude('Xong.')));
+    await ask().expect(200);
+    const listTools = vi.spyOn(app.get(McpClientService), 'listTools');
+    const plain = stepModel(conclude('Chào.'));
+    app.get(ModelCatalog).overrideForTests({ [CHAT_ONLY]: plain });
+
+    await next({ modelId: CHAT_ONLY }).expect(200);
+
+    const [call] = plain.doStreamCalls;
+    expect(call!.tools).toBeUndefined();
+    expect(call!.prompt.map((m) => m.role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+    ]);
+    expect(JSON.stringify(call!.prompt)).not.toMatch(/quả quýt|alpha__search/);
+    expect(listTools).not.toHaveBeenCalled();
+    expect(fake.calls).toHaveLength(1);
+    expect((await answers()).at(-1)!.parts).toEqual([
+      { type: 'text', text: 'Chào.' },
+    ]);
   });
 
   it.each<[string, () => Promise<unknown>]>([

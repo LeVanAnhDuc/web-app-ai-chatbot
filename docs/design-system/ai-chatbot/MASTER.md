@@ -7,7 +7,7 @@
 > checklist) come from `ui-ux-pro-max`; palette, type and signature element are final
 > choices that overrode its catalog picks — see ADR-0001. Never regenerate this file.
 
-**Product:** AI Chatbot — multi-provider chat (Gemini, Groq, OpenRouter, Cloudflare free models), history per account.
+**Product:** AI Chatbot — multi-provider chat (Gemini, Groq, OpenRouter, Cloudflare, Vaaya free models), history per account.
 **Style:** AI-Native UI — minimal chrome, content first, streaming text. Light mode only in v1.
 
 ---
@@ -50,6 +50,7 @@
 | Groq | `#B4480F` | `--provider-groq` | 5.4:1 |
 | OpenRouter | `#7343B8` | `--provider-openrouter` | 6.5:1 |
 | Cloudflare | `#A62B6B` | `--provider-cloudflare` | 6.6:1 |
+| Vaaya | `#0B7285` | `--provider-vaaya` | 5.6:1 |
 
 These are this app's own colours, not the providers' brand colours. Never use a provider
 logo. A new provider gets a new hue that passes 4.5:1 with white and is distinguishable from
@@ -203,7 +204,9 @@ Column max 760px. Tabs 44px tall with a 2px primary underline on the active one.
 
 ### Usage bar
 Rows of one white card (1px border, `--radius-md`), split by borders, 14px 16px padding. A row: 10px provider dot + model name 14/500, a 4px bar, then the numbers in `--text-xs` muted: used (foreground, 500) / limit and turns at the left, what is left at the right. The bar is `--color-primary` over `--color-border`; at the limit it is full, `--color-destructive`, and the text at the right says "Đã hết hôm nay" in the same colour. No limit: no bar, "Không giới hạn". On an account's admin page a model with its own limit has the tag "Trần riêng" after its name.
-Tag: 22px, `--radius-sm`, `--text-xs`. Neutral: 1px border, muted text. The one that matters ("Admin"): `--color-primary-tint` bg, `--color-primary` text 600.
+Tag: 22px, `--radius-sm`, `--text-xs`. Neutral: 1px border, muted text. The one that matters ("Admin"): `--color-primary-tint` bg, `--color-primary` text 600. In the model picker "Chỉ chat" is a neutral tag.
+
+Tooltip: foreground bg, background-coloured `--text-xs` text, max 256px, `--radius-md`, `--shadow-pop`; opens on hover (200ms) and on keyboard focus. Never the only place for what a touch user has to know.
 
 ### Usage chart
 A white card: total tokens 16/600, turns and average in `--text-xs` muted, the numbers of the chosen day, then 30 columns (one UTC day each) stacked by model in the provider colours, 120px high, 150px from 700px. The chosen day has a `--color-primary-tint` background; pointer, drag or arrow keys choose it. Three dates under the plot, a legend with the total of each model below. No gridlines, no chart library. Models of one provider share a colour, so the numbers of a day always name the model. A hidden table holds every number for screen readers.

@@ -2,7 +2,7 @@ import { convertToModelMessages } from 'ai';
 import { describe, expect, it } from 'vitest';
 import type { ModelMessage, UIMessage } from 'ai';
 import type { AnswerPart } from './answer-parts.js';
-import { buildContext, fitResults } from './context.js';
+import { buildContext, fitResults, withoutToolCalls } from './context.js';
 
 function msg(
   id: string,
@@ -17,6 +17,58 @@ function msg(
     ...(status ? { metadata: { modelId: 'm', status } } : {}),
   };
 }
+
+describe('withoutToolCalls', () => {
+  const call = {
+    type: 'tool-call',
+    toolCallId: 'c1',
+    toolName: 'find',
+    input: {},
+  } as const;
+  const result: ModelMessage = {
+    role: 'tool',
+    content: [
+      {
+        type: 'tool-result',
+        toolCallId: 'c1',
+        toolName: 'find',
+        output: { type: 'text', value: 'found' },
+      },
+    ],
+  };
+  const said = (text: string) => ({ type: 'text', text }) as const;
+
+  it('keeps what was written and drops calls with their results', () => {
+    expect(
+      withoutToolCalls([
+        { role: 'user', content: 'one' },
+        { role: 'assistant', content: [said('Looking'), call] },
+        result,
+        { role: 'assistant', content: [said('Done')] },
+        { role: 'user', content: 'two' },
+        { role: 'assistant', content: [call] },
+        result,
+        { role: 'user', content: 'three' },
+      ]),
+    ).toEqual([
+      { role: 'user', content: 'one' },
+      { role: 'assistant', content: [said('Looking')] },
+      { role: 'assistant', content: [said('Done')] },
+      { role: 'user', content: 'two' },
+      { role: 'user', content: 'three' },
+    ]);
+  });
+
+  it('ends with the question when an answer is gone on with', () => {
+    expect(
+      withoutToolCalls([
+        { role: 'user', content: 'one' },
+        { role: 'assistant', content: [said('Looking'), call] },
+        result,
+      ]),
+    ).toEqual([{ role: 'user', content: 'one' }]);
+  });
+});
 
 describe('buildContext', () => {
   it('drops the oldest messages until the budget fits', () => {

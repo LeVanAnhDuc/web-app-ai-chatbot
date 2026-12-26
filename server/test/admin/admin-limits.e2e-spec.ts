@@ -39,8 +39,49 @@ const ROW_B = {
   provider: 'openrouter',
 };
 /** In the config too, whether or not their key is set. */
+const ROW_G31 = {
+  modelId: 'gemini-3-1-flash-lite',
+  label: 'Gemini 3.1 Flash-Lite',
+  provider: 'gemini',
+  dailyTokens: null,
+};
 const REST = [
-  { modelId: 'gemma-4-26b', label: 'Gemma 4 26B', provider: 'cloudflare' },
+  {
+    modelId: 'nemotron-super-vl',
+    label: 'Nemotron 3.5 Super VL',
+    provider: 'openrouter',
+  },
+  {
+    modelId: 'gemma-4-26b',
+    label: 'Gemma 4 26B · Cloudflare',
+    provider: 'cloudflare',
+  },
+  {
+    modelId: 'cloudflare-gpt-oss-120b',
+    label: 'GPT-OSS 120B · Cloudflare',
+    provider: 'cloudflare',
+  },
+  {
+    modelId: 'vaaya-deepseek-v4-1-flash',
+    label: 'DeepSeek V4.1 Flash',
+    provider: 'vaaya',
+  },
+  {
+    modelId: 'vaaya-gpt-oss-120b',
+    label: 'GPT-OSS 120B · Vaaya',
+    provider: 'vaaya',
+  },
+  {
+    modelId: 'vaaya-gemma-4-26b',
+    label: 'Gemma 4 26B · Vaaya',
+    provider: 'vaaya',
+  },
+  {
+    modelId: 'groq-gpt-oss-120b',
+    label: 'GPT-OSS 120B · Groq',
+    provider: 'groq',
+  },
+  { modelId: 'groq-qwen-3-8-27b', label: 'Qwen 3.8 27B', provider: 'groq' },
 ].map((row) => ({ ...row, dailyTokens: null }));
 const MAX = 1_000_000_000;
 
@@ -154,6 +195,7 @@ describe.skipIf(!hasDb)('admin limits (e2e)', () => {
       expect(res.body).toEqual({
         limits: [
           { ...ROW_A, dailyTokens: null },
+          ROW_G31,
           { ...ROW_B, dailyTokens: null },
           ...REST,
         ],
@@ -177,6 +219,7 @@ describe.skipIf(!hasDb)('admin limits (e2e)', () => {
       expect(res.body).toEqual({
         limits: [
           { ...ROW_A, dailyTokens: null },
+          ROW_G31,
           { ...ROW_B, dailyTokens: 0 },
           ...REST,
         ],
@@ -361,9 +404,13 @@ describe.skipIf(!hasDb)('admin limits (e2e)', () => {
       ['openrouter', 'unavailable'],
       ['gemini', 'ok'],
     ]);
-    expect(providers[1]!.metrics.map((m) => [m.kind, m.limit])).toEqual([
-      ['requests', 1000],
-      ['tokens', null],
+    expect(
+      providers[1]!.metrics.map((m) => [m.modelId, m.kind, m.limit]),
+    ).toEqual([
+      [A, 'requests', 1000],
+      [A, 'tokens', null],
+      [ROW_G31.modelId, 'requests', null],
+      [ROW_G31.modelId, 'tokens', null],
     ]);
   });
 });

@@ -30,6 +30,7 @@
 | [ADR-0020](0020-answer-version-for-requests-that-change-an-answer.md) | Yêu cầu làm thay đổi một câu trả lời mang theo phiên bản người dùng đã thấy | 2026-12-25 | accepted |
 | [ADR-0021](0021-custom-apps-one-source-pinned-origins.md) | Ứng dụng tự thêm đi chung đường với gói, đăng nhập bị ghim vào origin tìm được lúc bắt đầu | 2026-12-25 | accepted |
 | [ADR-0022](0022-workers-ai-over-openai-compatible-api.md) | Gọi Cloudflare Workers AI qua API tương thích OpenAI, tắt suy luận, tự đếm hạn mức | 2026-12-26 | accepted |
+| [ADR-0023](0023-chat-only-models-groq-vaaya.md) | Nhiều model mỗi nhà cung cấp, model không dùng được công cụ thì gắn nhãn "Chỉ chat" | 2026-12-26 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`

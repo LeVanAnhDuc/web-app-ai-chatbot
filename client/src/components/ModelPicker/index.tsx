@@ -11,6 +11,8 @@ import { cn } from '@/libs/utils';
 import { isRateLimited } from '@/libs/rateLimitedModels';
 import { leftOf } from '@/hooks/useUsage';
 import { ProviderDot } from '@/components/ProviderDot';
+import { Tag } from '@/components/Tag';
+import { Tooltip } from '@/components/ui/tooltip';
 
 interface ModelPickerProps {
   models: ModelInfo[];
@@ -86,7 +88,7 @@ export function ModelPicker({
           align="end"
           collisionPadding={8}
           sideOffset={4}
-          className="z-50 max-h-[70vh] min-w-72 overflow-y-auto rounded-lg border border-border bg-surface p-1 text-foreground"
+          className="z-50 max-h-[70vh] max-w-[calc(100vw-1rem)] min-w-72 overflow-y-auto rounded-lg border border-border bg-surface p-1 text-foreground"
         >
           <DropdownMenu.RadioGroup value={value?.id} onValueChange={onChange}>
             {groupByProvider(models).map(([provider, group]) => (
@@ -97,33 +99,44 @@ export function ModelPicker({
                 >
                   {t(`providers.${provider}`)}
                 </DropdownMenu.Label>
-                {group.map((m) => (
-                  <DropdownMenu.RadioItem
-                    key={m.id}
-                    value={m.id}
-                    className={cn(
-                      'flex min-h-11 cursor-pointer items-start gap-2 rounded-md px-3 py-2 text-sm outline-none',
-                      'data-[highlighted]:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
-                    )}
-                  >
-                    <ProviderDot provider={m.provider} className="mt-1.5" />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="flex items-center gap-2 font-medium">
-                        {m.label}
-                        {isRateLimited(m.id) && (
-                          <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
-                            {t('chat.rateLimitedBadge')}
-                          </span>
-                        )}
+                {group.map((m) => {
+                  const item = (
+                    <DropdownMenu.RadioItem
+                      key={m.id}
+                      value={m.id}
+                      className={cn(
+                        'flex min-h-11 cursor-pointer items-start gap-2 rounded-md px-3 py-2 text-sm outline-none',
+                        'data-[highlighted]:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+                      )}
+                    >
+                      <ProviderDot provider={m.provider} className="mt-1.5" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                          {m.label}
+                          {m.chatOnly && <Tag>{t('chat.chatOnly')}</Tag>}
+                          {isRateLimited(m.id) && (
+                            <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+                              {t('chat.rateLimitedBadge')}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{t(m.descriptionKey)}</span>
+                        <QuotaLine left={leftToday(m.id)} />
                       </span>
-                      <span className="text-xs text-muted-foreground">{t(m.descriptionKey)}</span>
-                      <QuotaLine left={leftToday(m.id)} />
-                    </span>
-                    <DropdownMenu.ItemIndicator>
-                      <CheckIcon aria-hidden="true" className="mt-0.5 size-4" />
-                    </DropdownMenu.ItemIndicator>
-                  </DropdownMenu.RadioItem>
-                ))}
+                      <DropdownMenu.ItemIndicator>
+                        <CheckIcon aria-hidden="true" className="mt-0.5 size-4" />
+                      </DropdownMenu.ItemIndicator>
+                    </DropdownMenu.RadioItem>
+                  );
+                  // On the whole row, so that the arrow keys show it too.
+                  return m.chatOnly ? (
+                    <Tooltip key={m.id} text={t('chat.chatOnlyHint')} side="top" align="end">
+                      {item}
+                    </Tooltip>
+                  ) : (
+                    item
+                  );
+                })}
               </DropdownMenu.Group>
             ))}
           </DropdownMenu.RadioGroup>

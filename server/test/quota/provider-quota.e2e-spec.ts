@@ -49,7 +49,9 @@ describe.skipIf(!hasDb)('provider quotas (DB)', () => {
       (await app.get(ProviderQuotaService).readAll(now)).map((card) => ({
         provider: card.provider,
         status: card.status,
-        numbers: card.metrics.map((m) => [m.kind, m.used, m.limit]),
+        numbers: card.metrics
+          .filter((m) => m.modelId === MODEL)
+          .map((m) => [m.kind, m.used, m.limit]),
       }));
 
     expect(await read(BEFORE)).toEqual([

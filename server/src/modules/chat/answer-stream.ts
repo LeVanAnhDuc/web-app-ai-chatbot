@@ -18,7 +18,7 @@ import { estimateTokens } from '../usage/estimate.js';
 import type { CallUsage } from '../usage/usage.service.js';
 import { storableText, toStreamPart, valueText } from './answer-parts.js';
 import type { AnswerPart } from './answer-parts.js';
-import { fitResults, resultText } from './context.js';
+import { fitResults, resultText, withoutToolCalls } from './context.js';
 import { AnswerFailure, STORE_FAILED, ToolCalls } from './tool-calls.js';
 
 export interface ChatTimeouts {
@@ -61,6 +61,8 @@ export interface ModelCall {
    * One without `execute` makes the answer wait for the user.
    */
   tools?: ToolSet;
+  /** The model cannot use tools, so it is not shown earlier calls either. */
+  chatOnly?: boolean;
   /** Go on after these parts; `messages` does not contain them. */
   resume?: AnswerPart[];
 }
@@ -210,6 +212,8 @@ export async function runAnswer(
       unusable = new AnswerFailure('the parts to go on from cannot be read');
     }
   }
+
+  if (call.chatOnly) messages = withoutToolCalls(messages);
 
   // The client left before the call: streamText would still make it, and the
   // user would pay for an answer nobody asked for any more.

@@ -181,11 +181,13 @@ export function ChatView({
   // answer was lost, once the conversation could be read.
   const [exists, setExists] = useState(!isNew);
   const [menuOpen, setMenuOpen] = useState(false);
+  const chatOnly = selected?.chatOnly === true;
   const apps = useConversationPlugins({
     conversationId: id,
     isNew: !exists,
     initialOff: initialPluginsOff,
-    menuOpen,
+    // Also to tell whether a chat-only model leaves out an app that is on.
+    wanted: menuOpen || chatOnly,
   });
 
   /** The stored messages, for `showStored`; the stored switches are taken over right here. */
@@ -926,8 +928,10 @@ export function ChatView({
         apps.setOff(pluginId, off);
       },
     },
-    comparing !== null,
+    comparing ? 'notWhileComparing' : chatOnly ? 'notWithModel' : null,
   );
+  const appsLeftOut =
+    chatOnly && !comparing && apps.plugins?.some((plugin) => !apps.off.has(plugin.id));
 
   const picker = comparing ? (
     <ComparePickers
@@ -1092,9 +1096,15 @@ export function ChatView({
           onStop={() => (compareRunning ? compare.stop() : void requests.stopAnswer())}
           streaming={busy}
           disabled={selected === null}
-          comparing={comparing !== null}
+          noApps={comparing !== null || chatOnly}
           locked={compareRunning || waitingForPick ? t('pickFirst') : null}
-          note={approvals.waits ? t('approval.elsewise') : null}
+          note={
+            approvals.waits
+              ? t('approval.elsewise')
+              : appsLeftOut
+                ? t('chatOnlyNote', { model: selected.label })
+                : null
+          }
           belowSlot={picker}
           menuItems={[
             {

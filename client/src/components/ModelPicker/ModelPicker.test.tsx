@@ -69,6 +69,27 @@ describe('ModelPicker', () => {
     );
   });
 
+  it('tags a chat-only model, and says what that means on hover', async () => {
+    const { user, onChange } = setup({ models: [A, { ...B, chatOnly: true }] });
+    await user.click(screen.getByRole('button', { name: /Gemini Flash Lite/ }));
+    const item = await screen.findByRole('menuitemradio', { name: /Nemotron/ });
+    expect(screen.getByRole('menuitemradio', { name: /Gemini/ })).not.toHaveTextContent('Chỉ chat');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    await user.hover(within(item).getByText('Chỉ chat'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(messages.chat.chatOnlyHint);
+    await user.click(item);
+    expect(onChange).toHaveBeenCalledWith(B.id);
+  });
+
+  it('says it to the arrow keys too', async () => {
+    const { user } = setup({ models: [A, { ...B, chatOnly: true }] });
+    screen.getByRole('button', { name: /Gemini Flash Lite/ }).focus();
+    await user.keyboard('{Enter}');
+    await screen.findByRole('menu');
+    await user.keyboard('{ArrowDown}');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(messages.chat.chatOnlyHint);
+  });
+
   it('marks a rate-limited model yet keeps it selectable', async () => {
     markRateLimited(B.id);
     const { user, onChange } = setup();

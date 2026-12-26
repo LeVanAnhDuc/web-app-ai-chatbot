@@ -1,6 +1,6 @@
 {
   "title": "Một ô chat, nhiều mô hình AI",
-  "description": "Đổi giữa Gemini, Groq, OpenRouter và Cloudflare ngay trong cuộc trò chuyện. Mọi cuộc chat được lưu lại để bạn mở tiếp bất cứ lúc nào.",
+  "description": "Đổi giữa Gemini, Groq, OpenRouter, Cloudflare và Vaaya ngay trong cuộc trò chuyện. Mọi cuộc chat được lưu lại để bạn mở tiếp bất cứ lúc nào.",
   "messages": [
     {
       "role": "user",

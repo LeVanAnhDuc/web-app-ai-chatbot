@@ -5,6 +5,7 @@ const PROVIDERS = [
   { key: 'groq', dot: 'bg-provider-groq' },
   { key: 'openrouter', dot: 'bg-provider-openrouter' },
   { key: 'cloudflare', dot: 'bg-provider-cloudflare' },
+  { key: 'vaaya', dot: 'bg-provider-vaaya' },
 ] as const;
 
 /** Provider chips shown above the form heading below 1024px (MASTER §Auth). */

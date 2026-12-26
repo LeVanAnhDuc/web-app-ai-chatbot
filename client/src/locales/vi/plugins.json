@@ -81,6 +81,7 @@
   "inChat": "Ứng dụng trong cuộc chat này",
   "onCount": "{count} đang bật",
   "notWhileComparing": "Không dùng ứng dụng khi so sánh",
+  "notWithModel": "Model đang chọn chỉ chat, không dùng được ứng dụng",
   "noneUsable": "Các ứng dụng đã cài đang tắt hoặc chưa dùng được.",
   "loading": "Đang tải…",
   "add": "Thêm ứng dụng",

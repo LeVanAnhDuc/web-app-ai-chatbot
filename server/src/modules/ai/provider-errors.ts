@@ -15,7 +15,7 @@ export const PROVIDER_TIMEOUT_REASON: Error = Object.assign(
   { name: 'TimeoutError' },
 );
 
-const RATE_LIMIT_MARKER = /resource[_ ]exhausted|quota|rate[ -]?limit/i;
+const RATE_LIMIT_MARKER = /resource[_ ]exhausted|quota|rate[ _-]?limit/i;
 const MAX_DEPTH = 5;
 
 /** The error plus whatever it wraps (cause, AI SDK RetryError.lastError, abort reason). */

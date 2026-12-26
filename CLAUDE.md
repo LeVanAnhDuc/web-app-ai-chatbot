@@ -7,7 +7,7 @@ this file is the English command reference.
 ## What this is
 
 **AI Chatbot** — a ChatGPT-style app where a signed-in user chats with several free AI
-providers (Gemini, Groq, OpenRouter, Cloudflare Workers AI) in one box, can switch model mid-conversation, and keeps
+providers (Gemini, Groq, OpenRouter, Cloudflare Workers AI, Vaaya) in one box, can switch model mid-conversation, and keeps
 every conversation per account. Auth + app shell, chat and history (parts 1 to 3) are done, and
 so is wave 2: search, message paging and editing, instructions and skills, projects, comparing
 two models.

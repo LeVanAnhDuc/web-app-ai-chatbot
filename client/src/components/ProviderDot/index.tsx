@@ -7,6 +7,7 @@ const DOT_CLASS: Record<ProviderId, string> = {
   groq: 'bg-provider-groq',
   openrouter: 'bg-provider-openrouter',
   cloudflare: 'bg-provider-cloudflare',
+  vaaya: 'bg-provider-vaaya',
 };
 
 /**

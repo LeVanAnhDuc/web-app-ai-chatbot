@@ -7,5 +7,29 @@
   },
   "gemma-4-26b": {
     "description": "Mô hình mở của Google, chạy trên Cloudflare."
+  },
+  "gemini-3-1-flash-lite": {
+    "description": "Bản trước của Gemini Flash-Lite, vẫn nhanh và nhẹ."
+  },
+  "nemotron-super-vl": {
+    "description": "Lớn hơn Nemotron Lightning, trả lời chậm hơn một chút."
+  },
+  "cloudflare-gpt-oss-120b": {
+    "description": "Mô hình mở của OpenAI, chạy trên Cloudflare."
+  },
+  "vaaya-deepseek-v4-1-flash": {
+    "description": "Nhanh, viết tiếng Việt tự nhiên."
+  },
+  "vaaya-gpt-oss-120b": {
+    "description": "Mô hình mở của OpenAI, suy luận trước khi trả lời."
+  },
+  "vaaya-gemma-4-26b": {
+    "description": "Mô hình mở của Google, trả lời ngắn gọn."
+  },
+  "groq-gpt-oss-120b": {
+    "description": "Mô hình mở của OpenAI, trả lời rất nhanh."
+  },
+  "groq-qwen-3-8-27b": {
+    "description": "Trả lời nhanh nhất, hợp với câu hỏi ngắn."
   }
 }
