@@ -50,7 +50,7 @@ function setup(over: Partial<Parameters<typeof useConversationPlugins>[0]> = {})
     conversationId: 'c1',
     isNew: false,
     initialOff: [] as string[],
-    menuOpen: false,
+    wanted: false,
     ...over,
   };
   const { result, rerender, unmount } = renderHook((props) => useConversationPlugins(props), {
@@ -83,7 +83,7 @@ describe('the list', () => {
     const { result, change } = setup();
     expect(apiFetch).not.toHaveBeenCalled();
     expect(result.current.plugins).toBeUndefined();
-    change({ menuOpen: true });
+    change({ wanted: true });
     await waitFor(() => expect(result.current.plugins).toEqual([A]));
     expect(result.current.anyInstalled).toBe(true);
   });
@@ -132,7 +132,7 @@ describe('an existing conversation', () => {
 
   it('looks at the list again when the app is gone, and holds no message back', async () => {
     const { set, off, result, change } = setup();
-    change({ menuOpen: true });
+    change({ wanted: true });
     await waitFor(() => expect(result.current.plugins).toHaveLength(2));
     installed = [B];
     const put = held();

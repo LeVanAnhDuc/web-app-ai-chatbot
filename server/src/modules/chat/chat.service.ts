@@ -108,13 +108,15 @@ export class ChatService {
     const { config, model } = this.resolveModel(modelId, 'modelId');
     // Before anything is stored, edited or deleted (invariant 24).
     await this.usage.assertWithinQuota(userId, [modelId], startedAt);
-    const apps = await this.pluginTools.forTurn(
-      userId,
-      body.conversationId,
-      body.pluginsOff ?? undefined,
-      // Whatever ran for the old answer may be asked for again.
-      { askForWrites: body.trigger === 'regenerate-message' },
-    );
+    const apps = config.chatOnly
+      ? undefined
+      : await this.pluginTools.forTurn(
+          userId,
+          body.conversationId,
+          body.pluginsOff ?? undefined,
+          // Whatever ran for the old answer may be asked for again.
+          { askForWrites: body.trigger === 'regenerate-message' },
+        );
     await this.runTurn(
       userId,
       body,
@@ -124,6 +126,7 @@ export class ChatService {
           ...turn,
           modelId,
           model,
+          chatOnly: config.chatOnly,
           userId,
           startedAt,
         }),

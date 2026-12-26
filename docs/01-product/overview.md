@@ -20,7 +20,7 @@ KHÔNG chứa: danh sách tính năng (-> 02-requirements/scope.md), ngưỡng k
 ## 1. Một câu định vị
 
 Một AI chatbot kiểu ChatGPT/Gemini cho người có tài khoản: chat với nhiều nhà cung cấp AI
-(Gemini, Groq, OpenRouter, Cloudflare) trong cùng một ô chat, đổi model giữa chừng được, và mọi cuộc
+(Gemini, Groq, OpenRouter, Cloudflare, Vaaya) trong cùng một ô chat, đổi model giữa chừng được, và mọi cuộc
 chat được lưu lại theo tài khoản.
 
 ## 2. Vấn đề đang giải

@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ModelCatalog } from '../../ai/model-catalog.service.js';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service.js';
-import { CloudflareQuotaAdapter } from './cloudflare.adapter.js';
+import { UtcQuotaAdapter } from './utc.adapter.js';
 
-describe('CloudflareQuotaAdapter', () => {
+describe('UtcQuotaAdapter', () => {
   it('counts its own models on the UTC day', async () => {
     const findUsage = vi.fn(async () => [
       { modelId: 'c1', requests: 4, tokens: 900n },
     ]);
-    const adapter = new CloudflareQuotaAdapter(
+    const adapter = new UtcQuotaAdapter(
+      'cloudflare',
       {
         providerUsageDaily: { findMany: findUsage },
         providerLimit: {

@@ -559,7 +559,7 @@ describe('Composer skills of apps', () => {
   });
 
   it('while comparing: neither offered nor asked for', async () => {
-    const { box, user } = setup({ comparing: true });
+    const { box, user } = setup({ noApps: true });
     await open(user, box);
     expect(names()).toEqual(['/dich', '/tomtat', messages.skills.createNew]);
     expect(apiFetch).not.toHaveBeenCalledWith('/plugins');
@@ -570,22 +570,22 @@ describe('Composer skills of apps', () => {
     await user.type(box, '/notion:tom');
     await appOption();
     await user.keyboard('{Enter}xin chao');
-    change({ comparing: true });
+    change({ noApps: true });
     expect(chip('notion:tom-tat')).toBeNull();
     expect(box).toHaveValue('xin chao');
-    change({ comparing: false });
+    change({ noApps: false });
     expect(chip('notion:tom-tat')).toBeNull();
 
     await user.clear(box);
     await open(user, box, '/di');
     await user.keyboard('{Enter}');
-    change({ comparing: true });
+    change({ noApps: true });
     expect(chip('dich')).toBeInTheDocument();
   });
 
   it('a text put back while comparing comes without the skill of an app', async () => {
     const ref = createRef<ComposerHandle>();
-    const { box } = setup({ comparing: true, ref });
+    const { box } = setup({ noApps: true, ref });
     act(() => ref.current!.putBack('câu cũ', TOM_TAT));
     expect(box).toHaveValue('câu cũ');
     expect(chip('notion:tom-tat')).toBeNull();

@@ -15,9 +15,10 @@ const model = (id: string): ModelInfo => ({
   descriptionKey: 'models.gemini-flash-lite.description',
 });
 const MODELS = [model('m1'), model('m2')];
+let chosen = MODELS[0];
 vi.mock('@/hooks/useModels', () => ({
   useModels: () => ({ models: MODELS, status: 'ready', retry: vi.fn() }),
-  useSelectedModel: () => [MODELS[0], vi.fn()],
+  useSelectedModel: () => [chosen, vi.fn()],
 }));
 
 import { ChatView } from './index';
@@ -48,6 +49,7 @@ let put: () => Response | Promise<Response>;
 let stored: () => Response | Promise<Response>;
 
 beforeEach(() => {
+  chosen = MODELS[0];
   installed = [
     installedOf(),
     installedOf({ id: 'i-context7', catalogId: 'context7', name: 'Context7' }),
@@ -200,6 +202,29 @@ describe('ChatView: apps in the "+" menu', () => {
     expect(item).toHaveTextContent('Không dùng ứng dụng khi so sánh');
     await user.click(item);
     expect(screen.queryByRole('menuitem', { name: tp.add })).toBeNull();
+  });
+
+  describe('with a chat-only model', () => {
+    const note = t.chatOnlyNote.replace('{model}', 'Model m1');
+    beforeEach(() => {
+      chosen = { ...MODELS[0], chatOnly: true };
+    });
+
+    it('says that the apps that are on are left out, and closes their menu', async () => {
+      const { user } = setup();
+      expect(await screen.findByText(note)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: t.add }));
+      const item = await appsItem();
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveTextContent(tp.notWithModel);
+    });
+
+    it('says nothing when every app is off here', async () => {
+      setup({ ...existing, initialPluginsOff: ['i-deepwiki', 'i-context7'] });
+      await waitFor(() => expect(calls('/plugins').length).toBeGreaterThan(0));
+      await act(async () => {});
+      expect(screen.queryByText(note)).toBeNull();
+    });
   });
 
   it('saves a switch of an existing chat at once, and puts it back when that fails', async () => {

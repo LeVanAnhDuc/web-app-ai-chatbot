@@ -19,6 +19,7 @@ export async function createTestApp(
     GEMINI_API_KEY: undefined,
     OPENROUTER_API_KEY: undefined,
     GROQ_API_KEY: undefined,
+    VAAYA_API_KEY: undefined,
     CLOUDFLARE_ACCOUNT_ID: undefined,
     CLOUDFLARE_API_TOKEN: undefined,
     // Fixed, so that what one app of a test sealed the next one can read.

@@ -49,8 +49,8 @@ export interface ComposerProps {
   streaming: boolean;
   /** No usable model: sending is off (stopping a running reply is not). */
   disabled: boolean;
-  /** The next message goes to two models, which cannot use apps: no skill of an app either. */
-  comparing?: boolean;
+  /** The next answer cannot use apps (two models, or a chat-only one): no skill of an app either. */
+  noApps?: boolean;
   /** Why nothing can be typed for now, shown in the box. A draft is kept and comes back. */
   locked?: string | null;
   /** What sending would do besides, said above the box. */
@@ -71,7 +71,7 @@ export function Composer({
   onStop,
   streaming,
   disabled,
-  comparing = false,
+  noApps = false,
   locked = null,
   note = null,
   belowSlot,
@@ -117,8 +117,8 @@ export function Composer({
     setOffered(null);
     if (skill === null && draft.startsWith(offered.text)) setSkill(offered.skill);
   }
-  // However it got here: picked before comparing was switched on, or put back with its text.
-  if (comparing && skill !== null && isAppSkill(skill)) setSkill(null);
+  // However it got here: picked before apps were out of reach, or put back with its text.
+  if (noApps && skill !== null && isAppSkill(skill)) setSkill(null);
 
   useLayoutEffect(() => {
     const el = textarea.current;
@@ -137,7 +137,7 @@ export function Composer({
   const menuWanted = focused && locked === null && !menuDismissed && query !== null;
   const { skills, loading, failed, retry } = useCallableSkills({
     enabled: menuWanted,
-    withApps: !comparing,
+    withApps: !noApps,
   });
   const found = matchSkills(skills, query ?? '');
   // Nothing matches: it is ordinary text (a path, a command of something else).

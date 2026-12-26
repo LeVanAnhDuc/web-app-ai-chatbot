@@ -24,6 +24,7 @@ const RAIL_CLASS: Record<ProviderId, string> = {
   groq: 'bg-provider-groq',
   openrouter: 'bg-provider-openrouter',
   cloudflare: 'bg-provider-cloudflare',
+  vaaya: 'bg-provider-vaaya',
 };
 
 /** The 3px provider rule. Decorative: the model name is always written under the reply. */

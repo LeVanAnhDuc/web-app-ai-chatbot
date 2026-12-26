@@ -5,6 +5,7 @@ import type { LanguageModel } from 'ai';
 import type { ModelInfo, ProviderId } from '@ai-chatbot/shared';
 import { ENV } from '../../config/env.token.js';
 import type { Env } from '../../config/env.js';
+import { createGroq, createVaaya } from './compatible-providers.js';
 import { MODELS } from './models.config.js';
 import type { ModelConfig } from './models.config.js';
 import { createWorkersAi } from './workers-ai.js';
@@ -32,17 +33,21 @@ export class ModelCatalog {
         apiToken: env.CLOUDFLARE_API_TOKEN,
       });
     }
-    // groq: no model in part 2 (GROQ_API_KEY is accepted by Env but unused).
+    if (env.GROQ_API_KEY) this.factories.groq = createGroq(env.GROQ_API_KEY);
+    if (env.VAAYA_API_KEY) {
+      this.factories.vaaya = createVaaya(env.VAAYA_API_KEY);
+    }
   }
 
   /** Models whose provider key is set, in config order. No provider ids or limits. */
   available(): ModelInfo[] {
     return MODELS.filter((m) => this.factories[m.provider]).map(
-      ({ id, provider, label, descriptionKey }) => ({
+      ({ id, provider, label, descriptionKey, chatOnly }) => ({
         id,
         provider,
         label,
         descriptionKey,
+        ...(chatOnly && { chatOnly }),
       }),
     );
   }

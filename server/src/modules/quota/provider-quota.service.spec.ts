@@ -72,10 +72,4 @@ describe('ProviderQuotaService', () => {
     expect(cards.map((c) => c.provider)).toEqual(['gemini']);
     expect(read).not.toHaveBeenCalled();
   });
-
-  it('has no card for a provider with a key but no model', async () => {
-    const quotas = service({ GROQ_API_KEY: 'k' }, [new FakeAdapter('groq')]);
-
-    expect(await quotas.readAll(NOW)).toEqual([]);
-  });
 });

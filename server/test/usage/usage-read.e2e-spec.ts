@@ -80,9 +80,9 @@ describe.skipIf(!hasDb)('reading usage (e2e)', () => {
     });
 
   /** As if the provider key of every other model had been removed. */
-  const onlyAvailable = (modelId: string) => {
+  const onlyAvailable = (...ids: string[]) => {
     const catalog = app.get(ModelCatalog);
-    const models = catalog.available().filter((m) => m.id === modelId);
+    const models = catalog.available().filter((m) => ids.includes(m.id));
     vi.spyOn(catalog, 'available').mockReturnValue(models);
   };
 
@@ -105,6 +105,7 @@ describe.skipIf(!hasDb)('reading usage (e2e)', () => {
     await prisma.usageDaily.deleteMany();
     await prisma.modelLimit.deleteMany();
     await prisma.userModelLimit.deleteMany();
+    onlyAvailable(A, B);
   });
   afterEach(() => {
     vi.useRealTimers();

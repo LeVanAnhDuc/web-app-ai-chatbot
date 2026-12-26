@@ -182,22 +182,22 @@ class ConversationSwitches {
 
 /**
  * Which apps the AI may use in one conversation. `isNew` turns false once the server has the
- * conversation; the list is loaded while the menu that shows it is open.
+ * conversation; the list is loaded while it is `wanted`.
  */
 export function useConversationPlugins({
   conversationId,
   isNew,
   initialOff,
-  menuOpen,
+  wanted,
 }: {
   conversationId: string;
   isNew: boolean;
   initialOff: string[];
-  menuOpen: boolean;
+  wanted: boolean;
 }) {
   const t = useTranslations();
   const qc = useQueryClient();
-  const { data, isError, refetch } = useInstalledPlugins(menuOpen);
+  const { data, isError, refetch } = useInstalledPlugins(wanted);
   const [off, setOff] = useState<Off>(() => new Set(initialOff));
   const [switches] = useState(
     () =>

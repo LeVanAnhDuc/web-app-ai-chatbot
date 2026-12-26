@@ -1,13 +1,15 @@
 import type { ErrorCode } from './errors';
 import type { ProjectRef } from './projects';
 
-export type ProviderId = 'gemini' | 'openrouter' | 'groq' | 'cloudflare';
+export type ProviderId = 'gemini' | 'openrouter' | 'groq' | 'cloudflare' | 'vaaya';
 
 export interface ModelInfo {
   id: string;
   provider: ProviderId;
   label: string;
   descriptionKey: string;
+  /** Answers from the chat alone: it is never given the user's apps (ADR-0023). */
+  chatOnly?: true;
 }
 
 export interface AssistantMetadata {

@@ -24,7 +24,7 @@ describe('ModelCatalog', () => {
     expect(list.every((m) => m.provider === 'gemini')).toBe(true);
   });
 
-  it('lists the Workers AI model once the account and the token are set', () => {
+  it('lists the Workers AI models once the account and the token are set', () => {
     const half = new ModelCatalog({ ...base, CLOUDFLARE_API_TOKEN: 't' });
     expect(half.available()).toEqual([]);
 
@@ -33,10 +33,35 @@ describe('ModelCatalog', () => {
       CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
       CLOUDFLARE_API_TOKEN: 't',
     });
-    expect(catalog.available().map((m) => m.id)).toEqual(['gemma-4-26b']);
+    expect(catalog.available().map((m) => m.id)).toEqual([
+      'gemma-4-26b',
+      'cloudflare-gpt-oss-120b',
+    ]);
     expect(catalog.resolve('gemma-4-26b')?.model).toMatchObject({
       modelId: '@cf/google/gemma-4-26b-a4b-it',
     });
+  });
+
+  it.each([
+    ['GROQ_API_KEY', 'groq'],
+    ['VAAYA_API_KEY', 'vaaya'],
+  ])('%s switches the models of %s on', (key, provider) => {
+    const list = new ModelCatalog({ ...base, [key]: 'k' }).available();
+    expect(list.length).toBeGreaterThan(1);
+    expect(list.every((m) => m.provider === provider)).toBe(true);
+  });
+
+  it('says which models are chat-only', () => {
+    const catalog = new ModelCatalog({ ...base, GEMINI_API_KEY: 'k' });
+    expect(catalog.available().map((m) => [m.id, m.chatOnly])).toEqual([
+      ['gemini-flash-lite', undefined],
+      ['gemini-3-1-flash-lite', true],
+    ]);
+  });
+
+  it('gives every model its own id and label', () => {
+    expect(new Set(MODELS.map((m) => m.id)).size).toBe(MODELS.length);
+    expect(new Set(MODELS.map((m) => m.label)).size).toBe(MODELS.length);
   });
 
   it('is empty when no key is set', () => {
@@ -50,12 +75,11 @@ describe('ModelCatalog', () => {
       OPENROUTER_API_KEY: 'k',
     });
     for (const m of catalog.available()) {
-      expect(Object.keys(m).sort()).toEqual([
-        'descriptionKey',
-        'id',
-        'label',
-        'provider',
-      ]);
+      expect(
+        Object.keys(m)
+          .filter((k) => k !== 'chatOnly')
+          .sort(),
+      ).toEqual(['descriptionKey', 'id', 'label', 'provider']);
     }
   });
 

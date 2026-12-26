@@ -124,6 +124,23 @@ export function buildContext(
   return kept;
 }
 
+/**
+ * For a model that cannot use tools: one that sees calls in the history tends to make
+ * one itself. Only what was written stays, and the last message is the question.
+ */
+export function withoutToolCalls(messages: ModelMessage[]): ModelMessage[] {
+  const kept = messages.flatMap((message): ModelMessage[] => {
+    if (message.role === 'tool') return [];
+    if (message.role !== 'assistant' || typeof message.content === 'string') {
+      return [message];
+    }
+    const content = message.content.filter((p) => p.type === 'text');
+    return content.some((p) => p.text.trim()) ? [{ ...message, content }] : [];
+  });
+  while (kept.at(-1)?.role === 'assistant') kept.pop();
+  return kept;
+}
+
 /** The text of a tool result as the model gets it. */
 export function resultText({ output }: ToolResultPart): string {
   return 'value' in output ? valueText(output.value) : '';

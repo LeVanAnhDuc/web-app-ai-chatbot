@@ -3,5 +3,6 @@
   "gemini": "Gemini",
   "groq": "Groq",
   "openrouter": "OpenRouter",
-  "cloudflare": "Cloudflare"
+  "cloudflare": "Cloudflare",
+  "vaaya": "Vaaya"
 }
