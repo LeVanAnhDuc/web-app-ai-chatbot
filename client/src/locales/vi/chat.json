@@ -141,5 +141,12 @@
     "PROVIDER_RATE_LIMITED": "{from} đã hết hạn mức miễn phí nên {by} trả lời thay.",
     "PROVIDER_TIMEOUT": "{from} phản hồi quá lâu nên {by} trả lời thay.",
     "PROVIDER_UNAVAILABLE": "{from} đang quá tải nên {by} trả lời thay."
+  },
+  "web": {
+    "toggle": "Tìm web",
+    "hint": "Cho AI tìm trên web khi cần. Câu tìm được gửi tới Exa.",
+    "sources": "Nguồn",
+    "notWhileComparing": "Không tìm web được khi đang so sánh.",
+    "notWithModel": "{model} chỉ chat, không tìm web được. Chọn model khác để dùng."
   }
 }

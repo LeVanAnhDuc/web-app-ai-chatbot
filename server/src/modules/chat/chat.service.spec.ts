@@ -8,6 +8,7 @@ import type { PluginToolsService } from '../plugins/plugin-tools.service.js';
 import type { ProjectsService } from '../projects/projects.service.js';
 import type { SkillsService } from '../skills/skills.service.js';
 import type { UsageService } from '../usage/usage.service.js';
+import type { WebToolsService } from '../web/web-tools.service.js';
 import type { UsersService } from '../users/users.service.js';
 import type { AnswerService } from './answer.service.js';
 import { FailedModels } from './failed-models.js';
@@ -19,6 +20,7 @@ function serviceWhereSaveFails(code: string): ChatService {
     resolve: () => ({ model: {}, config: { contextChars: 1000 } }),
   } as unknown as ModelCatalog;
   const conversations = {
+    webSearchOf: vi.fn().mockResolvedValue(false),
     findOwned: vi.fn().mockResolvedValue({ id: 'c' }),
     findMessage: vi.fn().mockResolvedValue(null),
     pendingCompare: vi.fn().mockResolvedValue(null),
@@ -35,6 +37,7 @@ function serviceWhereSaveFails(code: string): ChatService {
     { assertWithinQuota: vi.fn() } as unknown as UsageService,
     {} as PluginsService,
     { forTurn: vi.fn() } as unknown as PluginToolsService,
+    {} as WebToolsService,
     {} as AnswerService,
     new FailedModels(),
   );

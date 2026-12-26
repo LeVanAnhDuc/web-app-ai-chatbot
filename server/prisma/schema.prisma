@@ -65,6 +65,9 @@ model Conversation {
   projectId     String?  @db.Uuid
   project       Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
+  // "Tìm web", as the last message was sent with it.
+  webSearch     Boolean  @default(false)
+
   messages   Message[]
   pluginsOff ConversationPluginOff[]
 

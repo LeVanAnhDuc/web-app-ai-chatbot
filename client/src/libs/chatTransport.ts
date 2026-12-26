@@ -55,6 +55,8 @@ export function createChatTransport(opts: {
   getModelId(): string;
   /** Whether another model may answer when that one fails (FR-34). */
   getFallback?(): boolean;
+  /** Whether the AI may search the web (FR-35). */
+  getWebSearch?(): boolean;
   isNew(): boolean;
   /** The project a new conversation is created in. */
   projectId?: string;
@@ -108,6 +110,8 @@ export function createChatTransport(opts: {
         if (request.continues) body.continues = true;
       }
       if (opts.getFallback?.()) body.fallback = true;
+      // Going on is with what the answer was begun with.
+      if (opts.getWebSearch && !body.continues) body.webSearch = opts.getWebSearch();
       if (body.isNew && opts.projectId) body.projectId = opts.projectId;
       const pluginsOff = body.isNew ? opts.getPluginsOff?.() : undefined;
       if (pluginsOff?.length) body.pluginsOff = pluginsOff;

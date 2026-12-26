@@ -16,6 +16,8 @@ import { LostConnection } from '../LostConnection';
 import { Markdown } from '../Markdown';
 import { ThinkingDots } from '../ThinkingDots';
 import { stepState, ToolStep } from '../ToolStep';
+import { webSources } from '../../libs/webSources';
+import { Sources } from '../Sources';
 import { useCopy } from '../../hooks/useCopy';
 
 // Static class strings so Tailwind sees them (the provider rail is the signature element).
@@ -104,6 +106,7 @@ export function AssistantMessage({
     blocks.at(-1)?.kind !== 'text' &&
     !blocks.some((b) => b.kind === 'tool' && stepState(b.part, streaming) === 'running');
   const status = message.metadata?.status;
+  const sources = streaming || !text ? [] : webSources(message);
   const fallbackCode = message.metadata?.fallback?.code;
   const waiting = isLast && !streaming ? waitingCalls(message) : [];
   const waits = waiting.length > 0;
@@ -174,6 +177,7 @@ export function AssistantMessage({
         </p>
       ) : (
         <>
+          {sources.length > 0 && <Sources pages={sources} />}
           {shownFailure && (
             <ErrorPanel
               code={shownFailure.code}

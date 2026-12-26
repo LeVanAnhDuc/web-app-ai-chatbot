@@ -33,6 +33,7 @@
 | [ADR-0023](0023-chat-only-models-groq-vaaya.md) | Nhiều model mỗi nhà cung cấp, model không dùng được công cụ thì gắn nhãn "Chỉ chat" | 2026-12-26 | accepted |
 | [ADR-0024](0024-artifacts-from-code-blocks.md) | Artifact nhận diện từ khối code, chạy trong khung cách ly | 2026-12-26 | accepted |
 | [ADR-0025](0025-stand-in-models.md) | Model khác trả lời thay khi model đã chọn lỗi trước khi có chữ | 2026-12-26 | accepted |
+| [ADR-0026](0026-web-search-exa.md) | Tìm web qua server MCP của Exa, chỉ đọc địa chỉ đã biết | 2026-12-26 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`

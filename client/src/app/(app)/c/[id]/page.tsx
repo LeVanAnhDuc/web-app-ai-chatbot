@@ -27,6 +27,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
       isNew={false}
       project={result.project}
       initialPluginsOff={result.pluginsOff}
+      initialWebSearch={result.webSearch}
     />
   );
 }
