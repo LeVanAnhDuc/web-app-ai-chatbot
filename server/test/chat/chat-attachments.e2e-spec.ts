@@ -242,7 +242,9 @@ describe.skipIf(!hasDb)('files in a chat (e2e)', () => {
       data: { stored: ATTACHMENTS_BYTES_PER_USER - PNG.length },
     });
     const all = await Promise.all([1, 2, 3, 4].map(() => upload(PNG)));
-    expect(all.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 400, 400, 400]);
+    expect(all.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+      201, 400, 400, 400,
+    ]);
   });
 
   it('shows the four newest images', async () => {
