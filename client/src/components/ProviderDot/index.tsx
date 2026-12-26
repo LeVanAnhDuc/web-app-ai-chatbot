@@ -6,6 +6,7 @@ const DOT_CLASS: Record<ProviderId, string> = {
   gemini: 'bg-provider-gemini',
   groq: 'bg-provider-groq',
   openrouter: 'bg-provider-openrouter',
+  cloudflare: 'bg-provider-cloudflare',
 };
 
 /**

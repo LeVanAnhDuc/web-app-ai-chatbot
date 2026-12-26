@@ -7,7 +7,7 @@
 > checklist) come from `ui-ux-pro-max`; palette, type and signature element are final
 > choices that overrode its catalog picks — see ADR-0001. Never regenerate this file.
 
-**Product:** AI Chatbot — multi-provider chat (Gemini, Groq, OpenRouter free models), history per account.
+**Product:** AI Chatbot — multi-provider chat (Gemini, Groq, OpenRouter, Cloudflare free models), history per account.
 **Style:** AI-Native UI — minimal chrome, content first, streaming text. Light mode only in v1.
 
 ---
@@ -49,6 +49,7 @@
 | Gemini | `#2F62C9` | `--provider-gemini` | 5.7:1 |
 | Groq | `#B4480F` | `--provider-groq` | 5.4:1 |
 | OpenRouter | `#7343B8` | `--provider-openrouter` | 6.5:1 |
+| Cloudflare | `#A62B6B` | `--provider-cloudflare` | 6.6:1 |
 
 These are this app's own colours, not the providers' brand colours. Never use a provider
 logo. A new provider gets a new hue that passes 4.5:1 with white and is distinguishable from

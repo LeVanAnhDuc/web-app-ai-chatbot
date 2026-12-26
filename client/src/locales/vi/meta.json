@@ -8,6 +8,6 @@
   "plugins": "Ứng dụng",
   "settings": "Cài đặt",
   "chat": "Cuộc chat",
-  "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter), lịch sử lưu theo tài khoản.",
+  "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter, Cloudflare), lịch sử lưu theo tài khoản.",
   "admin": "Quản trị"
 }

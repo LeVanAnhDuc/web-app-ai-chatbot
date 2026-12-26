@@ -23,6 +23,7 @@ const RAIL_CLASS: Record<ProviderId, string> = {
   gemini: 'bg-provider-gemini',
   groq: 'bg-provider-groq',
   openrouter: 'bg-provider-openrouter',
+  cloudflare: 'bg-provider-cloudflare',
 };
 
 /** The 3px provider rule. Decorative: the model name is always written under the reply. */

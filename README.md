@@ -1,6 +1,6 @@
 # AI Chatbot
 
-A ChatGPT-style web app: sign in, chat with Gemini, Groq and OpenRouter from one box, switch
+A ChatGPT-style web app: sign in, chat with Gemini, Groq, OpenRouter and Cloudflare Workers AI from one box, switch
 model mid-conversation, and keep your conversations per account. Built as a pnpm monorepo
 (NestJS + Prisma + PostgreSQL API, Next.js client). Parts 1 to 3 — accounts and the app shell,
 chat, and conversation history — are done.
@@ -8,7 +8,7 @@ chat, and conversation history — are done.
 ## Features
 
 - Email + password accounts with persistent JWT sessions and an app shell that works from phone to desktop.
-- Streamed chat with Gemini and OpenRouter models, switchable mid-conversation, with stop, regenerate and clear provider errors.
+- Streamed chat with Gemini, OpenRouter and Cloudflare Workers AI models, switchable mid-conversation, with stop, regenerate and clear provider errors.
 - Ask two models the same question side by side, pick the better answer and go on from it.
 - Account instructions applied to every chat, and reusable skills called for one message by typing `/`.
 - Projects with their own instructions, documents (pasted or .txt/.md), default model and chats, kept apart from everything else.

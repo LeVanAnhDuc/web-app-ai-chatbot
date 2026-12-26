@@ -68,6 +68,42 @@ describe.skipIf(!hasDb)('provider quotas (DB)', () => {
     ]);
   });
 
+  it('counts Workers AI on the UTC day', async () => {
+    const withKey = await createTestApp({
+      CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+      CLOUDFLARE_API_TOKEN: 't',
+    });
+    try {
+      await withKey.get(UsageService).record({
+        userId: '11111111-1111-4111-8111-111111111111',
+        modelId: 'gemma-4-26b',
+        startedAt: BEFORE,
+        usage: { inputTokens: 5, outputTokens: 7, charged: false, requests: 1 },
+      });
+      const quotas = withKey.get(ProviderQuotaService);
+      await quotas.setLimit('gemma-4-26b', {
+        requestsPerDay: null,
+        tokensPerDay: 500,
+      });
+
+      // The Pacific day changes between the two, the UTC day does not.
+      for (const now of [BEFORE, AFTER]) {
+        const [card] = await quotas.readAll(now);
+        expect(card.provider).toBe('cloudflare');
+        expect(
+          card.metrics
+            .filter((m) => m.modelId === 'gemma-4-26b')
+            .map((m) => [m.kind, m.used, m.limit]),
+        ).toEqual([
+          ['requests', 1, null],
+          ['tokens', 12, 500],
+        ]);
+      }
+    } finally {
+      await withKey.close();
+    }
+  });
+
   it('asks through the fetch of the moment, so a test can replace it', async () => {
     const withKey = await createTestApp({ OPENROUTER_API_KEY: 'k' });
     const fetchFn = vi.fn<typeof fetch>(async () =>

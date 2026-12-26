@@ -20,6 +20,12 @@ export interface ModelConfig extends ModelInfo {
  * "no longer available to new users". `gemini-3.5-flash` answered 503 (demand).
  * Free OpenRouter models are rate-limited upstream often (429 seen on
  * google/gemma-4-31b-it:free, z-ai/glm-5.3:free) - re-verify when picking.
+ *
+ * Tried 2026-12-26 on Workers AI (Vietnamese, a tool call, and the concluding step
+ * with tools listed but `toolChoice: 'none'`):
+ *   cloudflare  @cf/google/gemma-4-26b-a4b-it
+ * NOT usable: `@cf/zai-org/glm-4.7-flash`, `@cf/openai/gpt-oss-120b` and `-20b` often
+ * end that step without an answer (numbers in ADR-0022). A model added there also has to accept what workers-ai.ts sends.
  */
 export const MODELS: ModelConfig[] = [
   {
@@ -36,6 +42,14 @@ export const MODELS: ModelConfig[] = [
     label: 'Nemotron 3.5 Lightning',
     descriptionKey: 'models.nemotron-lightning.description',
     providerModelId: 'nvidia/nemotron-3.5-lightning:free',
+    contextChars: CONTEXT_CHARS_DEFAULT,
+  },
+  {
+    id: 'gemma-4-26b',
+    provider: 'cloudflare',
+    label: 'Gemma 4 26B',
+    descriptionKey: 'models.gemma-4-26b.description',
+    providerModelId: '@cf/google/gemma-4-26b-a4b-it',
     contextChars: CONTEXT_CHARS_DEFAULT,
   },
 ];

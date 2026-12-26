@@ -388,6 +388,13 @@ describe.skipIf(!hasDb)('admin accounts (e2e)', () => {
             dailyTokens: 0,
             defaultTokens: null,
           },
+          {
+            modelId: 'gemma-4-26b',
+            label: 'Gemma 4 26B',
+            provider: 'cloudflare',
+            dailyTokens: null,
+            defaultTokens: null,
+          },
         ],
       });
     });

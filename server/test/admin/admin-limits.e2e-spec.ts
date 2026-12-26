@@ -38,6 +38,10 @@ const ROW_B = {
   label: 'Nemotron 3.5 Lightning',
   provider: 'openrouter',
 };
+/** In the config too, whether or not their key is set. */
+const REST = [
+  { modelId: 'gemma-4-26b', label: 'Gemma 4 26B', provider: 'cloudflare' },
+].map((row) => ({ ...row, dailyTokens: null }));
 const MAX = 1_000_000_000;
 
 const failed = (fields: Record<string, string>) => ({
@@ -151,6 +155,7 @@ describe.skipIf(!hasDb)('admin limits (e2e)', () => {
         limits: [
           { ...ROW_A, dailyTokens: null },
           { ...ROW_B, dailyTokens: null },
+          ...REST,
         ],
         customAccounts: 0,
       });
@@ -173,6 +178,7 @@ describe.skipIf(!hasDb)('admin limits (e2e)', () => {
         limits: [
           { ...ROW_A, dailyTokens: null },
           { ...ROW_B, dailyTokens: 0 },
+          ...REST,
         ],
         customAccounts: 1,
       });
