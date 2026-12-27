@@ -24,6 +24,8 @@ interface ModelPickerProps {
   label?: string;
   /** Today's usage, to say what is left of the models that have a limit. */
   usage?: ModelUsage[];
+  /** The switch for letting another model answer when this one fails (FR-34). */
+  fallback?: { on: boolean; onChange(on: boolean): void };
 }
 
 function groupByProvider(models: ModelInfo[]): [ProviderId, ModelInfo[]][] {
@@ -46,6 +48,7 @@ export function ModelPicker({
   onOpenChange,
   label,
   usage,
+  fallback,
 }: ModelPickerProps) {
   const t = useTranslations();
   const baseId = useId();
@@ -140,6 +143,31 @@ export function ModelPicker({
               </DropdownMenu.Group>
             ))}
           </DropdownMenu.RadioGroup>
+          {fallback && (
+            <>
+              <DropdownMenu.Separator className="bg-border my-1 h-px" />
+              <DropdownMenu.CheckboxItem
+                checked={fallback.on}
+                onCheckedChange={fallback.onChange}
+                // The list stays open: the switch is not a pick.
+                onSelect={(e) => e.preventDefault()}
+                className="group data-[highlighted]:bg-accent focus-visible:outline-ring flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm outline-none focus-visible:outline-2"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{t('chat.fallback.switch')}</span>
+                  <span className="text-muted-foreground block text-xs">
+                    {t('chat.fallback.switchHint')}
+                  </span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="bg-input group-data-[state=checked]:bg-primary flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150"
+                >
+                  <span className="bg-surface size-4 rounded-full transition-transform duration-150 group-data-[state=checked]:translate-x-4 motion-reduce:transition-none" />
+                </span>
+              </DropdownMenu.CheckboxItem>
+            </>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

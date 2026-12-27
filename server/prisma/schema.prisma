@@ -87,6 +87,9 @@ model Message {
   modelId        String?
   status         MessageStatus @default(complete)
   errorCode      String?
+  // The model the user chose, and why it did not answer, when modelId stood in for it.
+  fallbackFrom   String?
+  fallbackCode   String?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   seq            BigInt        @default(autoincrement()) @unique
   // normalizeSearch(text of parts): every write of parts must write this too. Stays

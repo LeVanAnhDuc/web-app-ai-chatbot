@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…33 xong; FR-27, 29 đang
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…34 xong; FR-27, 29 đang
 > **Cập nhật:** 2026-12-26 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -63,3 +63,4 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-31 | Bật tắt ứng dụng riêng cho một cuộc chat | US-08 | xong |
 | FR-32 | Thêm ứng dụng bằng địa chỉ MCP riêng | US-08 | xong |
 | FR-33 | Artifact: xem trang HTML, hình SVG AI viết chạy thật, theo phiên bản | US-09 | xong |
+| FR-34 | Model khác trả lời thay khi model đã chọn quá tải, hết hạn mức hoặc quá chậm | US-02 | xong |

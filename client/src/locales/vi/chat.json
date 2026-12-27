@@ -134,5 +134,12 @@
     "copy": "Sao chép code",
     "download": "Tải file",
     "close": "Đóng khung xem"
+  },
+  "fallback": {
+    "switch": "Tự đổi model khi lỗi",
+    "switchHint": "Model đang chọn quá tải thì model khác trả lời thay.",
+    "PROVIDER_RATE_LIMITED": "{from} đã hết hạn mức miễn phí nên {by} trả lời thay.",
+    "PROVIDER_TIMEOUT": "{from} phản hồi quá lâu nên {by} trả lời thay.",
+    "PROVIDER_UNAVAILABLE": "{from} đang quá tải nên {by} trả lời thay."
   }
 }

@@ -53,6 +53,8 @@ export type AnswerRequest =
 export function createChatTransport(opts: {
   conversationId: string;
   getModelId(): string;
+  /** Whether another model may answer when that one fails (FR-34). */
+  getFallback?(): boolean;
   isNew(): boolean;
   /** The project a new conversation is created in. */
   projectId?: string;
@@ -105,6 +107,7 @@ export function createChatTransport(opts: {
         body.answerVersion = request.answerVersion;
         if (request.continues) body.continues = true;
       }
+      if (opts.getFallback?.()) body.fallback = true;
       if (body.isNew && opts.projectId) body.projectId = opts.projectId;
       const pluginsOff = body.isNew ? opts.getPluginsOff?.() : undefined;
       if (pluginsOff?.length) body.pluginsOff = pluginsOff;

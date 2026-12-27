@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { convertToModelMessages } from 'ai';
+import type { ModelMessage } from 'ai';
 import type { Response } from 'express';
 import {
   answerVersion,
@@ -29,7 +30,9 @@ import { hasTools } from './answer-parts.js';
 import { DEFAULT_TIMEOUTS } from './answer-stream.js';
 import type { ChatTimeouts, ModelCall } from './answer-stream.js';
 import { AnswerService } from './answer.service.js';
-import type { OpenTurn } from './answer.service.js';
+import type { OpenTurn, StandIn } from './answer.service.js';
+import { FailedModels } from './failed-models.js';
+import { pickStandIns } from './stand-ins.js';
 import { messageText } from './dto/chat-request.dto.js';
 import type { ChatRequestDto, TurnRequestDto } from './dto/chat-request.dto.js';
 import { ConversationLock } from './conversation-lock.js';
@@ -89,6 +92,7 @@ export class ChatService {
     private readonly plugins: PluginsService,
     private readonly pluginTools: PluginToolsService,
     private readonly answers: AnswerService,
+    private readonly failed: FailedModels,
   ) {}
 
   /** Test-only: shorten the provider timeouts; no argument restores the defaults. */
@@ -125,6 +129,11 @@ export class ChatService {
           // Whatever ran for the old answer may be asked for again.
           { askForWrites: body.trigger === 'regenerate-message' },
         );
+    // Going on is with what the model did; another one starts from the question.
+    const standIns =
+      body.fallback && !body.continues
+        ? await this.standInsFor(userId, config, apps, startedAt)
+        : [];
     await this.runTurn(
       userId,
       body,
@@ -132,6 +141,15 @@ export class ChatService {
       (turn) =>
         this.answers.send(res, {
           ...turn,
+          standIns: standIns.map(
+            ({ config: other, model: otherModel }): StandIn => ({
+              modelId: other.id,
+              model: otherModel,
+              chatOnly: other.chatOnly,
+              messages: () =>
+                this.messagesFor(body.conversationId, other, turn.replaceId),
+            }),
+          ),
           modelId,
           model,
           chatOnly: config.chatOnly,
@@ -140,6 +158,30 @@ export class ChatService {
         }),
       apps,
     );
+  }
+
+  /** The models that may answer when `chosen` fails. */
+  private async standInsFor(
+    userId: string,
+    chosen: ModelConfig,
+    apps: TurnTools | undefined,
+    now: Date,
+  ) {
+    const able = this.catalog.available().flatMap(({ id }) => {
+      const found = this.catalog.resolve(id);
+      return found && !(apps && found.config.chatOnly) ? [found] : [];
+    });
+    const usedUp = await this.usage.usedUp(
+      userId,
+      able.map((m) => m.config.id),
+      now,
+    );
+    const picked = pickStandIns(
+      chosen,
+      able.map((m) => m.config).filter((c) => !usedUp.includes(c.id)),
+      (id) => this.failed.recently(id),
+    );
+    return picked.map((c) => able.find((m) => m.config === c)!);
   }
 
   /** The model behind an id, or 400 on the request `field` that named it. */
@@ -281,20 +323,8 @@ export class ChatService {
     opts: { without?: string; sent: boolean; apps?: TurnTools },
   ): Promise<Pick<ModelCall, 'messages' | 'instructions' | 'tools'>> {
     const { without, sent, apps } = opts;
-    const stored = await this.conversations.loadContext(conversationId);
-    // At least the question was there: the conversation was just deleted.
-    if (stored.length === 0) throw new ApiException(404, { code: 'NOT_FOUND' });
-    const history = stored.filter((m) => m.id !== without);
-    const context = buildContext(
-      history,
-      limits.contextChars,
-      limits.referenceChars ?? REFERENCE_CHARS_DEFAULT,
-    );
-    if (context.length === 0) {
-      throw new ApiException(400, { code: 'VALIDATION_FAILED' });
-    }
     return {
-      messages: await convertToModelMessages(context),
+      messages: await this.messagesFor(conversationId, limits, without),
       instructions: await this.instructionsFor(
         userId,
         conversationId,
@@ -303,6 +333,26 @@ export class ChatService {
       ),
       ...(apps && { tools: apps.tools }),
     };
+  }
+
+  /** The stored messages as a model gets them, without the answer `without`. */
+  private async messagesFor(
+    conversationId: string,
+    limits: ContextLimits,
+    without: string | undefined,
+  ): Promise<ModelMessage[]> {
+    const stored = await this.conversations.loadContext(conversationId);
+    // At least the question was there: the conversation was just deleted.
+    if (stored.length === 0) throw new ApiException(404, { code: 'NOT_FOUND' });
+    const context = buildContext(
+      stored.filter((m) => m.id !== without),
+      limits.contextChars,
+      limits.referenceChars ?? REFERENCE_CHARS_DEFAULT,
+    );
+    if (context.length === 0) {
+      throw new ApiException(400, { code: 'VALIDATION_FAILED' });
+    }
+    return convertToModelMessages(context);
   }
 
   /**

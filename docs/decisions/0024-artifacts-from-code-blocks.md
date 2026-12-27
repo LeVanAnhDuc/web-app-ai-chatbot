@@ -31,6 +31,7 @@ Thử bằng Chromium ngày 26.12.2026: `parent.document`, `document.cookie`, `f
 **Được:** mọi model dùng được, câu trả lời cũ cũng xem được, không có dữ liệu mới phải dọn.
 
 **Mất / phải chấp nhận:**
+- WebRTC bị chặn bằng chỉ thị `webrtc 'block'`. Trình duyệt chưa hỗ trợ chỉ thị này thì chỉ có lớp gỡ hàm tạo, và một khung lồng bên trong trang vượt qua được. Phần lộ ra cũng chỉ là thứ đã nằm trong trang.
 - Không chính sách nào chặn `<link rel="preconnect">`: trang vẫn khiến trình duyệt tra được một tên miền. Trang chỉ biết nội dung của chính nó, nên phần lộ ra là thứ AI đã viết vào trang.
 - Mỗi lần sửa AI viết lại cả trang. Trang rất dài có thể chạm giới hạn thời gian trả lời.
 - AI đổi `<title>` thì thành artifact khác.

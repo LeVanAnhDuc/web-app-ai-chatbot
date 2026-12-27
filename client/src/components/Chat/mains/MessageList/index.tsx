@@ -162,11 +162,13 @@ export function MessageList({
     const modelId = m.metadata?.modelId ?? selected?.id;
     const model = models.find((x) => x.id === modelId);
     const provider: ProviderId | null = model?.provider ?? null;
+    const chosen = m.metadata?.fallback?.from;
     return (
       <AssistantMessage
         message={m}
         provider={provider}
         modelLabel={model?.label ?? modelId ?? ''}
+        insteadOf={chosen && (models.find((x) => x.id === chosen)?.label ?? chosen)}
         isLast={isLast}
         // Submitted with an answer at the end: that answer goes on.
         streaming={isLast && (status === 'streaming' || status === 'submitted')}

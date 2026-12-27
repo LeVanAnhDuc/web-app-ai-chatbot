@@ -169,6 +169,21 @@ export class UsageService {
     modelIds: string[],
     now: Date,
   ): Promise<void> {
+    const usedUp = await this.usedUp(userId, modelIds, now);
+    if (usedUp.length > 0) {
+      throw new ApiException(429, {
+        code: 'QUOTA_EXCEEDED',
+        modelIds: usedUp,
+      });
+    }
+  }
+
+  /** Those of `modelIds` the user has used up for the UTC day of `now`. */
+  async usedUp(
+    userId: string,
+    modelIds: string[],
+    now: Date,
+  ): Promise<string[]> {
     const [limits, rows] = await Promise.all([
       this.limitsFor(userId),
       this.prisma.usageDaily.findMany({
@@ -182,16 +197,10 @@ export class UsageService {
     const used = new Map(
       rows.map((r) => [r.modelId, r.inputTokens + r.outputTokens]),
     );
-    const usedUp = modelIds.filter((id) => {
+    return modelIds.filter((id) => {
       const limit = limits.get(id);
       return limit !== undefined && (used.get(id) ?? 0n) >= limit;
     });
-    if (usedUp.length > 0) {
-      throw new ApiException(429, {
-        code: 'QUOTA_EXCEEDED',
-        modelIds: usedUp,
-      });
-    }
   }
 
   /**

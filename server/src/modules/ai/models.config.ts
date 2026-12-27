@@ -19,6 +19,24 @@ export const REFERENCE_CHARS_DEFAULT = 40_000;
 const GROQ_CONTEXT_CHARS = 12_000;
 
 /**
+ * Who stands in for a model that fails, best first (FR-34): good Vietnamese and tools,
+ * then free of the limits that most often are the reason. A model that is not named here
+ * never does.
+ */
+export const FALLBACK_ORDER = [
+  'gemini-flash-lite',
+  'vaaya-deepseek-v4-1-flash',
+  'gemma-4-26b',
+  'vaaya-gemma-4-26b',
+  'nemotron-super-vl',
+  'nemotron-lightning',
+  'vaaya-gpt-oss-120b',
+  'gemini-3-1-flash-lite',
+  'groq-gpt-oss-120b',
+  'cloudflare-gpt-oss-120b',
+];
+
+/**
  * Part 2 catalog. Ids are stable app ids (also stored in DB), deliberately
  * not the provider ids, so a retired provider model can be swapped without a
  * data migration. `descriptionKey` -> client/src/locales/vi.

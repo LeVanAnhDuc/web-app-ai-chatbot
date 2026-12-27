@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckIcon, CopyIcon, RefreshCwIcon, RotateCcwIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, RefreshCwIcon, RotateCcwIcon, ShuffleIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { canContinue, hasWrites, type ProviderId } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
@@ -48,6 +48,8 @@ export interface AssistantMessageProps {
   /** Provider of the model that wrote it; null when that model left the catalogue. */
   provider: ProviderId | null;
   modelLabel: string;
+  /** The model that was chosen, when this one stood in for it. */
+  insteadOf?: string;
   isLast: boolean;
   streaming: boolean;
   onRegenerate(): void;
@@ -80,6 +82,7 @@ export function AssistantMessage({
   message,
   provider,
   modelLabel,
+  insteadOf,
   isLast,
   streaming,
   onRegenerate,
@@ -101,6 +104,7 @@ export function AssistantMessage({
     blocks.at(-1)?.kind !== 'text' &&
     !blocks.some((b) => b.kind === 'tool' && stepState(b.part, streaming) === 'running');
   const status = message.metadata?.status;
+  const fallbackCode = message.metadata?.fallback?.code;
   const waiting = isLast && !streaming ? waitingCalls(message) : [];
   const waits = waiting.length > 0;
   const lost = firstLost(blocks);
@@ -128,6 +132,17 @@ export function AssistantMessage({
       className="relative rounded-sm pl-4"
     >
       <Rail provider={provider} streaming={streaming} />
+      {insteadOf && (
+        <p className="text-muted-foreground mb-2 flex items-start gap-2 text-xs">
+          <ShuffleIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+          {t(
+            fallbackCode === 'PROVIDER_RATE_LIMITED' || fallbackCode === 'PROVIDER_TIMEOUT'
+              ? `fallback.${fallbackCode}`
+              : 'fallback.PROVIDER_UNAVAILABLE',
+            { from: insteadOf, by: modelLabel },
+          )}
+        </p>
+      )}
       <div className="space-y-2">
         {blocks.map((block, i) => {
           // Blocks are only ever added at the end.
