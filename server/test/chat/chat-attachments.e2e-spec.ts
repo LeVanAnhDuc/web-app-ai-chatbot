@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,6 +19,7 @@ import { FailedModels } from '../../src/modules/chat/failed-models.js';
 import { error, finishWith, modelOf, say } from '../utils/answer-run.js';
 import { resetDb } from '../utils/db.js';
 import { PNG } from '../utils/images.js';
+import { MEDIA_TYPES } from '../../src/modules/attachments/read-upload.js';
 import { makePdf } from '../utils/pdf.js';
 import { registerUser } from '../utils/register.js';
 import { createTestApp } from '../utils/test-app.js';
@@ -172,6 +174,25 @@ describe.skipIf(!hasDb)('files in a chat (e2e)', () => {
       },
       { type: 'text', text: 'Có gì ở đây?' },
     ]);
+  });
+
+  it('keeps a Word file with its format', async () => {
+    const bytes = readFileSync(
+      new URL(
+        '../../../shared/src/office/fixtures/contract.docx',
+        import.meta.url,
+      ),
+    );
+    const word = await added(bytes, 'contract.docx');
+    expect(word).toMatchObject({ kind: 'file', format: 'docx' });
+    const original = await content(word.id).expect(200);
+    expect(original.headers).toMatchObject({
+      'content-type': MEDIA_TYPES.docx,
+      'content-disposition': 'attachment',
+    });
+    expect((await text(word.id).expect(200)).body).toEqual({
+      text: expect.stringContaining('| Tiền nhà | 8.000.000 | Mỗi tháng |'),
+    });
   });
 
   it('refuses what it cannot use, and stores nothing', async () => {

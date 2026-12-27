@@ -48,10 +48,12 @@
   "LIMIT_INVALID": "Nhập một số nguyên từ 0 đến 1.000.000.000.",
   "FILE_TOO_LARGE": "File lớn quá 10 MB.",
   "FILE_EMPTY": "File này không có nội dung.",
-  "FILE_UNSUPPORTED": "Chỉ nhận ảnh PNG, JPEG, WebP, GIF, file PDF và file chữ.",
+  "FILE_UNSUPPORTED": "Chỉ nhận ảnh PNG, JPEG, WebP, GIF, file PDF, Word (.docx), Excel (.xlsx) và file chữ.",
   "FILE_GONE": "Có file đính kèm không còn nữa. Đính kèm lại rồi gửi.",
   "PDF_NO_TEXT": "PDF này không có chữ, có thể là bản scan. Chụp ảnh trang cần hỏi rồi gửi ảnh.",
   "PDF_UNREADABLE": "Không đọc được PDF này. File có thể bị hỏng hoặc đang khoá mật khẩu.",
-  "STORAGE_FULL": "Bạn đã dùng hết 200 MB dành cho file. Xoá bớt cuộc chat có file rồi thử lại.",
-  "MODEL_NO_IMAGES": "Model này không xem được ảnh. Chọn model khác rồi gửi lại."
+  "STORAGE_FULL": "Bạn đã dùng hết 200 MB dành cho file. Xoá bớt file ở Cài đặt → File của tôi rồi thử lại.",
+  "MODEL_NO_IMAGES": "Model này không xem được ảnh. Chọn model khác rồi gửi lại.",
+  "OFFICE_UNREADABLE": "Không đọc được file này. File có thể bị hỏng hoặc quá lớn khi mở ra.",
+  "OFFICE_OLD": "File này là Word hoặc Excel kiểu cũ, hoặc đang khoá mật khẩu. Mở file, lưu lại thành .docx hoặc .xlsx không mật khẩu rồi gửi."
 }

@@ -172,7 +172,7 @@
   },
   "files": {
     "add": "Add images or files",
-    "addHint": "Images, PDFs or text files, up to {max}",
+    "addHint": "Images, PDF, Word, Excel or text files, up to {max}",
     "list": "Attached files",
     "uploading": "Uploading…",
     "cut": "Only the beginning is read",

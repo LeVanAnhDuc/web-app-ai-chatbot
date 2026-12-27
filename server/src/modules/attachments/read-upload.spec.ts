@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ATTACHMENT_TEXT_MAX } from '@ai-chatbot/shared';
 import { JPEG, PNG } from '../../../test/utils/images.js';
 import { bombPdf, makePdf } from '../../../test/utils/pdf.js';
-import { pdfText } from './pdf-text.js';
-import { readUpload } from './read-upload.js';
+import { extractText } from './extract-text.js';
+import { MEDIA_TYPES, readUpload } from './read-upload.js';
 
 function hugePng(): Buffer {
   const bytes = Buffer.from(PNG);
@@ -58,6 +59,27 @@ describe('readUpload', () => {
     expect('text' in read && read.text).toHaveLength(ATTACHMENT_TEXT_MAX);
   });
 
+  it.each([
+    ['docx', 'contract.docx', '# Hợp đồng thuê nhà'],
+    ['xlsx', 'sales.xlsx', '937,537.50 {=SUM(E3:E12)}'],
+  ])('reads a %s file and keeps it', async (format, name, piece) => {
+    const bytes = readFileSync(
+      new URL(
+        `../../../../shared/src/office/fixtures/${name}`,
+        import.meta.url,
+      ),
+    );
+    const read = await readUpload(bytes);
+    expect(read).toMatchObject({
+      kind: 'file',
+      mediaType: MEDIA_TYPES[format as 'docx'],
+    });
+    expect(read).toHaveProperty('text', expect.stringContaining(piece));
+    // Its list of parts is whole, a part is not.
+    bytes.fill(0xff, 1_000, 1_400);
+    expect(await code(bytes)).toBe('OFFICE_UNREADABLE');
+  });
+
   it('reads every page of a PDF', async () => {
     expect(await readUpload(makePdf(['Page one', '', 'Page three']))).toEqual({
       kind: 'file',
@@ -70,6 +92,7 @@ describe('readUpload', () => {
   it.each([
     ['FILE_EMPTY', Buffer.alloc(0)],
     ['FILE_EMPTY', Buffer.from(' \n ')],
+    ['OFFICE_OLD', Buffer.from('\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 'latin1')],
     ['FILE_UNSUPPORTED', Buffer.from('PK\x03\x04\x00\x00', 'latin1')],
     ['FILE_UNSUPPORTED', Buffer.from([0xc3, 0x28, 0x61])],
     ['PDF_UNREADABLE', Buffer.from('%PDF-1.4 and nothing else')],
@@ -79,7 +102,13 @@ describe('readUpload', () => {
   });
 });
 
-describe('pdfText', () => {
+const pdfText = (
+  bytes: Uint8Array,
+  max: number,
+  options?: Parameters<typeof extractText>[3],
+) => extractText('pdf', bytes, max, options);
+
+describe('extractText', () => {
   it('reads no more pages than allowed', async () => {
     const pdf = makePdf(['one', 'two', 'three']);
     expect(await pdfText(pdf, 1000, { pages: 2 })).toEqual({

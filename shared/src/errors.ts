@@ -55,6 +55,8 @@ export const FIELD_ERROR_CODES = [
   'FILE_GONE',
   'PDF_NO_TEXT',
   'PDF_UNREADABLE',
+  'OFFICE_UNREADABLE',
+  'OFFICE_OLD',
   'STORAGE_FULL',
   'MODEL_NO_IMAGES',
 ] as const;

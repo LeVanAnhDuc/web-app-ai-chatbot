@@ -5,12 +5,12 @@
   "storage": "Dung lượng đã dùng",
   "used": "Đã dùng {used} / {max}",
   "empty": "Chưa có file nào",
-  "emptyHint": "Ảnh, PDF và file chữ bạn gửi trong chat sẽ hiện ở đây.",
+  "emptyHint": "Ảnh, PDF, Word, Excel và file chữ bạn gửi trong chat sẽ hiện ở đây.",
   "open": "Xem {name}",
   "openChat": "Mở cuộc chat {title}",
   "close": "Đóng",
   "download": "Tải file về",
-  "original": "Trang",
+  "original": "Bản gốc",
   "textTab": "Chữ AI đọc được",
   "text": "Chữ trong file",
   "pages": "Các trang của file",
@@ -23,5 +23,11 @@
   "deleteBody": "{name} sẽ mất khỏi tin nhắn đã gửi và AI không đọc lại được nữa. Tin nhắn vẫn còn. Không hoàn tác được.",
   "keep": "Giữ lại",
   "delete": "Xoá file",
-  "deleted": "Đã xoá file"
+  "deleted": "Đã xoá file",
+  "sheets": "Các trang tính",
+  "sheetHidden": "{name} (ẩn)",
+  "sheetEmpty": "Trang tính này trống.",
+  "sheetCut": "Chỉ hiện {rows} dòng và {cols} cột đầu. Tải file về để xem hết.",
+  "sheetDrawings": "Biểu đồ và hình trong trang tính không hiện ở đây. Tải file về để xem.",
+  "document": "Nội dung file Word"
 }

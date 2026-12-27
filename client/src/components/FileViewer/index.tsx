@@ -4,10 +4,12 @@ import { DownloadIcon, XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Tabs } from 'radix-ui';
 import type { ReactNode } from 'react';
-import type { AttachmentInfo } from '@ai-chatbot/shared';
+import type { AttachmentInfo, FileFormat } from '@ai-chatbot/shared';
 import { AttachmentImage } from '@/components/AttachmentImage';
 import { LoadState } from '@/components/LoadState';
 import { PdfPages } from '@/components/PdfPages';
+import { SheetGrid } from '@/components/SheetGrid';
+import { WordPages } from '@/components/WordPages';
 import {
   Dialog,
   DialogClose,
@@ -24,10 +26,13 @@ const TAB =
   'text-muted-foreground hover:text-foreground data-[state=active]:text-foreground data-[state=active]:border-primary focus-visible:outline-ring h-11 border-b-2 border-transparent px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2';
 const PANE = 'flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden';
 
-function Original({ id }: { id: string }) {
+const VIEWS = { pdf: PdfPages, docx: WordPages, xlsx: SheetGrid };
+
+function Original({ id, format }: { id: string; format: FileFormat }) {
   const t = useTranslations('files');
   const { data, isError, isFetching, refetch } = useFileContent(id);
-  if (data) return <PdfPages blob={data} />;
+  const View = VIEWS[format];
+  if (data) return <View blob={data} />;
   return (
     <div className="px-3">
       <LoadState
@@ -122,7 +127,7 @@ export function FileViewer({ file, children }: { file: AttachmentInfo; children:
             </Tabs.List>
             {/* Stays, so that the place in the file is kept. */}
             <Tabs.Content value="original" forceMount tabIndex={-1} className={PANE}>
-              <Original id={file.id} />
+              <Original id={file.id} format={file.format} />
             </Tabs.Content>
             <Tabs.Content value="text" tabIndex={-1} className={PANE}>
               <Text file={file} />

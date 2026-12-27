@@ -208,6 +208,7 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 ### File viewer
 
 - Dialog up to 1100px wide and 92% high: name, download, close in one row of 44px icons. PDF adds two tabs like the page preview's; pages are white sheets at most 860px wide on `--color-background`, 12px apart.
+- Word: the file's own white pages, made smaller to fit, never larger. Excel: rows 28px high, column letters and row numbers stay in view on `--color-surface`; numbers right-aligned and never cut, long text runs over the empty cells after it; sheets are 44px buttons in one row that scrolls sideways.
 - A file in a message is a button around the same chip or picture; hover fills the chip with `--color-accent`.
 - File list: 64px rows with a line between them, the chat's name beside from 700px on, only its icon below that. Storage is the 4px bar of the usage view, `--color-destructive` from 90%.
 

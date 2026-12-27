@@ -25,7 +25,7 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 - [x] 3. Giao diện tiếng Anh và tiếng Việt (`docs/specs/i18n/`).
 - [x] 4. Artifact: xem theo thiết bị (Phone, Tablet, Desktop, tự chỉnh) và sửa code (`docs/specs/artifact-edit/`).
 - [x] 5. File của tôi: danh sách, xem như xem ảnh, xoá có xác nhận; giữ PDF gốc (`docs/specs/my-files/`).
-- [ ] 6. Word, Excel: đọc và xem trước.
+- [x] 6. Word, Excel: đọc và xem trước (`docs/specs/office-read/`).
 - [ ] 7. Word, Excel: AI sửa hoặc tạo, người dùng sửa ngay trong app, lưu thành phiên bản.
 - [ ] 8. Micro thành chữ (Groq Whisper) và nút đọc to câu trả lời (giọng của máy, không có thì Gemini).
 - [ ] 9. Chia sẻ cuộc chat hoặc artifact bằng link: ai có link cũng xem, chỉ đọc, chụp tại lúc chia sẻ, ẩn file đính kèm.

@@ -1,9 +1,11 @@
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import type { FileFormat } from '@ai-chatbot/shared';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 
-export const PDF_LIMITS = {
+export const READ_LIMITS = {
   ms: 15_000,
+  /** Of a PDF. */
   pages: 200,
   /** Of the whole process that reads it. */
   rssBytes: 400 * 1024 * 1024,
@@ -15,28 +17,29 @@ const WAITING_MAX = 12;
 
 // The same distance from src/ and from dist/.
 const WORKER = fileURLToPath(
-  new URL('../../../workers/pdf-text.mjs', import.meta.url),
+  new URL('../../../workers/extract-text.mjs', import.meta.url),
 );
 
-type PdfText = { text: string; cut: boolean };
+type FileText = { text: string; cut: boolean };
 
 let running = 0;
 const waiting: (() => void)[] = [];
 
 /**
- * The text of a PDF; null when it cannot be read: broken, locked, too much work, or nobody
+ * The text of a PDF, Word or Excel file; null when it cannot be read: broken, locked, too much work, or nobody
  * waits for it any more (`signal`). 429 when too many are waiting.
  */
-export async function pdfText(
+export async function extractText(
+  format: FileFormat,
   bytes: Uint8Array,
   maxChars: number,
   {
     signal,
     ...limits
-  }: Partial<typeof PDF_LIMITS> & {
+  }: Partial<typeof READ_LIMITS> & {
     signal?: AbortSignal;
   } = {},
-): Promise<PdfText | null> {
+): Promise<FileText | null> {
   if (running < RUNNING_MAX) running++;
   else {
     if (waiting.length >= WAITING_MAX) {
@@ -47,9 +50,10 @@ export async function pdfText(
   try {
     if (signal?.aborted) return null;
     return await readInProcess(
+      format,
       bytes,
       maxChars,
-      { ...PDF_LIMITS, ...limits },
+      { ...READ_LIMITS, ...limits },
       signal,
     );
   } finally {
@@ -81,11 +85,12 @@ function myTurn(signal?: AbortSignal): Promise<boolean> {
 }
 
 function readInProcess(
+  format: FileFormat,
   bytes: Uint8Array,
   maxChars: number,
-  limits: typeof PDF_LIMITS,
+  limits: typeof READ_LIMITS,
   signal?: AbortSignal,
-): Promise<PdfText | null> {
+): Promise<FileText | null> {
   return new Promise((resolve) => {
     const child = fork(WORKER, {
       // No keys for code that reads files of strangers.
@@ -94,7 +99,7 @@ function readInProcess(
       serialization: 'advanced',
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
-    const end = (result: PdfText | null) => {
+    const end = (result: FileText | null) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', stop);
       resolve(result);
@@ -103,11 +108,12 @@ function readInProcess(
     const stop = () => end(null);
     const timer = setTimeout(stop, limits.ms);
     signal?.addEventListener('abort', stop, { once: true });
-    child.once('message', (result) => end(result as PdfText | null));
+    child.once('message', (result) => end(result as FileText | null));
     child.once('error', stop);
     child.once('exit', stop);
     child.send(
       {
+        format,
         bytes,
         maxChars,
         maxPages: limits.pages,

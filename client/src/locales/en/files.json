@@ -5,12 +5,12 @@
   "storage": "Storage used",
   "used": "{used} of {max} used",
   "empty": "No files yet",
-  "emptyHint": "Images, PDFs and text files you send in a chat show up here.",
+  "emptyHint": "Images, PDF, Word, Excel and text files you send in a chat show up here.",
   "open": "View {name}",
   "openChat": "Open chat {title}",
   "close": "Close",
   "download": "Download file",
-  "original": "Pages",
+  "original": "Original",
   "textTab": "Text the AI reads",
   "text": "Text in the file",
   "pages": "Pages of the file",
@@ -23,5 +23,11 @@
   "deleteBody": "{name} will be removed from the message you sent, and the AI can't read it again. The message stays. This can't be undone.",
   "keep": "Keep",
   "delete": "Delete file",
-  "deleted": "File deleted"
+  "deleted": "File deleted",
+  "sheets": "Sheets",
+  "sheetHidden": "{name} (hidden)",
+  "sheetEmpty": "This sheet is empty.",
+  "sheetCut": "Only the first {rows} rows and {cols} columns are shown. Download the file to see everything.",
+  "sheetDrawings": "Charts and pictures in the sheet aren't shown here. Download the file to see them.",
+  "document": "Content of the Word file"
 }
