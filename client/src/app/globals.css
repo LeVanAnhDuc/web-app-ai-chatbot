@@ -3,33 +3,34 @@
 
 /*
  * Design tokens — source of truth: docs/design-system/ai-chatbot/MASTER.md.
- * Never invent a value here; change MASTER.md first. Light mode only in v1.
+ * Never invent a value here; change MASTER.md first.
+ * Each colour is light-dark(light, dark); the `color-scheme` below picks the side.
  */
 @theme static {
   /* Colour (MASTER "Color Palette") */
-  --color-background: #f5f6f8;
-  --color-surface: #ffffff;
-  --color-foreground: #1b1f27;
-  --color-muted-foreground: #5b6170;
-  --color-border: #e1e4ea;
-  --color-input-border: #8a90a0;
-  --color-primary: #24684f;
-  --color-primary-hover: #1d5640;
-  --color-on-primary: #ffffff;
-  --color-primary-tint: #e6f0ec;
-  --color-destructive: #b42318;
-  --color-destructive-tint: #fdf1ef;
-  --color-ring: #24684f;
-  --color-overlay: rgba(27, 31, 39, 0.45);
-  --color-ghost-hover: #ebedf1;
-  --color-scrollbar: #c5cad4;
+  --color-background: light-dark(#f5f6f8, #14171c);
+  --color-surface: light-dark(#ffffff, #1c2027);
+  --color-foreground: light-dark(#1b1f27, #e6e8ec);
+  --color-muted-foreground: light-dark(#5b6170, #a0a7b4);
+  --color-border: light-dark(#e1e4ea, #2d323c);
+  --color-input-border: light-dark(#8a90a0, #737b8b);
+  --color-primary: light-dark(#24684f, #74c2a3);
+  --color-primary-hover: light-dark(#1d5640, #8dd0b5);
+  --color-on-primary: light-dark(#ffffff, #0e1f18);
+  --color-primary-tint: light-dark(#e6f0ec, #213a31);
+  --color-destructive: light-dark(#b42318, #f2867a);
+  --color-destructive-tint: light-dark(#fdf1ef, #3a211f);
+  --color-ring: light-dark(#24684f, #74c2a3);
+  --color-overlay: light-dark(rgba(27, 31, 39, 0.45), rgba(0, 0, 0, 0.6));
+  --color-ghost-hover: light-dark(#ebedf1, #262b34);
+  --color-scrollbar: light-dark(#c5cad4, #3c4350);
 
   /* Provider colours — categorical, the signature element */
-  --color-provider-gemini: #2f62c9;
-  --color-provider-groq: #b4480f;
-  --color-provider-openrouter: #7343b8;
-  --color-provider-cloudflare: #a62b6b;
-  --color-provider-vaaya: #0b7285;
+  --color-provider-gemini: light-dark(#2f62c9, #4c83ea);
+  --color-provider-groq: light-dark(#b4480f, #d9702f);
+  --color-provider-openrouter: light-dark(#7343b8, #b58af0);
+  --color-provider-cloudflare: light-dark(#a62b6b, #c94a86);
+  --color-provider-vaaya: light-dark(#0b7285, #39adbf);
 
   /* Type scale (1.25, base 16): size / line-height */
   --text-xs: 0.75rem;
@@ -50,8 +51,8 @@
   --radius-xl: 24px;
 
   /* Elevation — only things that float above the page */
-  --shadow-float: 0 2px 12px rgba(27, 31, 39, 0.08);
-  --shadow-pop: 0 8px 28px rgba(27, 31, 39, 0.16);
+  --shadow-float: 0 2px 12px light-dark(rgba(27, 31, 39, 0.08), rgba(0, 0, 0, 0.35));
+  --shadow-pop: 0 8px 28px light-dark(rgba(27, 31, 39, 0.16), rgba(0, 0, 0, 0.5));
 }
 
 /* Fonts are injected by next/font in app/layout.tsx. */
@@ -91,8 +92,15 @@
     border-color: var(--color-border);
   }
 
+  /* `data-theme` comes from the cookie (libs/theme); without a choice the device decides. */
   html {
+    color-scheme: light dark;
+  }
+  html[data-theme='light'] {
     color-scheme: light;
+  }
+  html[data-theme='dark'] {
+    color-scheme: dark;
   }
 
   body {

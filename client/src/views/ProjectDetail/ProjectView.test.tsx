@@ -151,7 +151,10 @@ describe('instructions card', () => {
     expect(await toggle()).toBeChecked();
     const quote = await screen.findByText(`“${account}”`);
     expect(quote.className).toContain('line-clamp-3');
-    expect(screen.getByRole('link', { name: t.openAccount })).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('link', { name: t.openAccount })).toHaveAttribute(
+      'href',
+      '/settings?tab=instructions',
+    );
 
     await user.click(await toggle());
     expect(await toggle()).not.toBeChecked();
@@ -173,7 +176,10 @@ describe('instructions card', () => {
     account = '';
     setup();
     expect(await screen.findByText(t.noAccount)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: t.writeAccount })).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('link', { name: t.writeAccount })).toHaveAttribute(
+      'href',
+      '/settings?tab=instructions',
+    );
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 });

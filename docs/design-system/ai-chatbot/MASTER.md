@@ -8,7 +8,7 @@
 > choices that overrode its catalog picks — see ADR-0001. Never regenerate this file.
 
 **Product:** AI Chatbot — multi-provider chat (Gemini, Groq, OpenRouter, Cloudflare, Vaaya free models), history per account.
-**Style:** AI-Native UI — minimal chrome, content first, streaming text. Light mode only in v1.
+**Style:** AI-Native UI — minimal chrome, content first, streaming text. Light and dark.
 
 ---
 
@@ -55,6 +55,34 @@
 These are this app's own colours, not the providers' brand colours. Never use a provider
 logo. A new provider gets a new hue that passes 4.5:1 with white and is distinguishable from
 the others — and the name always appears next to the colour (colour is never the only signal).
+
+## Color Palette (dark)
+
+Same roles, own values: `light-dark(light, dark)` in `globals.css` (ADR-0028). Text is at least 4.5:1 on background, surface and both tints (foreground 10:1, muted 5.1:1, primary 5.8:1, destructive 4.9:1); the input border 3.8:1 on surface. On a filled button the text is dark. Provider colours were picked for the dark surface. Gemini and OpenRouter stay close for colour-blind readers (ΔE 5.6; 2.8 in light), so a colour always comes with the model's name. A page an AI wrote is always shown on white.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| `--color-background` | `#F5F6F8` | `#14171C` |
+| `--color-surface` | `#FFFFFF` | `#1C2027` |
+| `--color-foreground` | `#1B1F27` | `#E6E8EC` |
+| `--color-muted-foreground` | `#5B6170` | `#A0A7B4` |
+| `--color-border` | `#E1E4EA` | `#2D323C` |
+| `--color-input-border` | `#8A90A0` | `#737B8B` |
+| `--color-primary` | `#24684F` | `#74C2A3` |
+| `--color-primary-hover` | `#1D5640` | `#8DD0B5` |
+| `--color-on-primary` | `#FFFFFF` | `#0E1F18` |
+| `--color-primary-tint` | `#E6F0EC` | `#213A31` |
+| `--color-destructive` | `#B42318` | `#F2867A` |
+| `--color-destructive-tint` | `#FDF1EF` | `#3A211F` |
+| `--color-ring` | `#24684F` | `#74C2A3` |
+| `--color-overlay` | `rgba(27, 31, 39, 0.45)` | `rgba(0, 0, 0, 0.6)` |
+| `--color-ghost-hover` | `#EBEDF1` | `#262B34` |
+| `--color-scrollbar` | `#C5CAD4` | `#3C4350` |
+| `--color-provider-gemini` | `#2F62C9` | `#4C83EA` |
+| `--color-provider-groq` | `#B4480F` | `#D9702F` |
+| `--color-provider-openrouter` | `#7343B8` | `#B58AF0` |
+| `--color-provider-cloudflare` | `#A62B6B` | `#C94A86` |
+| `--color-provider-vaaya` | `#0B7285` | `#39ADBF` |
 
 ## Typography
 
@@ -125,7 +153,7 @@ This is the one bold thing. Everything around it stays neutral.
 ## Component Specs
 
 ### Buttons
-- **Primary** (send, sign in): `--color-primary` bg, white text, `--radius-md`, 44px min height. Hover: bg darkens to `#1D5640`. Disabled: 40% opacity, `cursor: not-allowed`.
+- **Primary** (send, sign in): `--color-primary` bg, `--color-on-primary` text, `--radius-md`, 44px min height. Hover: `--color-primary-hover`. Disabled: 40% opacity, `cursor: not-allowed`.
 - **Ghost** (new chat, retry, copy, regenerate): transparent, foreground text, hover bg `#EBEDF1`.
 - **Icon button**: 40×40 visual, 44×44 hit area. Always has `aria-label`.
 - Send ↔ stop: same button, same position; while streaming it shows a square stop icon and label "Dừng".
@@ -200,6 +228,9 @@ The sidebar footer is one 52px row (avatar with two initials, email, up-down che
 - Own shell: a 240px sidebar in `--color-background` with "Về trang chat" (arrow left) first, the area's name in `--text-lg` 600, its sections as 44px sidebar rows with an icon, the account menu at the bottom. Below 1024px the sidebar is a drawer; the top bar has the menu button, `Quản trị / Tổng quan` and the way back at the right.
 - Content: h1 is the section. Admin max 1280px, settings 1120px; two columns from 1100px.
 - **Overview:** four tiles (label `--text-xs` muted, number `--text-xl` 600, one muted line), then cards: the usage chart, bars by model in the provider colours, columns of active users a day, the five accounts that used most. Bars 6px, full radius; columns 4px rounded at the top. One hue where there is one series.
+
+### Choice cards
+A native radio in a card: 72px min, `--radius-md`, 1px border, label 14/500, hint `--text-xs` muted, icon at the right. Chosen: `--color-primary` border on `--color-primary-tint`. Three in a row from 560px. Takes effect at once.
 
 ### Settings
 Lists are rows split by borders, with icon buttons at the right. Forms open in a dialog (max 560px) that a click outside does not close.

@@ -40,7 +40,7 @@ beforeEach(() => {
   saved = 'Trả lời ngắn.';
   skills = SKILLS;
   onWrite = (_path, init) => JSON.parse(String(init.body ?? '{}'));
-  params.value = '';
+  params.value = 'tab=instructions';
   push.mockReset();
   window.history.pushState(null, '', '/before');
   window.history.pushState(null, '', '/settings');
@@ -276,7 +276,7 @@ describe('leaving with unsaved instructions', () => {
     params.value = 'tab=skills';
     update();
     expect(screen.queryByRole('textbox', { name: t.instructionsLabel })).toBeNull();
-    params.value = '';
+    params.value = 'tab=instructions';
     update();
     expect(await box()).toHaveValue('Trả lời ngắn. Mới');
     expect(dialog()).toBeNull();
@@ -302,7 +302,6 @@ describe('skills', () => {
     expect(await screen.findByText(t.noSkills)).toBeInTheDocument();
     unmount();
     skills = SKILLS;
-    apiFetch.mockImplementationOnce(async () => ({ instructions: '' }));
     apiFetch.mockRejectedValueOnce(new ApiError(0, null));
     const { user } = setup();
     expect(await screen.findByText(messages.skills.loadFailed)).toBeInTheDocument();

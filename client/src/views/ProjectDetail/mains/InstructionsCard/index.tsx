@@ -86,7 +86,7 @@ function AccountInstructions({ project }: { project: ProjectDetail }) {
       {account.data === '' ? (
         <>
           <p className="text-muted-foreground pt-2 pr-2">{t('noAccount')}</p>
-          <Link href="/settings" className={linkClass}>
+          <Link href="/settings?tab=instructions" className={linkClass}>
             {t('writeAccount')}
           </Link>
         </>
@@ -109,7 +109,7 @@ function AccountInstructions({ project }: { project: ProjectDetail }) {
                   {`“${account.data}”`}
                 </p>
               )}
-              <Link href="/settings" className={linkClass}>
+              <Link href="/settings?tab=instructions" className={linkClass}>
                 {t('openAccount')}
               </Link>
             </>
