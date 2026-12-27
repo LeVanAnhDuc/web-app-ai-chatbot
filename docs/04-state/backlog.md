@@ -18,6 +18,18 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 
 ## Đang làm
 
+**Đợt 4** (duyệt ngày 27.12.2026): chín phần, mỗi phần một Pull Request, xếp chồng theo thứ tự này, không tự merge.
+
+- [x] 1. Layout Quản trị và Cài đặt (`docs/specs/console/`).
+- [ ] 2. Chế độ tối.
+- [ ] 3. Giao diện tiếng Anh và tiếng Việt.
+- [ ] 4. Artifact: xem theo thiết bị (Phone, Tablet, Desktop, tự chỉnh) và sửa code.
+- [ ] 5. File của tôi: danh sách, xem như xem ảnh, xoá có xác nhận; giữ PDF gốc.
+- [ ] 6. Word, Excel: đọc và xem trước.
+- [ ] 7. Word, Excel: AI sửa hoặc tạo, người dùng sửa ngay trong app, lưu thành phiên bản.
+- [ ] 8. Micro thành chữ (Groq Whisper) và nút đọc to câu trả lời (giọng của máy, không có thì Gemini).
+- [ ] 9. Chia sẻ cuộc chat hoặc artifact bằng link: ai có link cũng xem, chỉ đọc, chụp tại lúc chia sẻ, ẩn file đính kèm.
+
 **Ứng dụng** (`docs/specs/plugins/design.md`, FR-26…32), ba phần, mỗi phần một kế hoạch và một Pull Request:
 
 - [x] Phần 1: chợ, gói không cần đăng nhập (Context7, DeepWiki), công cụ đọc trong chat, bật tắt theo cuộc chat (FR-26, 28, 31).
@@ -33,7 +45,6 @@ Khi lên bản mới: `server/.env` phải có `CREDENTIALS_KEY`, và chạy mig
 
 | Việc | Liên quan | Ưu tiên | Vì sao ưu tiên đó |
 | --- | --- | --- | --- |
-| Artifact, thẻ Xem trước: ba chế độ xem Phone, Tablet, Desktop, và một chế độ để người dùng tự chỉnh kích thước khung khi thử responsive | FR-33 · US-09 | kế tiếp | Người dùng yêu cầu ngày 27.12.2026 sau khi xem thử artifact; làm sau khi merge đủ 4 nhánh artifact, tự chuyển model, tìm web, gửi file |
 | Người dùng gắn API key riêng | — | sau | Đã hứa trong yêu cầu ban đầu, ngoài bản đầu |
 | Ngân sách ngữ cảnh theo từng model (Gemini ~1M token, OpenRouter ~128k) thay cho 24 000 ký tự chung | FR-04 | sau | Người dùng chọn bảo thủ trước; nâng lên thì AI nhớ cuộc chat dài hơn nhưng nhanh hết hạn mức token/phút hơn |
 | Nén lịch sử cũ bằng tóm tắt AI khi vượt ngân sách | FR-04 | sau | Giữ ý đầu cuộc chat dài; tốn thêm lượt key mỗi lần tóm tắt |

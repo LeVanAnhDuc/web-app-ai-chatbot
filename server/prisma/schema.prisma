@@ -211,6 +211,8 @@ model UsageDaily {
   turns        Int      @default(0)
 
   @@id([userId, day, modelId])
+  // The overview of the admin area reads days of every account.
+  @@index([day])
 }
 
 // Default daily limit of a model. No row means unlimited.

@@ -35,7 +35,9 @@ describe('/admin layout', () => {
       email: 'a@b.co',
       role: 'admin',
     });
-    await expect(layout()).resolves.toBe('admin page');
+    await expect(layout()).resolves.toMatchObject({
+      props: { area: 'admin', children: 'admin page' },
+    });
   });
 
   it('renders nothing without a session, which the (app) layout handles', async () => {

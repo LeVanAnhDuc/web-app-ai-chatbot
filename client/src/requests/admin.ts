@@ -1,4 +1,5 @@
 import type {
+  AdminStats,
   AdminUserDetail,
   AdminUserPage,
   ModelLimitRow,
@@ -29,6 +30,8 @@ const userPath = (id: string) => `/admin/users/${encodeURIComponent(id)}`;
 
 const put = (path: string, body: unknown): Promise<unknown> =>
   apiFetch(path, { method: 'PUT', body: JSON.stringify(body) });
+
+export const getAdminStats = () => apiFetch<AdminStats>('/admin/stats');
 
 export const getProviderQuotas = (): Promise<ProviderQuota[]> =>
   apiFetch<{ providers: ProviderQuota[] }>('/admin/providers').then((res) => res.providers);

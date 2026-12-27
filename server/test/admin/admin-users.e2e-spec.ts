@@ -12,7 +12,7 @@ import {
 } from 'vitest';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
-import type { AdminUserPage } from '@ai-chatbot/shared';
+import type { AdminStats, AdminUserPage } from '@ai-chatbot/shared';
 import { AdminGuard } from '../../src/modules/admin/admin.guard.js';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
 import { createTestApp } from '../utils/test-app.js';
@@ -171,6 +171,36 @@ describe.skipIf(!hasDb)('admin accounts (e2e)', () => {
       });
       const after = await call(method, path(), admin, valid).expect(404);
       expect(after.body).toEqual(NOT_FOUND);
+    });
+  });
+
+  describe('GET /admin/stats', () => {
+    it('adds up every account, for admins only', async () => {
+      await used(adminId, A, 100);
+      await used(memberId, A, 40);
+      await used(memberId, B, 5, YESTERDAY);
+      await used(memberId, B, 9_000, '2025-01-01'); // before the history
+      await call('get', '/stats', member).expect(404);
+      await call('get', '/stats', null).expect(401);
+
+      const { body } = await call('get', '/stats', admin).expect(200);
+      const stats = body as AdminStats;
+      expect(stats.history.days).toHaveLength(30);
+      expect(stats.history.days.at(-1)).toEqual({
+        day: TODAY,
+        models: [{ modelId: A, tokens: 140, turns: 2 }],
+      });
+      expect(stats.history.days.at(-2)!.models).toEqual([
+        { modelId: B, tokens: 5, turns: 1 },
+      ]);
+      expect(stats.history.models.map((m) => m.modelId)).toEqual([A, B]);
+      expect(stats.activeUsers.slice(-3)).toEqual([0, 1, 2]);
+      expect(stats.users.total).toBe(2);
+      expect(stats.files).toEqual({ count: 0, bytes: 0 });
+      expect(stats.topUsers).toEqual([
+        { id: adminId, email: 'admin@example.com', tokens: 100, turns: 1 },
+        { id: memberId, email: 'member@example.com', tokens: 45, turns: 2 },
+      ]);
     });
   });
 

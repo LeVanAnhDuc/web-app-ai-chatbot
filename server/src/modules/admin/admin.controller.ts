@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type {
+  AdminStats,
   AdminUserDetail,
   AdminUserPage,
   ModelLimitRow,
@@ -33,6 +34,11 @@ export class AdminController {
     private readonly usage: UsageService,
     private readonly users: AdminUsersService,
   ) {}
+
+  @Get('stats')
+  stats(): Promise<AdminStats> {
+    return this.usage.stats(new Date());
+  }
 
   @Get('providers')
   async providers(): Promise<{ providers: ProviderQuota[] }> {

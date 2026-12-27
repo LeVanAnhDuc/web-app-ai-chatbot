@@ -3,17 +3,11 @@
 import { useTranslations } from 'next-intl';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { UsageDay, UsageHistory } from '@ai-chatbot/shared';
-import { providerColor } from '@/components/ProviderDot';
+import { modelColors } from '@/components/ProviderDot';
 import { formatCount } from '@/libs/formatCount';
-import { formatTime } from '@/libs/formatTime';
+import { formatTime, shortDay } from '@/libs/formatTime';
 import { cn } from '@/libs/utils';
 import { ModelDot } from '@/components/ModelDot';
-
-/** "2026-12-24" -> "24/12". From the text: a Date would shift the UTC day in some time zones. */
-function shortDay(day: string): string {
-  const [, month, date] = day.split('-');
-  return `${date}/${month}`;
-}
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 const tokensOf = (day: UsageDay) => sum(day.models.map((m) => m.tokens));
@@ -42,6 +36,7 @@ export function UsageChart({
     return <p className="text-muted-foreground text-sm">{emptyText ?? t('empty')}</p>;
   }
 
+  const colorOf = modelColors(models);
   const last = days.length - 1;
   const found = days.findIndex((d) => d.day === chosen);
   const index = found === -1 ? last : found;
@@ -51,7 +46,6 @@ export function UsageChart({
     tokens: formatCount(tokensOf(days[index])),
     turns: formatCount(turnsOf(days[index])),
   });
-  // By name: models of one provider share a colour.
   const used = models.flatMap((m) => {
     const own = days[index].models.find((u) => u.modelId === m.modelId);
     if (!own || (own.tokens === 0 && own.turns === 0)) return [];
@@ -115,7 +109,7 @@ export function UsageChart({
           <p className="truncate font-medium">{line}</p>
           {used.map((m) => (
             <p key={m.modelId} className="flex items-center gap-1.5">
-              <ModelDot provider={m.provider} />
+              <ModelDot provider={m.provider} color={colorOf(m.modelId)} />
               <span className="truncate">{m.text}</span>
             </p>
           ))}
@@ -142,7 +136,7 @@ export function UsageChart({
               data-day={d.day}
               className={cn(
                 // Reversed, so the first model is the bottom of the stack.
-                'flex h-full min-w-0 flex-1 flex-col-reverse gap-px',
+                'flex h-full min-w-0 flex-1 flex-col-reverse gap-0.5',
                 i === index && 'bg-primary-tint',
               )}
             >
@@ -151,7 +145,7 @@ export function UsageChart({
                 return value > 0 ? (
                   <div
                     key={m.modelId}
-                    className={cn('min-h-0.5 rounded-t-[2px]', providerColor(m.provider))}
+                    className={cn('min-h-0.5 rounded-t-[2px]', colorOf(m.modelId))}
                     style={{ height: `${(value / max) * 100}%` }}
                   />
                 ) : null;
@@ -171,7 +165,7 @@ export function UsageChart({
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
           {models.map((m) => (
             <li key={m.modelId} className="flex items-center gap-1.5">
-              <ModelDot provider={m.provider} />
+              <ModelDot provider={m.provider} color={colorOf(m.modelId)} />
               {`${m.label} · ${formatCount(sum(days.map((d) => tokensOfModel(d, m.modelId))))}`}
             </li>
           ))}

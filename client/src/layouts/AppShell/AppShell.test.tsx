@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => pathname.value,
 }));
 
+import { SignedIn } from '@/layouts/SignedIn';
 import { AppShell } from './index';
 
 const user = { id: '1', email: 'minh.tran@outlook.com', role: 'user' as const };
@@ -26,9 +27,11 @@ const user = { id: '1', email: 'minh.tran@outlook.com', role: 'user' as const };
 function setup(as: PublicUser = user) {
   render(
     <NextIntlClientProvider locale="vi" messages={messages}>
-      <AppShell user={as}>
-        <p>page content</p>
-      </AppShell>
+      <SignedIn>
+        <AppShell user={as}>
+          <p>page content</p>
+        </AppShell>
+      </SignedIn>
     </NextIntlClientProvider>,
   );
   return userEvent.setup({ delay: null });

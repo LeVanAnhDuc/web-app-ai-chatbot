@@ -157,7 +157,7 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 **Bối cảnh:** Admin giữ cho key miễn phí đủ dùng cho mọi người.
 
 **Các bước:**
-1. Mở Quản trị từ menu tài khoản, xem key còn bao nhiêu ở từng nhà cung cấp.
+1. Mở Quản trị từ menu tài khoản, xem tổng quan 30 ngày rồi xem key còn bao nhiêu ở từng nhà cung cấp.
 2. Đặt trần mặc định cho từng model.
 3. Tìm một tài khoản, xem mức dùng, đặt trần riêng hoặc cấp quyền admin.
 

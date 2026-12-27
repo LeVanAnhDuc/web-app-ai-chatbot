@@ -196,8 +196,13 @@ Placement: opens **directly below** its ⋯ trigger, left edge aligned with the 
 ### Account menu
 The sidebar footer is one 52px row (avatar with two initials, email, up-down chevron) that opens a menu upward over its own width: email in `--text-xs` muted, "Cài đặt", divider, "Đăng xuất". Failure to log out shows a destructive-tint note above the row.
 
+### Console (admin and settings)
+- Own shell: a 272px sidebar, as wide as the one of the chat, in `--color-background` with "Về trang chat" (arrow left) first, the area's name in `--text-lg` 600, its sections as 44px sidebar rows with an icon, the account menu at the bottom. Below 1024px the sidebar is a drawer; the top bar has the menu button, `Quản trị / Tổng quan` and the way back at the right.
+- Content: h1 is the section. Admin max 1280px, settings 1120px; two columns from 1100px.
+- **Overview:** four tiles (label `--text-xs` muted, number `--text-xl` 600, one muted line), then cards: the usage chart, bars by model in the colours of the chart, columns of active users a day, the five accounts that used most. Bars 6px, full radius; columns 4px rounded at the top. One hue where there is one series.
+
 ### Settings
-Column max 760px. Tabs 44px tall with a 2px primary underline on the active one. Lists are rows split by borders, with icon buttons at the right. Forms open in a dialog (max 560px) that a click outside does not close.
+Lists are rows split by borders, with icon buttons at the right. Forms open in a dialog (max 560px) that a click outside does not close.
 
 ### Switch
 36×20 track, full radius, 16px white thumb, inside a 44×44 hit area. Off: `--color-input-border`; on: `--color-primary`. The label sits at the left of its row and names the switch.
@@ -209,7 +214,7 @@ Tag: 22px, `--radius-sm`, `--text-xs`. Neutral: 1px border, muted text. The one 
 Tooltip: foreground bg, background-coloured `--text-xs` text, max 256px, `--radius-md`, `--shadow-pop`; opens on hover (200ms) and on keyboard focus. Never the only place for what a touch user has to know.
 
 ### Usage chart
-A white card: total tokens 16/600, turns and average in `--text-xs` muted, the numbers of the chosen day, then 30 columns (one UTC day each) stacked by model in the provider colours, 120px high, 150px from 700px. The chosen day has a `--color-primary-tint` background; pointer, drag or arrow keys choose it. Three dates under the plot, a legend with the total of each model below. No gridlines, no chart library. Models of one provider share a colour, so the numbers of a day always name the model. A hidden table holds every number for screen readers.
+A white card: total tokens 16/600, turns and average in `--text-xs` muted, the numbers of the chosen day, then 30 columns (one UTC day each) stacked by model with 2px between, in the provider colours, 120px high, 150px from 700px. The chosen day has a `--color-primary-tint` background; pointer, drag or arrow keys choose it. Three dates under the plot, a legend with the total of each model below. No gridlines, no chart library. The second model of a provider takes its colour mixed with 45% surface, the third with 55% foreground (`shade-light`, `shade-dark`); the numbers of a day always name the model. A hidden table holds every number for screen readers.
 
 ### Table and pager
 - The page fills the pane and does not scroll itself: the table's card takes the height left between the search box and the pager. Only its rows scroll (`scrollbar-edge`), the header row sticks, the pager never moves. At most 500px high (a phone held sideways) the title goes, as the top bar has it, and the spacing shrinks, so the pager stays in view.

@@ -62,7 +62,7 @@ export function ProviderCards() {
       {providers.length === 0 ? (
         <p className="text-muted-foreground py-2 text-sm">{t('noProviders')}</p>
       ) : (
-        <div className="grid items-start gap-3 min-[700px]:grid-cols-2">
+        <div className="grid items-start gap-3 min-[700px]:grid-cols-2 min-[1300px]:grid-cols-3">
           {providers.map((p) => (
             <Card
               key={p.provider}

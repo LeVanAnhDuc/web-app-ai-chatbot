@@ -1,8 +1,8 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…37 xong; FR-27, 29 đang
-> **Cập nhật:** 2026-12-26 · commit —
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…39 xong; FR-27, 29 đang
+> **Cập nhật:** 2026-12-27 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
 <!-- CÁCH ĐIỀN
@@ -27,6 +27,8 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 Ứng dụng (`docs/specs/plugins/design.md`), ba phần: **1 · chợ + công cụ đọc** (FR-26, 28, 31) → **2 · đăng nhập + duyệt** (FR-27, 29) → **3 · skill + địa chỉ riêng** (FR-30, 32).
 
 Đợt 3: FR-33 (`docs/specs/artifacts/`) → FR-34 (`model-fallback/`) → FR-35 (`web-search/`) → FR-36, 37 (`attachments/`).
+
+Đợt 4, chín phần: FR-38, 39 (`docs/specs/console/`) → chế độ tối → Anh/Việt → artifact theo thiết bị và sửa code → file của tôi → đọc Word, Excel → sửa Word, Excel → giọng nói → chia sẻ.
 
 | ID | Chức năng | Thuộc luồng | Trạng thái |
 | --- | --- | --- | --- |
@@ -67,3 +69,5 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-35 | AI tìm và đọc trang web khi trả lời, ghi nguồn; bật tắt theo từng cuộc chat | US-02 | xong |
 | FR-36 | Gửi ảnh kèm câu hỏi cho model xem được ảnh | US-02 | xong |
 | FR-37 | Gửi PDF có chữ và file chữ kèm câu hỏi, dùng với mọi model | US-02 | xong |
+| FR-38 | Quản trị: trang Tổng quan với số liệu và biểu đồ 30 ngày của cả app | US-07 | xong |
+| FR-39 | Layout riêng cho Quản trị và Cài đặt, có nút về trang chat | US-07 | xong |

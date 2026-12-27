@@ -14,7 +14,7 @@ vi.mock('next-intl/server', () => ({ getTranslations: async () => (k: string) =>
 
 import { SessionGate } from '@/layouts/SessionGate';
 import { SyncedChatView } from '@/components/Chat';
-import ConversationPage from '@/app/(app)/c/[id]/page';
+import ConversationPage from '@/app/(app)/(chat)/c/[id]/page';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const params = Promise.resolve({ id: ID });

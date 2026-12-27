@@ -19,3 +19,9 @@ export function formatDate(iso: string): string {
     year: 'numeric',
   }).format(new Date(iso));
 }
+
+/** "2026-12-24" -> "24/12". From the text: a Date would shift the UTC day in some time zones. */
+export function shortDay(day: string): string {
+  const [, month, date] = day.split('-');
+  return `${date}/${month}`;
+}

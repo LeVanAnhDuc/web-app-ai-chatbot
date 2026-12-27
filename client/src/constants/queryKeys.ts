@@ -1,5 +1,6 @@
 /** Every admin query starts with this. */
 export const adminKey = ['admin'] as const;
+export const statsKey = [...adminKey, 'stats'] as const;
 export const providersKey = [...adminKey, 'providers'] as const;
 export const limitsKey = [...adminKey, 'limits'] as const;
 export const usersKey = [...adminKey, 'users'] as const;

@@ -13,7 +13,7 @@ export function UsageView() {
   const today = useUsageToday();
   const history = useUsageHistory();
   return (
-    <div>
+    <div className="grid items-start gap-x-6 gap-y-7 min-[1100px]:grid-cols-2">
       <section>
         <div className="mb-2.5 flex items-baseline justify-between gap-3">
           <h2 className="text-sm font-semibold">{t('today')}</h2>
@@ -33,7 +33,7 @@ export function UsageView() {
           />
         )}
       </section>
-      <section className="mt-7">
+      <section>
         <h2 className="mb-2.5 text-sm font-semibold">{t('history')}</h2>
         {history.data ? (
           <UsageChart history={history.data} />

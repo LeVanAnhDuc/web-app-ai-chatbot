@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { ACCESS_COOKIE, type ProjectRef, type PublicUser } from '@ai-chatbot/shared';
 import { API_URL } from '@/libs/api';
@@ -60,9 +61,10 @@ export async function getConversation(id: string): Promise<ConversationResult> {
 /**
  * Current user for server components. Forwards the access_token cookie to
  * GET /auth/me. Returns null when unauthenticated or the API is unreachable —
- * the caller decides whether that means "redirect to /login".
+ * the caller decides whether that means "redirect to /login". Asked once per request,
+ * however many layouts need it.
  */
-export async function getCurrentUser(): Promise<PublicUser | null> {
+export const getCurrentUser = cache(async (): Promise<PublicUser | null> => {
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;
   if (!token) return null;
   try {
@@ -76,4 +78,4 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
   } catch {
     return null;
   }
-}
+});

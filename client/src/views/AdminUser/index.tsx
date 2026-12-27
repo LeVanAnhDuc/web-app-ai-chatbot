@@ -1,12 +1,10 @@
 'use client';
 
-import { Shield } from 'lucide-react';
+import { ArrowLeft, Shield } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useContext, useId } from 'react';
-import { createPortal } from 'react-dom';
+import { useId } from 'react';
 import type { AdminUserDetail } from '@ai-chatbot/shared';
-import { TopBarSlotContext } from '@/contexts/TopBarSlot';
 import { ProviderDot } from '@/components/ProviderDot';
 import { useDialog } from '@/hooks/useDialog';
 import { LoadState } from '@/components/LoadState';
@@ -27,7 +25,6 @@ const USERS_URL = '/admin?tab=users';
 /** `/admin/users/<id>`: one account's usage, its own limits and its role. */
 export function UserView({ id, currentUserId }: { id: string; currentUserId: string }) {
   const t = useTranslations('admin');
-  const topBarSlot = useContext(TopBarSlotContext);
   const query = useAdminUser(id);
   const dialog = useDialog();
   const account = query.data;
@@ -36,30 +33,17 @@ export function UserView({ id, currentUserId }: { id: string; currentUserId: str
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {topBarSlot &&
-        createPortal(
-          <>
-            <Link
-              href={USERS_URL}
-              className="text-muted-foreground hover:text-foreground focus-visible:outline-ring flex h-11 shrink-0 items-center rounded-sm px-1.5 text-sm focus-visible:outline-2"
-            >
-              {t('title')}
-            </Link>
-            {account && !gone && (
-              <>
-                <span aria-hidden="true" className="text-muted-foreground -mx-2 text-sm">
-                  {' / '}
-                </span>
-                <span className="truncate px-1.5 text-sm font-medium">{account.user.email}</span>
-              </>
-            )}
-          </>,
-          topBarSlot,
-        )}
       {gone ? (
         <AccountGone />
       ) : (
-        <div className="mx-auto w-full max-w-[760px] px-4 pt-5 pb-12 min-[700px]:px-6 min-[700px]:pt-8">
+        <div className="mx-auto w-full max-w-[1280px] px-4 pt-3 pb-6 min-[700px]:px-6 min-[700px]:pt-5">
+          <Link
+            href={USERS_URL}
+            className="text-muted-foreground hover:text-foreground focus-visible:outline-ring -ml-1.5 inline-flex h-11 items-center gap-1.5 rounded-sm px-1.5 text-sm focus-visible:outline-2"
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            {t('tabUsers')}
+          </Link>
           {account ? (
             <Account
               account={account}
@@ -130,27 +114,28 @@ function Account({
         )}
       </div>
 
-      <section>
-        <div className="mb-2.5 flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold">{tUsage('today')}</h2>
-          <span className="text-muted-foreground text-xs">
-            {tUsage('resets', { time: formatTime(today.resetsAt) })}
-          </span>
-        </div>
-        <UsageBars
-          today={today}
-          noteOf={(modelId) => own.has(modelId) && <Tag>{t('ownLimit')}</Tag>}
-        />
-      </section>
+      <div className="grid gap-x-6 gap-y-7 min-[1100px]:grid-cols-2">
+        <section>
+          <div className="mb-2.5 flex items-baseline justify-between gap-3">
+            <h2 className="text-sm font-semibold">{tUsage('today')}</h2>
+            <span className="text-muted-foreground text-xs">
+              {tUsage('resets', { time: formatTime(today.resetsAt) })}
+            </span>
+          </div>
+          <UsageBars
+            today={today}
+            noteOf={(modelId) => own.has(modelId) && <Tag>{t('ownLimit')}</Tag>}
+          />
+        </section>
 
-      <section className="mt-7">
-        <OwnLimits userId={user.id} limits={limits} />
-      </section>
-
-      <section className="mt-7">
-        <h2 className="mb-2.5 text-sm font-semibold">{tUsage('history')}</h2>
-        <UsageChart history={history} emptyText={t('accountNoUsage')} />
-      </section>
+        <section>
+          <h2 className="mb-2.5 text-sm font-semibold">{tUsage('history')}</h2>
+          <UsageChart history={history} emptyText={t('accountNoUsage')} />
+        </section>
+        <section className="min-[1100px]:col-span-2">
+          <OwnLimits userId={user.id} limits={limits} />
+        </section>
+      </div>
     </>
   );
 }
