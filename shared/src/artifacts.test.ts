@@ -117,9 +117,25 @@ describe('groupPages', () => {
     expect(order([answer('a1', page('A', '1'))], [edit('e1', { messageId: 'x' })])).toEqual([
       ['html:a', 'A', ['a1']],
     ]);
-    expect(order([answer('a1', page('A', '1'))], [edit('e1', { key: 'html:z' })])).toEqual([
+    const two = answer('a1', page('A', '1'), page('B', '1'));
+    expect(order([two], [edit('e1', { key: 'html:z' })])).toEqual([
       ['html:a', 'A', ['a1']],
+      ['html:b', 'B', ['a1']],
     ]);
+  });
+
+  it('keeps a version made when only the end of the chat was loaded', () => {
+    const messages = [answer('a1', page('A', '1')), answer('a2', page('B', '2'))];
+    const renamed = edit('e1', { code: page('B', 'x') });
+    const later = edit('e2', { messageId: 'a2', after: 'a2', key: 'html:b', code: page('B', 'y') });
+    expect(order(messages, [renamed, later])).toEqual([['html:a', 'B', ['a1', 'e1', 'a2', 'e2']]]);
+    expect(order(messages.slice(1), [renamed, later])).toEqual([['html:b', 'B', ['a2', 'e2']]]);
+  });
+
+  it('counts going back to an older version as a new one, and a repeat as none', () => {
+    const back = [answer('a1', page('A', '1')), answer('a2', page('A', '1'))];
+    expect(order(back, [])).toEqual([['html:a', 'A', ['a1']]]);
+    expect(order(back, [edit('e1', {})])).toEqual([['html:a', 'A', ['a1', 'e1', 'a2']]]);
   });
 });
 

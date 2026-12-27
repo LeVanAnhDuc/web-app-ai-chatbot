@@ -30,7 +30,7 @@ export function ArtifactCard({
     t(artifact.kind),
     artifact.versions.length > 1 && t('version', { number: shown + 1 }),
     shown !== version && t(visitor ? 'byOwner' : 'byYou'),
-    isUnsaved(artifact.key, artifact.versions[shown]!.code) && t('unsaved'),
+    isUnsaved(artifact.versions[shown]!.code) && t('unsaved'),
     !closed && (writing ? t('writing') : t('cutOff')),
   ].filter(Boolean);
 

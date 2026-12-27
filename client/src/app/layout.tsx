@@ -3,7 +3,7 @@ import { Be_Vietnam_Pro, JetBrains_Mono } from 'next/font/google';
 import { cookies } from 'next/headers';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
-import { THEME_COOKIE, asTheme } from '@/libs/theme';
+import { THEME_COLORS, THEME_COOKIE, asTheme } from '@/libs/theme';
 import './globals.css';
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -33,11 +33,11 @@ const readTheme = async () => asTheme((await cookies()).get(THEME_COOKIE)?.value
 /** The browser's own bars, in the background colour of the page (MASTER). */
 export async function generateViewport(): Promise<Viewport> {
   const theme = await readTheme();
-  if (theme !== 'system') return { themeColor: theme === 'dark' ? '#14171c' : '#f5f6f8' };
+  if (theme !== 'system') return { themeColor: THEME_COLORS[theme] };
   return {
     themeColor: [
-      { media: '(prefers-color-scheme: light)', color: '#f5f6f8' },
-      { media: '(prefers-color-scheme: dark)', color: '#14171c' },
+      { media: '(prefers-color-scheme: light)', color: THEME_COLORS.light },
+      { media: '(prefers-color-scheme: dark)', color: THEME_COLORS.dark },
     ],
   };
 }

@@ -2,7 +2,7 @@
 
 import { PencilIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { PAGE_CODE_MAX } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { cn } from '@/libs/utils';
 import type { OpenArtifact } from '../../hooks/useArtifacts';
 import { ArtifactView } from '../ArtifactView';
 import { FIRST_SCREEN } from '../DevicePreview';
+import { DropDraftDialog } from '../DropDraftDialog';
 import { ShareButton } from '../ShareButton';
 
 interface ArtifactPanelProps extends OpenArtifact {
@@ -49,11 +50,20 @@ function EditBar({
   const t = useTranslations('chat.artifact');
   const tAll = useTranslations();
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  // Saved or given up: the button that did it is gone, so the focus goes to this one.
+  const editing = draft !== null;
+  const wasEditing = useRef(editing);
+  useEffect(() => {
+    if (!editing && wasEditing.current) editButton.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const row = 'flex min-h-14 flex-wrap items-center justify-end gap-2 border-t px-3 py-1.5';
   if (draft === null) {
     return (
       <div className={row}>
-        <Button type="button" variant="ghost" onClick={() => onDraft(saved)}>
+        <Button ref={editButton} type="button" variant="ghost" onClick={() => onDraft(saved)}>
           <PencilIcon aria-hidden="true" />
           {t('edit')}
         </Button>
@@ -97,7 +107,12 @@ function EditBar({
           {t('retry')}
         </Button>
       )}
-      <Button type="button" variant="ghost" disabled={busy} onClick={() => onDraft(null)}>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={busy}
+        onClick={() => (changed ? setLeaving(true) : onDraft(null))}
+      >
         {t('cancel')}
       </Button>
       <Button
@@ -109,6 +124,11 @@ function EditBar({
       >
         {t('save')}
       </Button>
+      <DropDraftDialog
+        open={leaving}
+        onClose={() => setLeaving(false)}
+        onDrop={() => onDraft(null)}
+      />
     </div>
   );
 }
@@ -174,6 +194,7 @@ export function ArtifactPanel({ wide, sharedFrom, ...props }: ArtifactPanelProps
             <ShareButton
               conversationId={sharedFrom}
               page={{ key: artifact.key, code: saved }}
+              unsaved={props.draft !== null && props.draft !== saved}
               compact
             />
           )

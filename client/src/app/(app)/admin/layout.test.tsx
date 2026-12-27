@@ -10,6 +10,7 @@ const { getCurrentUser, notFound } = vi.hoisted(() => ({
 vi.mock('@/requests/server', () => ({ getCurrentUser }));
 vi.mock('next/navigation', () => ({ notFound }));
 
+import { SessionGate } from '@/layouts/SessionGate';
 import AdminLayout from '@/app/(app)/admin/layout';
 
 const layout = () => AdminLayout({ children: 'admin page' });
@@ -40,9 +41,9 @@ describe('/admin layout', () => {
     });
   });
 
-  it('renders nothing without a session, which the (app) layout handles', async () => {
+  it('asks for the session again when it has run out', async () => {
     getCurrentUser.mockResolvedValue(null);
-    await expect(layout()).resolves.toBeNull();
+    await expect(layout()).resolves.toMatchObject({ type: SessionGate });
     expect(notFound).not.toHaveBeenCalled();
   });
 });

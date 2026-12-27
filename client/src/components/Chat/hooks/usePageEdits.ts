@@ -22,10 +22,11 @@ export function usePageEdits(conversationId: string, wanted: boolean) {
     failed: isError,
     retry: () => void refetch(),
     /** Throws `ApiError`. */
-    save: async (edit: NewPageEdit) => {
+    save: async (edit: NewPageEdit): Promise<PageEdit> => {
       const saved = await postPageEdit(conversationId, edit);
       await qc.cancelQueries({ queryKey });
       qc.setQueryData<PageEdit[]>(queryKey, (old) => [...(old ?? []), saved]);
+      return saved;
     },
   };
 }

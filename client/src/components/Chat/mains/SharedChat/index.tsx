@@ -13,7 +13,11 @@ import { Rail } from '../../components/AssistantMessage';
 import { FIRST_SCREEN } from '../../components/DevicePreview';
 import { Markdown } from '../../components/Markdown';
 import { useIsWide } from '../../hooks/useArtifacts';
-import { ArtifactCardsContext, type ArtifactCards } from '../../libs/artifactCards';
+import {
+  AnswerIdContext,
+  ArtifactCardsContext,
+  type ArtifactCards,
+} from '../../libs/artifactCards';
 import { collectArtifacts, locateArtifact } from '../../libs/artifacts';
 
 type Chat = Extract<SharedContent, { kind: 'chat' }>;
@@ -38,7 +42,7 @@ export function SharedChat({ token, chat }: { token: string; chat: Chat }) {
   );
   const cards = useMemo<ArtifactCards>(
     () => ({
-      locate: (code) => locateArtifact(artifacts, code),
+      locate: (code, messageId) => locateArtifact(artifacts, code, messageId),
       isWriting: () => false,
       isUnsaved: () => false,
       show: (key, version) => setChoice({ key, version }),
@@ -93,7 +97,9 @@ function Message({ token, message }: { token: string; message: SharedMessage }) 
     return (
       <article data-role="assistant" className="relative pl-4">
         <Rail provider={message.provider} streaming={false} />
-        <Markdown text={message.text} />
+        <AnswerIdContext value={message.id}>
+          <Markdown text={message.text} />
+        </AnswerIdContext>
         <p className="text-muted-foreground mt-2 text-xs">
           {[message.model, message.unfinished && t('unfinished')].filter(Boolean).join(' · ')}
         </p>

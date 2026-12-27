@@ -10,6 +10,7 @@ vi.mock('@/libs/api', async (orig) => ({
   apiFetch,
 }));
 
+import { useAskBeforeUnload } from '@/hooks/useAskBeforeUnload';
 import { useArtifacts } from './useArtifacts';
 
 const answer = (id: string, body: string, closed = true): ChatMessage => ({
@@ -32,12 +33,18 @@ function screen(wide: boolean) {
 }
 const setup = (messages: ChatMessage[], writing: boolean) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return renderHook(({ m, w }) => useArtifacts(m, w, { id: 'c1', stored: true }), {
-    initialProps: { m: messages, w: writing },
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-    ),
-  });
+  return renderHook(
+    ({ m, w }) => {
+      useAskBeforeUnload();
+      return useArtifacts(m, w, { id: 'c1', stored: true });
+    },
+    {
+      initialProps: { m: messages, w: writing },
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      ),
+    },
+  );
 };
 
 describe('useArtifacts', () => {
@@ -108,8 +115,7 @@ describe('useArtifacts', () => {
     act(() => result.current.cards.show('html:shop', 0));
     await waitFor(() => expect(result.current.editsLoading).toBe(false));
     act(() => result.current.setDraft('<!doctype html><title>Shop</title>a'));
-    const unsaved = () =>
-      result.current.cards.isUnsaved('html:shop', '<!doctype html><title>Shop</title>a');
+    const unsaved = () => result.current.cards.isUnsaved('<!doctype html><title>Shop</title>a');
     expect(unsaved()).toBe(false);
     const code = '<!doctype html><title>Mine</title>a';
     act(() => result.current.setDraft(code));
@@ -131,6 +137,29 @@ describe('useArtifacts', () => {
     );
     expect(result.current.draft).toBeNull();
     expect(unsaved()).toBe(false);
+  });
+
+  it('stays with what the user is changing when the next answer has a page', async () => {
+    screen(true);
+    const { result, rerender } = setup([answer('1', 'a')], false);
+    act(() => result.current.cards.show('html:shop', 0));
+    act(() => result.current.setDraft('mine'));
+    rerender({ m: [answer('1', 'a'), answer('2', 'b', false)], w: true });
+    expect(result.current).toMatchObject({ open: { version: 0 }, draft: 'mine' });
+    // Those of an answer that is asked for again would be lost; those of others stay.
+    expect(result.current.unsavedFrom('1')).toHaveLength(1);
+    expect(result.current.unsavedFrom('2')).toEqual([]);
+    act(() => result.current.dropDrafts(result.current.unsavedFrom('1')));
+    await waitFor(() => expect(result.current.draft).toBeNull());
+  });
+
+  it('shows the same version when older ones come in front of it', () => {
+    screen(true);
+    const { result, rerender } = setup([answer('2', 'b')], false);
+    act(() => result.current.cards.show('html:shop', 0));
+    act(() => result.current.setDraft('mine'));
+    rerender({ m: [answer('1', 'a'), answer('2', 'b')], w: false });
+    expect(result.current).toMatchObject({ open: { version: 1 }, draft: 'mine' });
   });
 
   it('is not writing when an answer was cut off', () => {

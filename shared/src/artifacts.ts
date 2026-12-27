@@ -46,7 +46,8 @@ function fromFirstElement(code: string): string {
   }
 }
 
-function titleOf(code: string): string {
+/** The `<title>` of a page; '' without one. */
+export function pageTitle(code: string): string {
   const lower = code.toLowerCase();
   const tag = lower.indexOf('<title');
   const start = tag === -1 ? -1 : lower.indexOf('>', tag) + 1;
@@ -78,7 +79,7 @@ export function findPages(text: string): PageBlock[] {
   const add = (end: number, closed: boolean) => {
     const code = lines.join('\n');
     const kind = pageKind(open!.language, code);
-    if (kind) pages.push({ kind, title: titleOf(code), code, closed, start: open!.start, end });
+    if (kind) pages.push({ kind, title: pageTitle(code), code, closed, start: open!.start, end });
   };
 
   let at = 0;
@@ -155,7 +156,7 @@ export interface PageGroup {
 
 /**
  * The pages of the answers `messages` (oldest first) and what the user made of them. Writing the
- * same page again word for word adds no version. A page whose title the user changed stays the
+ * newest version again word for word adds no version. A page whose title the user changed stays the
  * same page, also when an answer goes on under the new title.
  */
 export function groupPages(
@@ -179,18 +180,28 @@ export function groupPages(
       const group = groups.get(key);
       const version = { code, closed, messageId: id };
       if (!group) groups.set(key, { key, kind, title, versions: [version] });
-      else if (!group.versions.some((v) => v.code === code)) {
+      // The newest once more is no version; an older one is: the user went back to it.
+      else if (group.versions.at(-1)!.code !== code) {
         group.title = title;
         group.versions.push(version);
       }
     }
     for (const { id: editId, key, code, messageId } of editsAt.get(i) ?? []) {
-      const group = groups.get(key);
+      // The key comes from a browser that may have had only the end of a long chat, where a
+      // page renamed before goes by its later name. The answer it was made from is certain.
+      const known = [groups.get(key), groups.get(renamed.get(key) ?? key)];
+      const holds = (g?: PageGroup) => g?.versions.some((v) => v.messageId === messageId);
+      const holders = [...groups.values()].filter(holds);
+      const group =
+        known.find(holds) ??
+        (holders.length === 1 ? holders[0] : undefined) ??
+        known[0] ??
+        known[1];
       if (!group) continue;
-      group.title = titleOf(code);
+      group.title = pageTitle(code);
       group.versions.push({ code, closed: true, messageId, editId });
       const own = pageKey(group);
-      if (own !== key && !groups.has(own)) renamed.set(own, key);
+      if (own !== group.key && !groups.has(own)) renamed.set(own, group.key);
     }
   });
   return [...groups.values()];

@@ -34,7 +34,9 @@ export const pluginKey = (id: string) => [...pluginsKey, 'one', id] as const;
 
 export const pageEditsKey = (conversationId: string) => ['page-edits', conversationId] as const;
 
-export const pageDraftsKey = (conversationId: string) => ['page-drafts', conversationId] as const;
+export const pageDraftsPrefix = ['page-drafts'] as const;
+export const pageDraftsKey = (conversationId: string) =>
+  [...pageDraftsPrefix, conversationId] as const;
 
 /** The sent files of the account. */
 export const storedFilesKey = ['stored-files'] as const;
