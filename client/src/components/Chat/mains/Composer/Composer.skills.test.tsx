@@ -53,6 +53,7 @@ function setup(props: Partial<ComponentProps<typeof Composer>> = {}) {
           streaming={false}
           disabled={false}
           belowSlot={null}
+          web={{ on: false, blocked: null, onChange: vi.fn() }}
           menuItems={[]}
           {...props}
           {...more}

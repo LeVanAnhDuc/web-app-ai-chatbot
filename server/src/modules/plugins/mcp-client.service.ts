@@ -34,6 +34,9 @@ export interface McpTarget {
   token?: (rejected?: string) => Promise<string>;
   /** Without a token: a 401 is NEEDS_AUTH, not a server that is no app. */
   mayNeedLogin?: true;
+  headers?: Record<string, string>;
+  /** Characters of a result that are kept, RESULT_MAX by default. */
+  resultMax?: number;
 }
 
 /** What an app offers; `isCut` when it had more pages than are read. */
@@ -134,7 +137,7 @@ export class McpClientService {
       if (result.isError) {
         throw new PluginCallError('APP_ERROR', cut(text, APP_ERROR_MAX));
       }
-      return cutWithNote(text, RESULT_MAX);
+      return cutWithNote(text, target.resultMax ?? RESULT_MAX);
     };
     return this.withClient(target, signal, use, onSent);
   }
@@ -173,7 +176,9 @@ export class McpClientService {
             type: 'http',
             url: target.url,
             fetch: once.fetch,
-            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+            headers: token
+              ? { ...target.headers, Authorization: `Bearer ${token}` }
+              : target.headers,
           },
           initializationOptions: { signal },
           maxRetries: 0,

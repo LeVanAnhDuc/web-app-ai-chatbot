@@ -182,6 +182,11 @@ export interface ChatRequestBody {
   continues?: boolean;
   /** Let another model answer when this one fails before it wrote anything (FR-34). */
   fallback?: boolean;
+  /**
+   * Whether the AI may search the web (FR-35). It is stored in the conversation, which decides
+   * when this is left out, and always for approvals and `continues`.
+   */
+  webSearch?: boolean;
 }
 
 /** `POST /chat/approvals`: what the user decided about every call that waits in one answer. */

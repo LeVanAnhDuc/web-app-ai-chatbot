@@ -1,0 +1,1 @@
+ALTER TABLE "Conversation" ADD COLUMN "webSearch" BOOLEAN NOT NULL DEFAULT false;

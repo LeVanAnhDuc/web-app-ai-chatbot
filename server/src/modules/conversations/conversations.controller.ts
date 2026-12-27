@@ -76,6 +76,7 @@ export class ConversationsController {
       aroundFound?: boolean;
       project: ProjectRef | null;
       pluginsOff: string[];
+      webSearch: boolean;
     }
   > {
     if (!UUID.test(id)) throw notFound();
@@ -84,8 +85,11 @@ export class ConversationsController {
       : await this.conversations.loadPage(userId, id, { limit: MESSAGES_PAGE });
     const project = loaded && (await this.conversations.projectOf(id));
     if (!loaded || project === undefined) throw notFound();
-    const pluginsOff = await this.conversations.pluginsOff(id);
-    return { ...loaded, project, pluginsOff };
+    const [pluginsOff, webSearch] = await Promise.all([
+      this.conversations.pluginsOff(id),
+      this.conversations.webSearchOf(userId, id),
+    ]);
+    return { ...loaded, project, pluginsOff, webSearch };
   }
 
   @Get(':id/messages')

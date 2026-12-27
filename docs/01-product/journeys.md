@@ -49,7 +49,8 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 1. Thấy lời chào và vài gợi ý; bấm một gợi ý hoặc tự gõ câu hỏi rồi gửi.
 2. Câu trả lời chạy dần ra; có thể bấm dừng giữa chừng.
 3. Chọn một model khác ở ô chọn model, hỏi tiếp — câu trả lời mới ghi tên model đã viết nó.
-4. Không ưng một câu trả lời → bấm tạo lại.
+4. Cần chuyện mới → bật "Tìm web", câu trả lời có mục nguồn bên dưới.
+5. Không ưng một câu trả lời → bấm tạo lại.
 
 **Kết quả mong đợi:** Thấy câu trả lời ngay khi model bắt đầu viết; mỗi câu trả lời ghi rõ model nào viết; cuộc chat được lưu.
 
@@ -60,7 +61,7 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Bấm gửi hai lần → chỉ gửi một tin.
 - Bấm dừng → phần đã nhận được giữ và lưu.
 
-**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17 · FR-34
+**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17 · FR-34 · FR-35
 
 ---
 

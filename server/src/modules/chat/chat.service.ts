@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { convertToModelMessages } from 'ai';
-import type { ModelMessage } from 'ai';
+import type { ModelMessage, ToolSet } from 'ai';
 import type { Response } from 'express';
 import {
   answerVersion,
@@ -26,6 +26,7 @@ import { ProjectsService } from '../projects/projects.service.js';
 import { SkillsService } from '../skills/skills.service.js';
 import { UsageService } from '../usage/usage.service.js';
 import { UsersService } from '../users/users.service.js';
+import { WebToolsService } from '../web/web-tools.service.js';
 import { hasTools } from './answer-parts.js';
 import { DEFAULT_TIMEOUTS } from './answer-stream.js';
 import type { ChatTimeouts, ModelCall } from './answer-stream.js';
@@ -52,8 +53,15 @@ type TurnBody = TurnRequestDto &
       | 'answerId'
       | 'answerVersion'
       | 'continues'
+      | 'webSearch'
     >
   >;
+
+/** The tools of a turn: those of the apps, and those for the web. */
+export interface GivenTools {
+  apps?: TurnTools;
+  web?: ToolSet;
+}
 
 /** How much of the conversation a model is given. */
 export type ContextLimits = Pick<
@@ -78,6 +86,13 @@ function isConversationGone(err: unknown): boolean {
   return code === 'P2003' || code === 'P2025';
 }
 
+/** The app is in Vietnamese only (NFR-I18N-01), and so is its day. */
+const today = () =>
+  new Date().toLocaleDateString('en-GB', {
+    dateStyle: 'full',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  });
+
 @Injectable()
 export class ChatService {
   private readonly lock = new ConversationLock();
@@ -91,6 +106,7 @@ export class ChatService {
     private readonly usage: UsageService,
     private readonly plugins: PluginsService,
     private readonly pluginTools: PluginToolsService,
+    private readonly web: WebToolsService,
     private readonly answers: AnswerService,
     private readonly failed: FailedModels,
   ) {}
@@ -129,10 +145,20 @@ export class ChatService {
           // Whatever ran for the old answer may be asked for again.
           { askForWrites: body.trigger === 'regenerate-message' },
         );
+    // Going on is with what the answer was begun with.
+    const wanted = body.continues ? undefined : body.webSearch;
+    const web = config.chatOnly
+      ? undefined
+      : await this.webFor(userId, body.conversationId, wanted);
     // Going on is with what the model did; another one starts from the question.
     const standIns =
       body.fallback && !body.continues
-        ? await this.standInsFor(userId, config, apps, startedAt)
+        ? await this.standInsFor(
+            userId,
+            config,
+            apps !== undefined || web !== undefined,
+            startedAt,
+          )
         : [];
     await this.runTurn(
       userId,
@@ -156,20 +182,31 @@ export class ChatService {
           userId,
           startedAt,
         }),
-      apps,
+      { apps, web },
     );
+  }
+
+  /** The web tools, when the user wants them: as asked for, or else as stored. */
+  async webFor(
+    userId: string,
+    conversationId: string,
+    wanted?: boolean,
+  ): Promise<ToolSet | undefined> {
+    const on =
+      wanted ?? (await this.conversations.webSearchOf(userId, conversationId));
+    return on ? this.web.toolsFor(conversationId) : undefined;
   }
 
   /** The models that may answer when `chosen` fails. */
   private async standInsFor(
     userId: string,
     chosen: ModelConfig,
-    apps: TurnTools | undefined,
+    withTools: boolean,
     now: Date,
   ) {
     const able = this.catalog.available().flatMap(({ id }) => {
       const found = this.catalog.resolve(id);
-      return found && !(apps && found.config.chatOnly) ? [found] : [];
+      return found && !(withTools && found.config.chatOnly) ? [found] : [];
     });
     const usedUp = await this.usage.usedUp(
       userId,
@@ -213,14 +250,14 @@ export class ChatService {
   /**
    * Everything around the answer, the same for one model and for two: stores the
    * question, takes the lock and gathers what the models are given. `answer` runs
-   * inside the lock and may release it early. `apps` is what the turn may use.
+   * inside the lock and may release it early. `tools` is what the turn may use.
    */
   async runTurn(
     userId: string,
     body: TurnBody,
     limits: ContextLimits,
     answer: (turn: OpenTurn) => Promise<void>,
-    apps?: TurnTools,
+    tools: GivenTools = {},
   ): Promise<void> {
     const id = body.conversationId;
     const regenerate = body.trigger === 'regenerate-message';
@@ -265,10 +302,13 @@ export class ChatService {
         await this.saveUserTurn(id, turn);
       }
 
+      if (body.webSearch !== undefined && !body.continues) {
+        await this.conversations.setWebSearch(id, body.webSearch);
+      }
       const given = await this.gather(userId, id, limits, {
         without: old.answerId ?? old.replaceId,
         sent: turn !== undefined,
-        apps,
+        ...tools,
       });
       await answer({
         ...given,
@@ -320,9 +360,9 @@ export class ChatService {
     userId: string,
     conversationId: string,
     limits: ContextLimits,
-    opts: { without?: string; sent: boolean; apps?: TurnTools },
+    opts: { without?: string; sent: boolean } & GivenTools,
   ): Promise<Pick<ModelCall, 'messages' | 'instructions' | 'tools'>> {
-    const { without, sent, apps } = opts;
+    const { without, sent, apps, web } = opts;
     return {
       messages: await this.messagesFor(conversationId, limits, without),
       instructions: await this.instructionsFor(
@@ -330,8 +370,9 @@ export class ChatService {
         conversationId,
         sent,
         apps?.names,
+        web !== undefined,
       ),
-      ...(apps && { tools: apps.tools }),
+      ...((apps || web) && { tools: { ...apps?.tools, ...web } }),
     };
   }
 
@@ -365,6 +406,7 @@ export class ChatService {
     conversationId: string,
     sent: boolean,
     apps: string[] | undefined,
+    web: boolean,
   ): Promise<string | undefined> {
     const ref = await this.conversations.projectOf(conversationId);
     const project = ref && (await this.projects.loadForPrompt(ref.id));
@@ -382,6 +424,7 @@ export class ChatService {
       project: project ?? undefined,
       skill: await this.conversations.lastUserSkill(conversationId),
       apps,
+      web: web ? { today: today() } : undefined,
     });
   }
 

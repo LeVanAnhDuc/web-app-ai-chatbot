@@ -92,6 +92,8 @@ export class ChatApprovalService {
       },
     );
 
+    const web = await this.chat.webFor(userId, conversationId);
+
     const release = this.lock(conversationId);
     try {
       // Again, now that nobody else can change it.
@@ -102,6 +104,7 @@ export class ChatApprovalService {
         without: body.messageId,
         sent: false,
         apps,
+        web,
       });
       const claimed = await this.conversations.claimWaiting(
         conversationId,

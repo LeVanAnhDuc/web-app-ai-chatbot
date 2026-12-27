@@ -13,6 +13,8 @@ export interface StoredConversation extends MessagePage {
   aroundFound?: boolean;
   /** Ids of the apps switched off in it. */
   pluginsOff?: string[];
+  /** Whether the AI may search the web in it. */
+  webSearch?: boolean;
 }
 
 /** The conversations outside every project, or those of one. */

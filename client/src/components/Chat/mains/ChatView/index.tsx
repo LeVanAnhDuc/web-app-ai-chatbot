@@ -77,6 +77,8 @@ export interface ChatViewProps {
   project?: { id: string; name: string; defaultModelId: string | null } | null;
   /** Ids of the apps switched off in this conversation; none for a new one. */
   initialPluginsOff?: string[];
+  /** Whether the AI may search the web in it (FR-35). */
+  initialWebSearch?: boolean;
   /** The page around the composer until the first message, instead of the greeting. */
   home?: { above: ReactNode; below: ReactNode };
   /** Hook for part 3 (history list). Called when a message is sent. */
@@ -101,6 +103,7 @@ export function ChatView({
   isNew,
   project = null,
   initialPluginsOff = [],
+  initialWebSearch = false,
   home,
   onConversationActivity,
   onStreamEnd,
@@ -131,6 +134,9 @@ export function ChatView({
     : globalModel;
   const selectModel = project ? setPickedId : selectGlobalModel;
   const [fallback, setFallback] = useFallbackChoice();
+  const [webSearch, setWebSearch] = useState(initialWebSearch);
+  // Switched here: the next message carries it, and what is stored is older.
+  const webChosen = useRef(false);
   const [title, setTitle] = useConversationTitle(id, initialTitle);
   const [stopped, setStopped] = useState(false);
   const [failedModelId, setFailedModelId] = useState<string | null>(null);
@@ -147,7 +153,10 @@ export function ChatView({
   // useChat). Only effects and event handlers write to it.
   const [live] = useState(() => new LiveState(isNew, project !== null));
   useEffect(() => {
-    live.sync(selected?.id ?? '', fallback, { onConversationActivity, onStreamEnd });
+    live.sync(
+      { modelId: selected?.id ?? '', fallback, webSearch },
+      { onConversationActivity, onStreamEnd },
+    );
   });
 
   // The sent message being edited, and the text and skill its box opens on.
@@ -200,6 +209,7 @@ export function ChatView({
     const mark = apps.mark();
     const page = await getMessages(id, around);
     if (page.pluginsOff) apps.sync(page.pluginsOff, mark);
+    if (page.webSearch !== undefined && !webChosen.current) setWebSearch(page.webSearch);
     return page;
   }
   const readAgain = useEffectEvent(readStored);
@@ -222,6 +232,7 @@ export function ChatView({
         return modelId;
       },
       getFallback: () => live.fallback,
+      getWebSearch: () => live.webSearch,
       isNew: () => live.isNew,
       projectId: project?.id,
       getPluginsOff: apps.offForNewChat,
@@ -1122,6 +1133,18 @@ export function ChatView({
                   : null
             }
             belowSlot={picker}
+            web={{
+              on: webSearch,
+              blocked: comparing
+                ? t('web.notWhileComparing')
+                : chatOnly
+                  ? t('web.notWithModel', { model: selected.label })
+                  : null,
+              onChange: (on) => {
+                webChosen.current = true;
+                setWebSearch(on);
+              },
+            }}
             menuItems={[
               {
                 id: 'compare',
