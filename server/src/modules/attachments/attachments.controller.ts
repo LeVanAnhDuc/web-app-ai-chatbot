@@ -12,7 +12,11 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ATTACHMENT_BYTES_MAX } from '@ai-chatbot/shared';
-import type { AttachmentInfo } from '@ai-chatbot/shared';
+import type {
+  AttachmentInfo,
+  FileVersion,
+  FileVersions,
+} from '@ai-chatbot/shared';
 import {
   ApiException,
   notFound,
@@ -48,6 +52,45 @@ export class AttachmentsController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AttachmentInfo> {
+    return this.oneOfFew(userId, req, res, (body, signal) =>
+      this.attachments.create(userId, nameOf(req), body, signal),
+    );
+  }
+
+  /** What the user made of a Word or Excel file: `id` is the version it was made from. */
+  @Post(':id/versions')
+  @UseGuards(UserThrottlerGuard)
+  @Throttle({ auth: { limit: 40, ttl: 60_000 } })
+  async saveVersion(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<FileVersion> {
+    if (!isUuid(id)) throw notFound();
+    return this.oneOfFew(userId, req, res, (body, signal) =>
+      this.attachments.saveEdited(userId, id, body, signal),
+    );
+  }
+
+  @Get(':id/versions')
+  async versions(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+  ): Promise<FileVersions> {
+    const found = isUuid(id)
+      ? await this.attachments.versions(userId, id)
+      : null;
+    if (!found) throw notFound();
+    return found;
+  }
+
+  private async oneOfFew<T>(
+    userId: string,
+    req: Request,
+    res: Response,
+    use: (body: Buffer, signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
     const now = this.uploading.get(userId) ?? 0;
     if (now >= UPLOADS_AT_ONCE) {
       throw new ApiException(429, { code: 'RATE_LIMITED' });
@@ -56,9 +99,7 @@ export class AttachmentsController {
     const gone = new AbortController();
     res.once('close', () => gone.abort());
     try {
-      const name = nameOf(req);
-      const body = await bodyOf(req);
-      return await this.attachments.create(userId, name, body, gone.signal);
+      return await use(await bodyOf(req), gone.signal);
     } finally {
       const left = this.uploading.get(userId)! - 1;
       if (left > 0) this.uploading.set(userId, left);

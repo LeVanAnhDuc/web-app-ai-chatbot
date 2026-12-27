@@ -11,6 +11,7 @@ import {
 } from '@ai-chatbot/shared';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import type { FilePart } from '../attachments/attachments.service.js';
+import { OfficeToolsService } from '../attachments/office-tools.service.js';
 import { REFERENCE_CHARS_DEFAULT } from '../ai/models.config.js';
 import type { ModelConfig } from '../ai/models.config.js';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
@@ -60,10 +61,11 @@ type TurnBody = TurnRequestDto &
     >
   >;
 
-/** The tools of a turn: those of the apps, and those for the web. */
+/** The tools of a turn: those of the apps, for the web, and for Word and Excel files. */
 export interface GivenTools {
   apps?: TurnTools;
   web?: ToolSet;
+  office?: ToolSet;
 }
 
 /** How much of the conversation a model is given. */
@@ -112,6 +114,7 @@ export class ChatService {
     private readonly pluginTools: PluginToolsService,
     private readonly web: WebToolsService,
     private readonly attachments: AttachmentsService,
+    readonly office: OfficeToolsService,
     private readonly answers: AnswerService,
     private readonly failed: FailedModels,
   ) {}
@@ -156,6 +159,14 @@ export class ChatService {
     const web = config.chatOnly
       ? undefined
       : await this.webFor(userId, body.conversationId, wanted);
+    const office = config.chatOnly
+      ? undefined
+      : await this.office.forTurn(
+          userId,
+          body.conversationId,
+          body.message && messageText(body.message),
+          body.attachments,
+        );
     // Going on is with what the model did; another one starts from the question.
     const standIns =
       body.fallback && !body.continues
@@ -163,7 +174,7 @@ export class ChatService {
             userId,
             config,
             {
-              tools: apps !== undefined || web !== undefined,
+              tools: [apps, web, office].some((t) => t !== undefined),
               images: hasImage,
             },
             startedAt,
@@ -191,7 +202,7 @@ export class ChatService {
           userId,
           startedAt,
         }),
-      { apps, web },
+      { apps, web, office },
     );
   }
 
@@ -404,7 +415,7 @@ export class ChatService {
     limits: ContextLimits,
     opts: { without?: string; sent: boolean } & GivenTools,
   ): Promise<Pick<ModelCall, 'messages' | 'instructions' | 'tools'>> {
-    const { without, sent, apps, web } = opts;
+    const { without, sent, apps, web, office } = opts;
     return {
       messages: await this.messagesFor(conversationId, limits, without),
       instructions: await this.instructionsFor(
@@ -413,8 +424,11 @@ export class ChatService {
         sent,
         apps?.names,
         web !== undefined,
+        office !== undefined,
       ),
-      ...((apps || web) && { tools: { ...apps?.tools, ...web } }),
+      ...((apps || web || office) && {
+        tools: { ...apps?.tools, ...web, ...office },
+      }),
     };
   }
 
@@ -432,7 +446,7 @@ export class ChatService {
       await this.pageEdits.list(conversationId),
     );
     const context = buildContext(
-      await this.attachments.withTexts(history),
+      await this.attachments.withTexts(history, conversationId),
       limits.contextChars,
       limits.referenceChars ?? REFERENCE_CHARS_DEFAULT,
     );
@@ -461,6 +475,7 @@ export class ChatService {
     sent: boolean,
     apps: string[] | undefined,
     web: boolean,
+    office: boolean,
   ): Promise<string | undefined> {
     const ref = await this.conversations.projectOf(conversationId);
     const project = ref && (await this.projects.loadForPrompt(ref.id));
@@ -479,6 +494,7 @@ export class ChatService {
       skill: await this.conversations.lastUserSkill(conversationId),
       apps,
       web: web ? { today: today() } : undefined,
+      office,
     });
   }
 

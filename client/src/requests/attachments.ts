@@ -1,4 +1,10 @@
-import { LIST_DEFAULT, type AttachmentInfo, type StoredFilePage } from '@ai-chatbot/shared';
+import {
+  LIST_DEFAULT,
+  type AttachmentInfo,
+  type FileVersion,
+  type FileVersions,
+  type StoredFilePage,
+} from '@ai-chatbot/shared';
 import { API_URL, ApiError, apiFetch } from '@/libs/api';
 import { fetchWithRefresh } from '@/libs/chatTransport';
 
@@ -34,6 +40,17 @@ export async function getFileContent(id: string): Promise<Blob> {
 
 export const getFileText = async (id: string): Promise<string> =>
   (await apiFetch<{ text: string }>(`${pathOf(id)}/text`)).text;
+
+export const getFileVersions = (id: string): Promise<FileVersions> =>
+  apiFetch(`${pathOf(id)}/versions`);
+
+/** Stores `file` as the version after `baseId`, which has to be the newest. */
+export const saveFileVersion = (baseId: string, file: Blob): Promise<FileVersion> =>
+  apiFetch(`${pathOf(baseId)}/versions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
 
 /** The files the account has sent, newest first. */
 export function getStoredFiles(cursor: string | null): Promise<StoredFilePage> {

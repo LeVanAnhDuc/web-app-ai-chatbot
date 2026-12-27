@@ -1,4 +1,5 @@
 import ssf from 'ssf';
+import { moveFormula } from './formula';
 import {
   attr,
   child,
@@ -16,9 +17,11 @@ export interface Cell {
   /** As Excel shows it. */
   text: string;
   value: string | number | boolean;
-  /** Without the "=". Of a formula that is shared with other cells only the first has it. */
+  /** Without the "=". */
   formula?: string;
   bold?: true;
+  /** The file has no result of the formula, and it was not worked out here. */
+  unknown?: true;
 }
 
 export interface Row {
@@ -87,20 +90,20 @@ export function unescapeXml(text: string): string {
 }
 
 /** Excel writes control characters as `_x000D_`. */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   unescapeXml(text)
     .replace(/_x([\da-f]{4})_/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\r\n?/g, '\n');
 
 // Sheets can hold millions of cells: they are read by these patterns, never as a tree.
-const P = '(?:\\w+:)?';
+export const P = '(?:\\w+:)?';
 const SI = new RegExp(`<${P}si(?:\\s[^>]*)?(?:/>|>([^]*?)</${P}si>)`, 'g');
 const PHONETIC = new RegExp(`<${P}rPh[\\s>][^]*?</${P}rPh>`, 'g');
 const T = new RegExp(`<${P}t(?:\\s[^>]*)?>([^<]*)</${P}t>`, 'g');
 export const ROW = new RegExp(`<${P}row(\\s[^>]*?)?(?:/>|>([^]*?)</${P}row>)`, 'g');
 export const CELL = new RegExp(`<${P}c(\\s[^>]*?)?(?:/>|>([^]*?)</${P}c>)`, 'g');
 const V = new RegExp(`<${P}v(?:\\s[^>]*)?>([^<]*)</${P}v>`);
-const F = new RegExp(`<${P}f(?:\\s[^>]*)?>([^<]*)</${P}f>`);
+const F = new RegExp(`<${P}f(\\s[^>]*?)?(?:/>|>([^<]*)</${P}f>)`);
 
 /** An attribute in the text of a tag. */
 export const attribute = (tag: string | undefined, name: string): string | undefined => {
@@ -108,10 +111,10 @@ export const attribute = (tag: string | undefined, name: string): string | undef
   return found === undefined ? undefined : unescapeXml(found);
 };
 
-const texts = (xml: string) =>
+export const texts = (xml: string) =>
   plain(Array.from(xml.replace(PHONETIC, '').matchAll(T), (m) => m[1]).join(''));
 
-interface Look {
+export interface Look {
   format: string | number;
   bold: boolean;
 }
@@ -148,8 +151,40 @@ function show(value: number, format: string | number, date1904: boolean): string
   }
 }
 
-/** Opens an Excel file. Its sheets are read one by one, when they are asked for. */
-export function readExcel(parts: Parts): Workbook {
+/** The first cell of a formula that several cells share, by the number of the group. */
+export type SharedFormulas = Map<string, { formula: string; row: number; col: number }>;
+
+/** The formula of a cell in full; `tag`: what its element says about it. */
+export function formulaOf(
+  inner: string,
+  row: number,
+  col: number,
+  shared: SharedFormulas,
+): { formula: string; tag: string } | null {
+  const [found, tag = '', text = ''] = F.exec(inner) ?? [];
+  if (!found) return null;
+  const formula = plain(text);
+  const group = attribute(tag, 't') === 'shared' ? attribute(tag, 'si') : undefined;
+  if (group === undefined) return formula ? { formula, tag } : null;
+  if (formula) {
+    shared.set(group, { formula, row, col });
+    return { formula, tag: '' };
+  }
+  const first = shared.get(group);
+  if (!first) return null;
+  return { formula: moveFormula(first.formula, row - first.row, col - first.col), tag: '' };
+}
+
+/** What all sheets of a workbook share. */
+export interface OpenBook {
+  sheets: SheetInfo[];
+  sharedText(index: number): string;
+  look(style: number): Look | undefined;
+  show(value: number, look: Look | undefined): string;
+  date1904: boolean;
+}
+
+export function openBook(parts: Parts): OpenBook {
   const book = xmlPart(parts, EXCEL_MAIN)?.documentElement;
   if (!book) throw new OfficeError('no workbook');
   const targets = relations(parts, EXCEL_MAIN);
@@ -183,13 +218,41 @@ export function readExcel(parts: Parts): Workbook {
     return shared[index] ?? '';
   };
 
-  function readCell(tag: string | undefined, inner: string, col: number): Cell | null {
-    const look = (looks ??= readLooks(parts, byName('styles.xml')))[
-      Number(attribute(tag, 's') ?? 0)
-    ];
+  return {
+    sheets,
+    sharedText,
+    look: (style) => (looks ??= readLooks(parts, byName('styles.xml')))[style],
+    show: (value, look) => show(value, look?.format ?? 0, date1904),
+    date1904,
+  };
+}
+
+export function readWidths(xml: string, colCount: number): Map<number, number> {
+  const widths = new Map<number, number>();
+  for (const [tag] of xml.matchAll(new RegExp(`<${P}col\\s[^>]*>`, 'g'))) {
+    const from = Number(attribute(tag, 'min')) - 1;
+    const to = Math.min(Number(attribute(tag, 'max')), colCount);
+    const width = Number(attribute(tag, 'width'));
+    for (let col = from; col < to && width >= 0; col++) widths.set(col, width);
+  }
+  return widths;
+}
+
+/** Opens an Excel file. Its sheets are read one by one, when they are asked for. */
+export function readExcel(parts: Parts): Workbook {
+  const { sheets, sharedText, look: lookOf, show: shown } = openBook(parts);
+
+  function readCell(
+    tag: string | undefined,
+    inner: string,
+    row: number,
+    col: number,
+    shared: SharedFormulas,
+  ): Cell | null {
+    const look = lookOf(Number(attribute(tag, 's') ?? 0));
     const type = attribute(tag, 't') ?? 'n';
     const raw = V.exec(inner)?.[1];
-    const formula = F.exec(inner)?.[1];
+    const formula = formulaOf(inner, row, col, shared)?.formula;
     let value: Cell['value'];
     let text: string;
     if (type === 'inlineStr') text = value = texts(inner);
@@ -202,14 +265,15 @@ export function readExcel(parts: Parts): Workbook {
       text = value ? 'TRUE' : 'FALSE';
     } else if (type === 'n') {
       value = Number(raw);
-      text = Number.isFinite(value) ? show(value, look?.format ?? 0, date1904) : raw;
+      text = Number.isFinite(value) ? shown(value, look) : raw;
     } else text = value = plain(raw);
     if (text === '' && !formula) return null;
     return {
       col,
       text,
       value,
-      ...(formula && { formula: plain(formula) }),
+      ...(formula && { formula }),
+      ...(formula && raw === undefined && { unknown: true as const }),
       ...(look?.bold && { bold: true as const }),
     };
   }
@@ -219,6 +283,7 @@ export function readExcel(parts: Parts): Workbook {
     read({ path }, { rows: rowsMax = ROWS_MAX, cols: colsMax = COLS_MAX } = {}) {
       const xml = partText(parts, path) ?? '';
       const rows: Row[] = [];
+      const shared: SharedFormulas = new Map();
       let next = 0;
       let rowCount = 0;
       let colCount = 0;
@@ -237,7 +302,7 @@ export function readExcel(parts: Parts): Workbook {
             cut = true;
             continue;
           }
-          const cell = readCell(cellTag, cellInner, col);
+          const cell = readCell(cellTag, cellInner, row, col, shared);
           if (!cell) continue;
           cells.push(cell);
           colCount = Math.max(colCount, col + 1);
@@ -248,16 +313,32 @@ export function readExcel(parts: Parts): Workbook {
         }
         if (row >= rowsMax && cut) break;
       }
-      const widths = new Map<number, number>();
-      for (const [tag] of xml.matchAll(new RegExp(`<${P}col\\s[^>]*>`, 'g'))) {
-        const from = Number(attribute(tag, 'min')) - 1;
-        const to = Math.min(Number(attribute(tag, 'max')), colCount);
-        const width = Number(attribute(tag, 'width'));
-        for (let col = from; col < to && width >= 0; col++) widths.set(col, width);
-      }
+      const widths = readWidths(xml, colCount);
       return { rows, rowCount, colCount, widths, cut };
     },
   };
+}
+/** Up to here every column has its name, empty ones too. */
+const WIDE = 100;
+
+function rowsText({ rows, colCount }: Sheet, maxChars: number): string {
+  // One value far to the right would else fill the text with the names of empty columns.
+  const isWide = colCount > WIDE;
+  const used = isWide
+    ? [...new Set(rows.flatMap(({ cells }) => cells.map(({ col }) => col)))].sort((a, b) => a - b)
+    : Array.from({ length: colCount }, (_, i) => i);
+  const placeOf = new Map(used.map((col, i) => [col, i]));
+  let out = `\t${used.map(columnName).join('\t')}\n`;
+  for (const { row, cells } of rows) {
+    const line: string[] = Array.from({ length: placeOf.get(cells.at(-1)!.col)! + 1 }, () => '');
+    for (const { col, text, formula, unknown } of cells) {
+      const shown = unknown ? '?' : text.replace(/[\t\n]+/g, ' ');
+      line[placeOf.get(col)!] = formula ? `${shown} {=${formula}}` : shown;
+    }
+    out += `${row + 1}\t${line.join('\t')}\n`;
+    if (out.length > maxChars) break;
+  }
+  return out;
 }
 
 /** An Excel file as text, for an AI: each row with its number, each formula beside its result. */
@@ -271,17 +352,28 @@ export function excelText(parts: Parts, maxChars: number): string {
     const { rows, rowCount, colCount } = sheet;
     const size = rows.length ? `A1:${columnName(colCount - 1)}${rowCount}` : 'empty';
     out += `${out ? '\n' : ''}## Sheet ${JSON.stringify(info.name)} (${size}${info.hidden ? ', hidden' : ''}${info.drawings ? ', has charts or pictures that are not shown here' : ''})\n`;
-    if (rows.length === 0) continue;
-    out += `\t${Array.from({ length: colCount }, (_, i) => columnName(i)).join('\t')}\n`;
-    for (const { row, cells } of rows) {
-      const line: string[] = Array.from({ length: cells.at(-1)!.col + 1 }, () => '');
-      for (const { col, text, formula } of cells) {
-        const shown = text.replace(/[\t\n]+/g, ' ');
-        line[col] = formula ? `${shown} {=${formula}}` : shown;
-      }
-      out += `${row + 1}\t${line.join('\t')}\n`;
-      if (out.length > maxChars) break;
-    }
+    if (rows.length > 0) out += rowsText(sheet, maxChars - out.length);
   }
   return out;
 }
+
+/** One sheet from row `from` on, for an AI that looks for more; null when there is none such. */
+export function sheetText(
+  parts: Parts,
+  name: string | undefined,
+  from: number,
+  maxChars: number,
+): string | null {
+  const book = readExcel(parts);
+  const info = name ? book.sheets.find((s) => sameSheet(s.name, name)) : book.sheets[0];
+  if (!info) return null;
+  const sheet = book.read(info);
+  const rows = sheet.rows.filter(({ row }) => row + 1 >= from);
+  const text = rowsText({ ...sheet, rows }, maxChars);
+  const last = Number(/(\d+)\t[^\n]*\n$/.exec(text)?.[1] ?? 0);
+  const more = last > 0 && last < sheet.rowCount ? `[read on from row ${last + 1}]` : '';
+  return `${text}[the sheet has ${sheet.rowCount} rows]${more}`;
+}
+
+export const sameSheet = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();

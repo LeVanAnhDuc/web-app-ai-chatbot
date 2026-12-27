@@ -145,7 +145,7 @@ function Row({ file, onDelete }: { file: StoredFile; onDelete(from: HTMLElement)
         </button>
       </FileViewer>
       <Link
-        href={`/c/${conversation.id}?m=${encodeURIComponent(messageId)}`}
+        href={`/c/${conversation.id}${messageId === null ? '' : `?m=${encodeURIComponent(messageId)}`}`}
         aria-label={t('openChat', { title: conversation.title })}
         className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-ring flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md px-3 text-sm transition-colors duration-150 focus-visible:outline-2 min-[700px]:w-[280px] min-[700px]:justify-start"
       >
@@ -191,7 +191,10 @@ function DeleteDialog({ file, onClose }: { file: StoredFile; onClose(): void }) 
     <AlertDialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <AlertDialogContent>
         <AlertDialogTitle>{t('deleteTitle')}</AlertDialogTitle>
-        <AlertDialogDescription>{t('deleteBody', { name: file.name })}</AlertDialogDescription>
+        <AlertDialogDescription>
+          {t('deleteBody', { name: file.name })}
+          {/\.(docx|xlsx)$/i.test(file.name) && ` ${t('deleteVersions')}`}
+        </AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{t('keep')}</AlertDialogCancel>
           <AlertDialogAction

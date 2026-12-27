@@ -40,6 +40,7 @@
 | [ADR-0030](0030-page-edits-table.md) | Bản trang người dùng sửa nằm trong bảng riêng, không sửa câu trả lời | 2026-12-27 | accepted |
 | [ADR-0031](0031-keep-originals.md) | Giữ bản gốc của PDF cạnh phần chữ | 2026-12-27 | accepted |
 | [ADR-0032](0032-own-office-reader.md) | Tự đọc file Word và Excel, dùng chung cho server và trình duyệt | 2026-12-27 | accepted |
+| [ADR-0033](0033-file-versions-in-place-edits.md) | Sửa file Word, Excel tại chỗ và giữ mọi phiên bản | 2026-12-27 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`

@@ -1,4 +1,4 @@
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { DOMParser, onErrorStopParsing, type Document, type Element } from '@xmldom/xmldom';
 
 /** What an Office file may unpack to. A small file can hold gigabytes of the same byte. */
@@ -6,6 +6,18 @@ export const OFFICE_LIMITS = { parts: 5_000, bytes: 100 * 1024 * 1024 };
 
 /** The file is broken, or more than the limits. */
 export class OfficeError extends Error {}
+
+export type EditProblem = 'joined' | 'table' | 'sheetName' | 'room' | 'formula';
+
+/** A change that cannot be made. The message is for an AI, `problem` for the user. */
+export class EditError extends OfficeError {
+  constructor(
+    message: string,
+    readonly problem?: EditProblem,
+  ) {
+    super(message);
+  }
+}
 
 /** The parts of an Office file by their path. */
 export type Parts = Record<string, Uint8Array>;
@@ -50,6 +62,12 @@ export function unpack(bytes: Uint8Array): Parts {
   } catch (err) {
     throw err instanceof OfficeError ? err : new OfficeError('not a whole zip file');
   }
+}
+
+/** The parts as one file. What says which types they are goes first, as Office does it. */
+export function pack(parts: Parts): Uint8Array {
+  const { '[Content_Types].xml': types, ...rest } = parts;
+  return zipSync({ ...(types && { '[Content_Types].xml': types }), ...rest }, { level: 6 });
 }
 
 export function partText(parts: Parts, path: string): string | null {

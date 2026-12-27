@@ -2,6 +2,7 @@
 
 import { CheckIcon, CopyIcon, RefreshCwIcon, RotateCcwIcon, ShuffleIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { Fragment } from 'react';
 import { canContinue, hasWrites, type ProviderId } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import type { Approvals } from '../../hooks/useApprovals';
@@ -16,6 +17,8 @@ import { LostConnection } from '../LostConnection';
 import { Markdown } from '../Markdown';
 import { ThinkingDots } from '../ThinkingDots';
 import { stepState, ToolStep } from '../ToolStep';
+import { DocumentCard } from '../DocumentCard';
+import { madeDocuments } from '../../libs/madeDocuments';
 import { webSources } from '../../libs/webSources';
 import { Sources } from '../Sources';
 import { useCopy } from '../../hooks/useCopy';
@@ -111,6 +114,7 @@ export function AssistantMessage({
   const waiting = isLast && !streaming ? waitingCalls(message) : [];
   const waits = waiting.length > 0;
   const lost = firstLost(blocks);
+  const documents = madeDocuments(message);
   // What it did stays done: "Thử lại" goes on after it.
   const goesOn = isLast && status !== undefined && canContinue({ status, parts: message.parts });
   const providerLabel = provider ? tProviders(provider) : null;
@@ -166,7 +170,13 @@ export function AssistantMessage({
             const { plugin, pluginId } = stepInfo(part);
             return <LostConnection key={i} name={plugin ?? t('step.app')} pluginId={pluginId} />;
           }
-          return <ToolStep key={i} part={part} streaming={streaming} />;
+          const made = documents.get(part);
+          return (
+            <Fragment key={i}>
+              <ToolStep part={part} streaming={streaming} />
+              {made && <DocumentCard result={made} />}
+            </Fragment>
+          );
         })}
         {thinking && <ThinkingDots />}
       </div>

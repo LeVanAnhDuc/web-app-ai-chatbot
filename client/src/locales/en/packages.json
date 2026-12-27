@@ -33,5 +33,11 @@
   "Chuyển trang": "Move a page",
   "Chuyển vào thùng rác": "Move to the bin",
   "Tìm trang liên quan trong Notion rồi trả lời kèm nguồn": "Find related Notion pages, then answer with sources",
-  "Tóm tắt cuộc chat thành một trang Notion": "Summarise the chat into a Notion page"
+  "Tóm tắt cuộc chat thành một trang Notion": "Summarise the chat into a Notion page",
+  "Word và Excel": "Word and Excel",
+  "Đọc file": "Read a file",
+  "Sửa file Word": "Edit a Word file",
+  "Sửa file Excel": "Edit an Excel file",
+  "Tạo file Word": "Make a Word file",
+  "Tạo file Excel": "Make an Excel file"
 }

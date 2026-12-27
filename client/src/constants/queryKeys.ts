@@ -38,5 +38,6 @@ export const pageDraftsKey = (conversationId: string) => ['page-drafts', convers
 
 /** The sent files of the account. */
 export const storedFilesKey = ['stored-files'] as const;
+export const fileVersionsKey = (id: string) => ['file-versions', id] as const;
 export const fileTextKey = (id: string) => ['file-text', id] as const;
 export const fileContentKey = (id: string) => ['file-content', id] as const;

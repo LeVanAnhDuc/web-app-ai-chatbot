@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ATTACHMENT_TEXT_MAX } from '@ai-chatbot/shared';
 import { JPEG, PNG } from '../../../test/utils/images.js';
 import { bombPdf, makePdf } from '../../../test/utils/pdf.js';
-import { extractText } from './extract-text.js';
+import { extractText } from './file-jobs.js';
 import { MEDIA_TYPES, readUpload } from './read-upload.js';
 
 function hugePng(): Buffer {

@@ -7,21 +7,52 @@ export interface Run {
   bold?: true;
   italic?: true;
   /** Not text, such as a picture; `text` is empty. */
-  object?: 'image' | 'other';
+  object?: 'image' | 'break' | 'other';
+  /** Of an object: which one of the file it is. */
+  id?: number;
 }
+
+export interface ListMark {
+  ordered: boolean;
+  depth: number;
+  /** What Word writes before it: a bullet, or a number such as "2.1.". */
+  label: string;
+  /** Which list of the file it is in; a new one has none. */
+  id?: string;
+  /** Of a new one: the number that was written before it. */
+  start?: number;
+}
+
+// The `id` of a block, row or cell says which one of the file it was; new ones have none.
+// Those of one file go up in reading order.
 
 export interface Paragraph {
   type: 'paragraph';
+  id?: number;
   /** 0 for plain text, 1 to 6 for a heading. */
   heading: number;
-  /** What Word writes before it: a bullet, or a number such as "2.1.". */
-  list: { ordered: boolean; depth: number; label: string } | null;
+  list: ListMark | null;
   runs: Run[];
+}
+
+export interface TableCell {
+  id?: number;
+  /** Columns it takes, when it is more than one. */
+  span?: number;
+  /** It is the lower part of the cell above it. */
+  joined?: true;
+  blocks: Block[];
+}
+
+export interface TableRow {
+  id?: number;
+  cells: TableCell[];
 }
 
 export interface Table {
   type: 'table';
-  rows: Block[][][];
+  id?: number;
+  rows: TableRow[];
 }
 
 export type Block = Paragraph | Table;
@@ -30,7 +61,7 @@ export const WORD_MAIN = 'word/document.xml';
 
 const BULLET = '•';
 
-interface Style {
+export interface Style {
   heading: number;
   numPr: { id: string | null; level: string | null } | null;
   bold: boolean;
@@ -42,7 +73,7 @@ const headingOf = (level: string | null) => {
   return level !== null && n >= 0 && n < 9 ? Math.min(6, n + 1) : 0;
 };
 
-function numPrOf(props: Element | undefined) {
+export function numPrOf(props: Element | undefined) {
   const numPr = child(props, 'numPr');
   return numPr
     ? { id: attr(child(numPr, 'numId'), 'val'), level: attr(child(numPr, 'ilvl'), 'val') }
@@ -50,7 +81,7 @@ function numPrOf(props: Element | undefined) {
 }
 
 /** What the styles of the file say, with what they take from the one they are based on. */
-function readStyles(doc: Document | null): (id: string | null) => Style {
+export function readStyles(doc: Document | null): (id: string | null) => Style {
   const elements = new Map(
     children(doc?.documentElement, 'style').map((el) => [attr(el, 'styleId'), el]),
   );
@@ -150,21 +181,40 @@ function numbering(doc: Document | null) {
     ]),
   );
   const lists = new Map(
-    children(root, 'num').map((el) => [attr(el, 'numId'), attr(child(el, 'abstractNumId'), 'val')]),
+    children(root, 'num').map((el) => [
+      attr(el, 'numId'),
+      {
+        kind: attr(child(el, 'abstractNumId'), 'val'),
+        /** Levels that start anew with this list. */
+        starts: children(el, 'lvlOverride').flatMap((level) => {
+          const start = attr(child(level, 'startOverride'), 'val');
+          return start === null
+            ? []
+            : [{ depth: Number(attr(level, 'ilvl')), start: Number(start) }];
+        }),
+      },
+    ]),
   );
+  const begun = new Set<string>();
   // Lists of one kind go on counting together.
   const counts = new Map<string, number[]>();
 
-  return (numPr: Style['numPr']): Paragraph['list'] => {
+  return (numPr: Style['numPr']): ListMark | null => {
     // "0" takes the list of the style away.
     if (!numPr?.id || numPr.id === '0') return null;
     const depth = Math.min(8, Math.max(0, Number(numPr.level ?? 0) || 0));
-    const kind = lists.get(numPr.id) ?? null;
+    const list = lists.get(numPr.id);
+    const kind = list?.kind ?? null;
     const levels = abstracts.get(kind);
     const level = levels?.[depth];
-    if (!level || level.format === 'bullet') return { ordered: false, depth, label: BULLET };
+    if (!level || level.format === 'bullet')
+      return { ordered: false, depth, label: BULLET, id: numPr.id };
     if (level.format === 'none') return null;
     const count = counts.get(kind!) ?? [];
+    if (!begun.has(numPr.id)) {
+      begun.add(numPr.id);
+      for (const { depth: at, start } of list?.starts ?? []) if (at >= 0) count[at] = start - 1;
+    }
     count[depth] = (count[depth] ?? level.start - 1) + 1;
     count.length = depth + 1;
     counts.set(kind!, count);
@@ -172,7 +222,31 @@ function numbering(doc: Document | null) {
       const at = Number(digit) - 1;
       return numberAs(levels[at]?.format ?? null, count[at] ?? levels[at]?.start ?? 1);
     });
-    return { ordered: true, depth, label };
+    return { ordered: true, depth, label, id: numPr.id };
+  };
+}
+
+/**
+ * The labels of the paragraphs of a document in order, null for those in no list: as Word
+ * will count them after a change.
+ */
+export function listLabels(parts: Parts): (lists: (ListMark | null)[]) => (string | null)[] {
+  const doc = xmlPart(parts, 'word/numbering.xml');
+  return (lists) => {
+    const count = numbering(doc);
+    let fresh: number[] = [];
+    return lists.map((list) => {
+      if (!list) {
+        fresh = [];
+        return null;
+      }
+      const { id, ordered, depth } = list;
+      if (id !== undefined) return count({ id, level: String(depth) })?.label ?? null;
+      if (!ordered) return BULLET;
+      fresh.length = depth + 1;
+      fresh[depth] = (fresh[depth] ?? 0) + 1;
+      return `${fresh[depth]}.`;
+    });
   };
 }
 
@@ -186,92 +260,86 @@ const HOLDERS = new Set([
   'fldSimple',
   'moveTo',
 ]);
-const BREAKS = new Set(['br', 'cr']);
+const OBJECTS: Record<string, Run['object']> = {
+  drawing: 'image',
+  pict: 'image',
+  object: 'other',
+  AlternateContent: 'other',
+  footnoteReference: 'other',
+  endnoteReference: 'other',
+  sym: 'other',
+};
 
-export interface WordReader {
-  /** The blocks of a body or of a table's cell, with the element each comes from. */
-  blocks(parent: Element): { block: Block; element: Element }[];
+/** A piece of a run: its text, or the element of an object. */
+export interface Segment {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  object?: Run['object'];
+  element?: Element;
+  run: Element;
+  link: Element | null;
 }
 
-export function wordReader(parts: Parts): WordReader {
-  const styleOf = readStyles(xmlPart(parts, 'word/styles.xml'));
-  const listOf = numbering(xmlPart(parts, 'word/numbering.xml'));
+/** What the paragraph `el` holds, piece by piece. */
+export function segmentsOf(el: Element, styleOf: (id: string | null) => Style): Segment[] {
+  const found: Segment[] = [];
 
-  function readRun(run: Element, into: Run[]) {
+  function readRun(run: Element, link: Element | null) {
     const props = child(run, 'rPr');
+    if (isOn(props, 'vanish')) return;
     const style = styleOf(attr(child(props, 'rStyle'), 'val'));
     const look = {
-      ...((isOn(props, 'b') ?? style.bold) && { bold: true as const }),
-      ...((isOn(props, 'i') ?? style.italic) && { italic: true as const }),
+      bold: isOn(props, 'b') ?? style.bold,
+      italic: isOn(props, 'i') ?? style.italic,
+      run,
+      link,
     };
-    if (isOn(props, 'vanish')) return;
-    const add = (text: string) => {
-      const last = into.at(-1);
-      if (last && !last.object && last.bold === look.bold && last.italic === look.italic) {
-        last.text += text;
-      } else into.push({ text, ...look });
-    };
-    for (const el of children(run)) {
-      const name = el.localName!;
-      if (name === 't') add(el.textContent ?? '');
-      else if (name === 'tab') add('\t');
-      else if (BREAKS.has(name)) add('\n');
-      else if (name === 'noBreakHyphen') add('-');
-      else if (name === 'drawing' || name === 'pict') into.push({ text: '', object: 'image' });
-      else if (name === 'object' || name === 'AlternateContent')
-        into.push({ text: '', object: 'other' });
-    }
-  }
-
-  function readInline(parent: Element, into: Run[]) {
-    for (const el of children(parent)) {
-      const name = el.localName!;
-      if (name === 'r') readRun(el, into);
-      else if (HOLDERS.has(name)) readInline(el, into);
-      else if (name === 'oMath' || name === 'oMathPara') into.push({ text: '', object: 'other' });
-    }
-  }
-
-  function readParagraph(el: Element): Paragraph {
-    const props = child(el, 'pPr');
-    const style = styleOf(attr(child(props, 'pStyle'), 'val'));
-    const own = numPrOf(props);
-    const outline = attr(child(props, 'outlineLvl'), 'val');
-    const runs: Run[] = [];
-    readInline(el, runs);
-    return {
-      type: 'paragraph',
-      heading: outline === null ? style.heading : headingOf(outline),
-      list: listOf(own ? { ...own, id: own.id ?? style.numPr?.id ?? null } : style.numPr),
-      runs,
-    };
-  }
-
-  function blocks(parent: Element): { block: Block; element: Element }[] {
-    return children(parent).flatMap((element) => {
-      switch (element.localName) {
-        case 'p':
-          return [{ block: readParagraph(element), element }];
-        case 'tbl':
-          return [
-            {
-              element,
-              block: {
-                type: 'table' as const,
-                rows: children(element, 'tr').map((row) =>
-                  children(row, 'tc').map((cell) => blocks(cell).map(({ block }) => block)),
-                ),
-              },
-            },
-          ];
-        case 'sdt':
-          return blocks(child(element, 'sdtContent') ?? element);
-        default:
-          return [];
+    for (const element of children(run)) {
+      const name = element.localName!;
+      if (name === 't') found.push({ ...look, text: element.textContent ?? '' });
+      else if (name === 'tab') found.push({ ...look, text: '\t' });
+      else if (name === 'cr' || name === 'br') {
+        const type = attr(element, 'type');
+        if (type === 'page' || type === 'column') {
+          found.push({ ...look, text: '', object: 'break', element });
+        } else found.push({ ...look, text: '\n' });
+      } else if (name === 'noBreakHyphen') found.push({ ...look, text: '\u2011' });
+      else if (Object.hasOwn(OBJECTS, name)) {
+        found.push({ ...look, text: '', object: OBJECTS[name], element });
       }
-    });
+    }
   }
-  return { blocks };
+
+  function readInline(parent: Element, link: Element | null) {
+    for (const element of children(parent)) {
+      const name = element.localName!;
+      if (name === 'r') readRun(element, link);
+      else if (HOLDERS.has(name)) readInline(element, name === 'hyperlink' ? element : link);
+      else if (name === 'oMath' || name === 'oMathPara') {
+        const run = element;
+        found.push({ text: '', bold: false, italic: false, object: 'other', element, run, link });
+      }
+    }
+  }
+  readInline(el, null);
+  return found;
+}
+
+/** Where a part of what was read lies in the file. */
+export interface Source {
+  element: Element;
+  /** The body or the cell a block is in. */
+  parent?: Element;
+  block?: Block;
+}
+
+export interface WordFile {
+  blocks: Block[];
+  body: Element;
+  sources: Map<number, Source>;
+  objects: Map<number, Segment>;
+  styleOf: (id: string | null) => Style;
 }
 
 export function wordBody(doc: Document | null): Element {
@@ -280,18 +348,94 @@ export function wordBody(doc: Document | null): Element {
   return body;
 }
 
-/** What is written in a Word file, in order. Not its headers, footers and notes. */
-export function readWord(parts: Parts): Block[] {
-  const body = wordBody(xmlPart(parts, WORD_MAIN));
-  return wordReader(parts)
-    .blocks(body)
-    .map(({ block }) => block);
+export function openWord(parts: Parts, doc = xmlPart(parts, WORD_MAIN)): WordFile {
+  const body = wordBody(doc);
+  const styleOf = readStyles(xmlPart(parts, 'word/styles.xml'));
+  const listOf = numbering(xmlPart(parts, 'word/numbering.xml'));
+  const sources = new Map<number, Source>();
+  const objects = new Map<number, Segment>();
+  let last = 0;
+
+  function readParagraph(element: Element): Paragraph {
+    const props = child(element, 'pPr');
+    const style = styleOf(attr(child(props, 'pStyle'), 'val'));
+    const own = numPrOf(props);
+    const outline = attr(child(props, 'outlineLvl'), 'val');
+    const runs: Run[] = [];
+    for (const segment of segmentsOf(element, styleOf)) {
+      const { text, object } = segment;
+      const before = runs.at(-1);
+      const bold = segment.bold || undefined;
+      const italic = segment.italic || undefined;
+      if (object) {
+        const id = ++last;
+        objects.set(id, segment);
+        runs.push({ text: '', object, id });
+      } else if (before && !before.object && before.bold === bold && before.italic === italic) {
+        before.text += text;
+      } else if (text) runs.push({ text, ...(bold && { bold }), ...(italic && { italic }) });
+    }
+    return {
+      type: 'paragraph',
+      heading: outline === null ? style.heading : headingOf(outline),
+      list: listOf(own ? { ...own, id: own.id ?? style.numPr?.id ?? null } : style.numPr),
+      runs,
+    };
+  }
+
+  function readTable(element: Element): Table {
+    return {
+      type: 'table',
+      rows: children(element, 'tr').map((tr) => {
+        const id = ++last;
+        sources.set(id, { element: tr });
+        return {
+          id,
+          cells: children(tr, 'tc').map((tc): TableCell => {
+            const cellId = ++last;
+            sources.set(cellId, { element: tc });
+            const props = child(tc, 'tcPr');
+            const span = Number(attr(child(props, 'gridSpan'), 'val') ?? 1);
+            const merge = child(props, 'vMerge');
+            return {
+              id: cellId,
+              ...(span > 1 && { span }),
+              ...(merge && attr(merge, 'val') !== 'restart' && { joined: true as const }),
+              blocks: readBlocks(tc, tc),
+            };
+          }),
+        };
+      }),
+    };
+  }
+
+  function readBlocks(from: Element, parent: Element): Block[] {
+    return children(from, 'p', 'tbl', 'sdt').flatMap((element): Block[] => {
+      if (element.localName === 'sdt') {
+        return readBlocks(child(element, 'sdtContent') ?? element, parent);
+      }
+      const id = ++last;
+      const block = {
+        ...(element.localName === 'p' ? readParagraph(element) : readTable(element)),
+        id,
+      };
+      sources.set(id, { element, parent, block });
+      return [block];
+    });
+  }
+  const blocks = readBlocks(body, body);
+  return { blocks, body, sources, objects, styleOf };
 }
+
+/** What is written in a Word file, in order. Not its headers, footers and notes. */
+export const readWord = (parts: Parts): Block[] => openWord(parts).blocks;
+
+export const SIGNS = { image: '[image]', break: '[page break]', other: '[object]' };
 
 function runsText(runs: Run[]): string {
   return runs
     .map(({ text, bold, italic, object }) => {
-      if (object) return object === 'image' ? '[image]' : '[object]';
+      if (object) return SIGNS[object];
       const mark = (bold ? '**' : '') + (italic ? '*' : '');
       const [, before, inner, after] = /^(\s*)([^]*?)(\s*)$/.exec(text)!;
       return mark && inner
@@ -301,8 +445,8 @@ function runsText(runs: Run[]): string {
     .join('');
 }
 
-const cellText = (cell: Block[]) =>
-  blocksText(cell)
+const cellText = ({ blocks }: TableCell) =>
+  blocksText(blocks)
     .replace(/\s*\n\s*/g, ' / ')
     .replaceAll('|', '\\|')
     .trim();
@@ -312,8 +456,8 @@ function blocksText(blocks: Block[]): string {
   let inList = false;
   for (const block of blocks) {
     if (block.type === 'table') {
-      const rows = block.rows.map((row) => `| ${row.map(cellText).join(' | ')} |`);
-      const rule = `|${' --- |'.repeat(block.rows[0]?.length ?? 1)}`;
+      const rows = block.rows.map((row) => `| ${row.cells.map(cellText).join(' | ')} |`);
+      const rule = `|${' --- |'.repeat(block.rows[0]?.cells.length ?? 1)}`;
       out += `\n${[rows[0] ?? '', rule, ...rows.slice(1)].join('\n')}\n`;
       inList = false;
       continue;
@@ -335,3 +479,20 @@ function blocksText(blocks: Block[]): string {
 
 /** A Word file as Markdown, for an AI. */
 export const wordText = (parts: Parts): string => blocksText(readWord(parts));
+
+/**
+ * The blocks of a Word file from number `from` on, each with its number, for an AI that
+ * changes them. Numbers start at 1; empty paragraphs have one too.
+ */
+export function wordOutline(parts: Parts, from: number, maxChars: number): string {
+  const blocks = readWord(parts);
+  let out = '';
+  for (let i = Math.max(1, from); i <= blocks.length; i++) {
+    const next = `[${i}] ${blocksText([blocks[i - 1]!]) || '(empty)'}\n`;
+    if (out && out.length + next.length > maxChars) {
+      return `${out}[blocks ${i} to ${blocks.length} are not shown: read on from ${i}]`;
+    }
+    out += next;
+  }
+  return out || `[there are ${blocks.length} blocks]`;
+}

@@ -3,7 +3,7 @@ import { ATTACHMENT_TEXT_MAX } from '@ai-chatbot/shared';
 import type { FieldErrorCode, FileFormat } from '@ai-chatbot/shared';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { cut, storable } from '../../common/text/storable.js';
-import { extractText } from './extract-text.js';
+import { extractText } from './file-jobs.js';
 
 export type ReadUpload =
   | { kind: 'image'; mediaType: string }
@@ -14,6 +14,12 @@ export type ReadUpload =
       /** Set when the file is more than its text, so that its bytes are kept. */
       mediaType?: string;
     };
+
+/** What is stored of the text of a file. */
+export const textColumns = (text: string, isCut = false) => ({
+  text: cut(text, ATTACHMENT_TEXT_MAX),
+  cut: isCut || text.length > ATTACHMENT_TEXT_MAX,
+});
 
 /** Of the files whose original is kept. */
 export const MEDIA_TYPES: Record<FileFormat, string> = {
@@ -134,8 +140,7 @@ export async function readUpload(
   }
   return {
     kind: 'file',
-    text: cut(text, ATTACHMENT_TEXT_MAX),
-    cut: isCut || text.length > ATTACHMENT_TEXT_MAX,
+    ...textColumns(text, isCut),
     ...(kept && { mediaType: kept }),
   };
 }
