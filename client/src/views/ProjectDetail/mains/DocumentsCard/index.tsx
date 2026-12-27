@@ -6,8 +6,8 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { DOCUMENTS_CHARS_MAX, type ProjectDetail } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
+import { useFormats } from '@/hooks/useFormats';
 import { apiErrorKey } from '@/libs/errorMessage';
-import { formatCount } from '@/libs/formatCount';
 import { useProjectActions } from '@/hooks/useProjects';
 import { Card } from '../../components/Card';
 import { DocumentDialog } from '../../components/DocumentDialog';
@@ -15,6 +15,7 @@ import { useDialog } from '@/hooks/useDialog';
 
 export function DocumentsCard({ project }: { project: ProjectDetail }) {
   const t = useTranslations('projects');
+  const { formatCount } = useFormats();
   const tAll = useTranslations();
   const { removeDocument } = useProjectActions();
   const dialog = useDialog();

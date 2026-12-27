@@ -7,6 +7,8 @@
   "themeDark": "Tối",
   "themeSystem": "Theo máy",
   "themeSystemHint": "Đổi theo chế độ sáng tối của máy.",
+  "language": "Ngôn ngữ",
+  "languageHint": "Của giao diện trong trình duyệt này. AI vẫn trả lời bằng ngôn ngữ bạn viết.",
   "tabInstructions": "Chỉ dẫn riêng",
   "tabSkills": "Skill",
   "loading": "Đang tải…",

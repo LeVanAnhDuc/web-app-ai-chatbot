@@ -1,0 +1,7 @@
+{
+  "PROVIDER_RATE_LIMITED": "Try again in about a minute, or send again with another model.",
+  "PROVIDER_TIMEOUT": "Try again, or send again with another model.",
+  "PROVIDER_UNAVAILABLE": "Check your connection and try again, or send again with another model.",
+  "CHAT_BUSY": "Wait for the other tab to finish and try again.",
+  "QUOTA_EXCEEDED": "The limit resets at {time}. You can send this with another model."
+}

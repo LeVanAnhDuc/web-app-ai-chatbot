@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { LIMIT_TOKENS_MAX } from '@ai-chatbot/shared';
 import { Input } from '@/components/ui/input';
-import { formatCount } from '@/libs/formatCount';
+import { useFormats } from '@/hooks/useFormats';
 import { cn } from '@/libs/utils';
 
 /** Longer than any limit, short enough to stay an exact number. */
@@ -28,7 +28,7 @@ const digitsIn = (text: string) => text.replace(/\D/g, '').length;
 function caretAfter(text: string, count: number): number {
   let at = 0;
   for (let seen = 0; at < text.length && seen < count; at++) {
-    if (text[at] !== '.') seen++;
+    if (/\d/.test(text[at]!)) seen++;
   }
   return at;
 }
@@ -42,7 +42,7 @@ type NumberFieldProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'id
   unit?: string;
 };
 
-/** A limit input: whole numbers, grouped the Vietnamese way while typing. */
+/** A limit input: whole numbers, grouped the way of the language while typing. */
 export function NumberField({
   id,
   value,
@@ -57,6 +57,7 @@ export function NumberField({
   ...props
 }: NumberFieldProps) {
   const t = useTranslations('errors');
+  const { formatCount, separator } = useFormats();
   // The text while editing: it keeps leading zeros, so that the first digit can be replaced.
   const [draft, setDraft] = useState<{ text: string; value: number | null } | null>(null);
   // A number set from outside replaces what was being edited.
@@ -69,7 +70,7 @@ export function NumberField({
 
   /** Takes `raw` as the new content of the box, with the caret at `caret` in it. */
   function apply(input: HTMLInputElement, raw: string, caret: number) {
-    const digits = raw.replace(/\./g, '');
+    const digits = raw.replaceAll(separator, '');
     if (!/^\d*$/.test(digits) || digits.length > MAX_DIGITS) {
       // Put the text back, with the caret where it was before the refused characters.
       const before = Math.max(0, caret - (raw.length - text.length));
@@ -110,9 +111,9 @@ export function NumberField({
     const input = e.currentTarget;
     const { selectionStart: start, selectionEnd: end } = input;
     if (start === null || start !== end) return;
-    if (e.key === 'Backspace' && input.value[start - 1] === '.') {
+    if (e.key === 'Backspace' && input.value[start - 1] === separator) {
       input.setSelectionRange(start - 1, start - 1);
-    } else if (e.key === 'Delete' && input.value[start] === '.') {
+    } else if (e.key === 'Delete' && input.value[start] === separator) {
       input.setSelectionRange(start + 1, start + 1);
     }
   }

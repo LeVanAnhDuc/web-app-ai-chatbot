@@ -19,7 +19,7 @@ A pnpm 10 monorepo (Node >= 22), no Docker:
 | --- | --- | --- |
 | `@ai-chatbot/shared` | `shared/` | TypeScript, built with tsup (ESM + CJS + d.ts). Error codes, password rules, DTO types shared by both sides |
 | `@ai-chatbot/server` | `server/` | NestJS 12 + Prisma 7 + PostgreSQL, JWT cookies, argon2id |
-| `@ai-chatbot/client` | `client/` | Next.js 16 (React 19) + Tailwind 4 + shadcn/ui + next-intl (Vietnamese only) |
+| `@ai-chatbot/client` | `client/` | Next.js 16 (React 19) + Tailwind 4 + shadcn/ui + next-intl (Vietnamese, English) |
 
 ## Ports and datastores
 
@@ -87,7 +87,8 @@ pnpm --filter @ai-chatbot/client dev
   `test` / `type-check` do it) before any server/client command; no package script rebuilds
   it for you. While `shared dev` (watch) is running, do not run those root scripts — use the
   per-package ones (`pnpm --filter <name> test`) instead, or stop the watcher first.
-- Every user-visible string lives in `client/src/locales/vi/`, one file per namespace (NFR-I18N-01).
+- Every user-visible string lives in `client/src/locales/vi/` and `client/src/locales/en/`, one file per
+  namespace, the same keys in both (NFR-I18N-01; a test compares them).
 - Client code: one folder per screen in `client/src/views/`, imports go one way
   (`app` > `views` > `layouts`, `components` > `contexts`, `hooks` > `requests` > `libs`), enforced by ESLint (ADR-0016).
 - Docs: read `docs/README.md` first; IDs (`US-`, `FR-`, `NFR-`, `ADR-`) are the traceability

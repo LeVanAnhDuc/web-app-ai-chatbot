@@ -17,11 +17,11 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiErrorKey } from '@/libs/errorMessage';
-import { formatCount } from '@/libs/formatCount';
 import { useInstructions, useSaveInstructions } from '@/hooks/useInstructions';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { cn } from '@/libs/utils';
 import { LoadState } from '@/components/LoadState';
+import { useFormats } from '@/hooks/useFormats';
 
 export function InstructionsForm() {
   const t = useTranslations('settings');
@@ -41,6 +41,7 @@ export function InstructionsForm() {
 
 function Form({ saved }: { saved: string }) {
   const t = useTranslations('settings');
+  const { formatCount } = useFormats();
   const tAll = useTranslations();
   const save = useSaveInstructions();
   const id = useId();

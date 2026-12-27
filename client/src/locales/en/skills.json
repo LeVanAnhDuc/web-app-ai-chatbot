@@ -1,0 +1,20 @@
+{
+  "use": "Use a skill",
+  "useHint": "Or type / in the chat box",
+  "menuLabel": "Choose a skill",
+  "createNew": "Create a new skill",
+  "loading": "Loading skills…",
+  "loadFailed": "Couldn't load your skills.",
+  "appsLoadFailed": "Couldn't load the skills of your apps.",
+  "retry": "Try again",
+  "remove": "Remove skill /{name}",
+  "createTitle": "Create a skill",
+  "editTitle": "Edit skill",
+  "nameLabel": "Command name",
+  "nameHint": "Lowercase letters without accents, digits and hyphens.",
+  "descriptionLabel": "Short description",
+  "instructionsLabel": "Instructions for the AI",
+  "cancel": "Cancel",
+  "create": "Create skill",
+  "save": "Save"
+}

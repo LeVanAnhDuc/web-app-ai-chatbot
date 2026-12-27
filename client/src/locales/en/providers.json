@@ -1,0 +1,8 @@
+{
+  "label": "AI provider",
+  "gemini": "Gemini",
+  "groq": "Groq",
+  "openrouter": "OpenRouter",
+  "cloudflare": "Cloudflare",
+  "vaaya": "Vaaya"
+}

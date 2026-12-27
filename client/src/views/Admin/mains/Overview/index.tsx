@@ -6,10 +6,8 @@ import type { AdminStats } from '@ai-chatbot/shared';
 import { LoadState } from '@/components/LoadState';
 import { providerColor } from '@/components/ProviderDot';
 import { UsageChart } from '@/components/UsageChart';
+import { useFormats } from '@/hooks/useFormats';
 import { isAccessLost, useAdminStats } from '@/hooks/useAdmin';
-import { formatCount } from '@/libs/formatCount';
-import { formatSize } from '@/libs/formatSize';
-import { shortDay } from '@/libs/formatTime';
 import { AccessLost } from '../../components/AccessLost';
 import { BarList } from '../../components/BarList';
 import { DayBars } from '../../components/DayBars';
@@ -35,6 +33,7 @@ export function Overview() {
 
 function Stats({ stats }: { stats: AdminStats }) {
   const t = useTranslations('admin');
+  const { formatCount, formatSize, shortDay } = useFormats();
   const tUsage = useTranslations('usage');
   const { history, activeUsers, users, files, topUsers } = stats;
   const today = history.days.at(-1)!;

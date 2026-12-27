@@ -13,12 +13,12 @@ import { Label } from '@/components/ui/label';
 import { UsageBars } from '@/components/UsageBars';
 import { UsageChart } from '@/components/UsageChart';
 import { isAccessLost, useAdminUser, useSaveUserLimits } from '@/hooks/useAdmin';
-import { formatCount } from '@/libs/formatCount';
-import { formatDate, formatTime } from '@/libs/formatTime';
+import { formatTime } from '@/libs/formatTime';
 import { LimitEditsForm, useLimitEdits } from '@/components/LimitEdits';
 import { NumberField } from '@/components/NumberField';
 import { RoleDialog } from './components/RoleDialog';
 import { Tag } from '@/components/Tag';
+import { useFormats } from '@/hooks/useFormats';
 
 const USERS_URL = '/admin?tab=users';
 
@@ -92,6 +92,7 @@ function Account({
   onChangeRole?: (button: HTMLElement) => void;
 }) {
   const t = useTranslations('admin');
+  const { formatDate } = useFormats();
   const tUsage = useTranslations('usage');
   const isAdmin = user.role === 'admin';
   const own = new Set(limits.filter((l) => l.dailyTokens !== null).map((l) => l.modelId));
@@ -142,6 +143,7 @@ function Account({
 
 function OwnLimits({ userId, limits }: { userId: string; limits: AdminUserDetail['limits'] }) {
   const t = useTranslations('admin');
+  const { formatCount } = useFormats();
   const id = useId();
   const edits = useLimitEdits(limits, useSaveUserLimits(userId));
 

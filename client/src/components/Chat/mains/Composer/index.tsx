@@ -16,7 +16,7 @@ import {
 import { ATTACHMENTS_MAX, MESSAGE_MAX } from '@ai-chatbot/shared';
 import { SkillDialog } from '@/components/SkillDialog';
 import { Button } from '@/components/ui/button';
-import { formatCount } from '@/libs/formatCount';
+import { useFormats } from '@/hooks/useFormats';
 import {
   isAppSkill,
   matchSkills,
@@ -96,6 +96,7 @@ export function Composer({
   menuBelow = false,
 }: ComposerProps) {
   const t = useTranslations('chat');
+  const { formatCount } = useFormats();
   const tSkills = useTranslations('skills');
   const [draft, setDraft] = useState('');
   const [skill, setSkill] = useState<SkillRef | null>(null);

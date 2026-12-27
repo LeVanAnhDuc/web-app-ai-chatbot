@@ -10,16 +10,17 @@ import {
   type ProjectDetail,
 } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
-import { formatCount } from '@/libs/formatCount';
 import { useProjectActions } from '@/hooks/useProjects';
 import { readTextFile } from '@/libs/readTextFile';
 import { FormDialog, TextField } from '@/components/FormDialog';
+import { useFormats } from '@/hooks/useFormats';
 
 const REASON = { type: 'fileType', encoding: 'fileEncoding', 'too-large': 'fileTooLarge' } as const;
 
 /** Text from a file or pasted; a file only fills the form, so it can be looked at first. */
 export function DocumentDialog({ project, onClose }: { project: ProjectDetail; onClose(): void }) {
   const t = useTranslations('projects');
+  const { formatCount } = useFormats();
   const { addDocument } = useProjectActions();
   const [name, setName] = useState('');
   const [content, setContent] = useState('');

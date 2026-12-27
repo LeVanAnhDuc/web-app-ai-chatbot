@@ -2,6 +2,7 @@
 
 import { Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { usePackageText } from '@/hooks/usePackageText';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { CatalogPlugin } from '@ai-chatbot/shared';
@@ -17,6 +18,7 @@ import { cn } from '@/libs/utils';
 /** Every app that can be installed, with a search over names and descriptions. */
 export function Catalog() {
   const t = useTranslations('plugins');
+  const say = usePackageText();
   const query = useCatalog();
   const [text, setText] = useState('');
 
@@ -34,7 +36,9 @@ export function Catalog() {
   }
 
   const asked = foldText(text.trim());
-  const found = query.data.filter((p) => foldText(`${p.name}\n${p.description}`).includes(asked));
+  const found = query.data.filter((p) =>
+    foldText(`${p.name}\n${say(p.description)}`).includes(asked),
+  );
   return (
     <>
       <div className="relative">
@@ -69,6 +73,7 @@ export function Catalog() {
 
 function PluginCard({ plugin }: { plugin: CatalogPlugin }) {
   const t = useTranslations('plugins');
+  const say = usePackageText();
   return (
     <li className="border-border bg-surface flex min-w-0 flex-col gap-2.5 rounded-md border p-4 text-sm">
       <div className="flex min-w-0 items-center gap-3">
@@ -80,7 +85,7 @@ function PluginCard({ plugin }: { plugin: CatalogPlugin }) {
           </p>
         </div>
       </div>
-      <p className="text-muted-foreground min-h-10 break-words">{plugin.description}</p>
+      <p className="text-muted-foreground min-h-10 break-words">{say(plugin.description)}</p>
       <div className="mt-auto flex items-center justify-between gap-3">
         <Link
           href={

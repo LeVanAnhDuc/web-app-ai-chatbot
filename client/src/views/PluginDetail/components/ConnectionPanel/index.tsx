@@ -5,14 +5,15 @@ import { useId, useRef } from 'react';
 import type { InstalledPlugin } from '@ai-chatbot/shared';
 import { ReconnectPluginButton } from '@/components/ReconnectPluginButton';
 import { Button } from '@/components/ui/button';
+import { useFormats } from '@/hooks/useFormats';
 import { useDialog } from '@/hooks/useDialog';
-import { formatDate } from '@/libs/formatTime';
 import { cn } from '@/libs/utils';
 import { DisconnectDialog } from '../DisconnectDialog';
 
 /** Whether the user is logged in to the app, and the way to change that. */
 export function ConnectionPanel({ plugin }: { plugin: InstalledPlugin }) {
   const t = useTranslations('plugins');
+  const { formatDate } = useFormats();
   const dialog = useDialog();
   const panel = useRef<HTMLDivElement>(null);
   const statusId = useId();

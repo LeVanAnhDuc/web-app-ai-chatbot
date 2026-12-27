@@ -2,6 +2,7 @@
 
 import { ChevronLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { usePackageText } from '@/hooks/usePackageText';
 import Link from 'next/link';
 import { useContext, useId, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -48,6 +49,7 @@ export function PluginPage<T extends PluginToolInfo>({
   footer?: ReactNode;
 }) {
   const t = useTranslations('plugins');
+  const say = usePackageText();
   const topBarSlot = useContext(TopBarSlotContext);
   const skillsId = useId();
   const toolsId = useId();
@@ -96,7 +98,7 @@ export function PluginPage<T extends PluginToolInfo>({
                 </div>
                 {action}
               </div>
-              {plugin.about && <p className="mt-4 break-words">{plugin.about}</p>}
+              {plugin.about && <p className="mt-4 break-words">{say(plugin.about)}</p>}
               {children}
               {plugin.skills.length > 0 && (
                 <section aria-labelledby={skillsId} className="mt-7">
@@ -111,7 +113,7 @@ export function PluginPage<T extends PluginToolInfo>({
                       >
                         <p className="font-medium wrap-anywhere">/{skill.id}</p>
                         <p className="text-muted-foreground text-xs break-words">
-                          {skill.description}
+                          {say(skill.description)}
                         </p>
                       </li>
                     ))}
@@ -130,7 +132,7 @@ export function PluginPage<T extends PluginToolInfo>({
                         className="flex min-h-[60px] items-center gap-3 px-4 py-2"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="font-medium wrap-anywhere">{tool.label}</p>
+                          <p className="font-medium wrap-anywhere">{say(tool.label)}</p>
                           <p className="text-muted-foreground text-xs">
                             {t(tool.declaredReadOnly ? 'claimsReadOnly' : ACCESS[tool.access])}
                           </p>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useFormatter, useTranslations } from 'next-intl';
+import { usePackageText } from '@/hooks/usePackageText';
 import { useEffect, useState } from 'react';
 import { answerVersion } from '@ai-chatbot/shared';
 import type { ChatMessage } from '@/libs/chatTransport';
@@ -28,6 +29,7 @@ export function useApprovals({
   onDecided(decisions: Decisions): void;
 }) {
   const t = useTranslations('chat');
+  const say = usePackageText();
   const format = useFormatter();
   const calls = answer?.role === 'assistant' && !busy ? waitingCalls(answer) : [];
   const key = answer && calls.length > 0 ? `${answer.id} ${answerVersion(answer.parts)}` : null;
@@ -62,7 +64,7 @@ export function useApprovals({
     /** For a live region: what waits, or nothing. */
     notice:
       key !== null && announced === key
-        ? t('approval.notice', { calls: format.list(calls.map((call) => callTitle(t, call))) })
+        ? t('approval.notice', { calls: format.list(calls.map((call) => callTitle(t, say, call))) })
         : '',
   };
 }

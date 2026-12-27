@@ -2,9 +2,9 @@
 
 import { FileTextIcon, Loader2Icon, XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useFormats } from '@/hooks/useFormats';
 import type { AttachmentInfo } from '@ai-chatbot/shared';
 import { cn } from '@/libs/utils';
-import { formatSize } from '@/libs/formatSize';
 import { AttachmentImage, BlobImage } from '../AttachmentImage';
 
 const THUMB = 'size-10 shrink-0 rounded-sm object-cover';
@@ -27,6 +27,7 @@ export function FileChip({
   className?: string;
 }) {
   const t = useTranslations('chat.files');
+  const { formatSize } = useFormats();
   return (
     <div
       className={cn(

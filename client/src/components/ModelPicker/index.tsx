@@ -5,7 +5,6 @@ import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { useTranslations } from 'next-intl';
 import type { ModelInfo, ModelUsage, ProviderId } from '@ai-chatbot/shared';
-import { formatCount } from '@/libs/formatCount';
 import { quotaResetTime } from '@/libs/formatTime';
 import { cn } from '@/libs/utils';
 import { isRateLimited } from '@/libs/rateLimitedModels';
@@ -13,6 +12,7 @@ import { leftOf } from '@/hooks/useUsage';
 import { ProviderDot } from '@/components/ProviderDot';
 import { Tag } from '@/components/Tag';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useFormats } from '@/hooks/useFormats';
 
 interface ModelPickerProps {
   models: ModelInfo[];
@@ -181,6 +181,7 @@ export function ModelPicker({
 
 function QuotaLine({ left }: { left: number | null }) {
   const t = useTranslations('chat');
+  const { formatCount } = useFormats();
   if (left === null) return null;
   return left === 0 ? (
     <span className="text-destructive text-xs font-medium">

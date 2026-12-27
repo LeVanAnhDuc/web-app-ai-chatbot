@@ -3,10 +3,10 @@
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { ModelUsage, UsageToday } from '@ai-chatbot/shared';
-import { formatCount } from '@/libs/formatCount';
 import { leftOf } from '@/hooks/useUsage';
 import { cn } from '@/libs/utils';
 import { ModelDot } from '@/components/ModelDot';
+import { useFormats } from '@/hooks/useFormats';
 
 /** Today's tokens of each model against its limit. */
 export function UsageBars({
@@ -32,6 +32,7 @@ export function UsageBars({
 
 function Row({ model, note }: { model: ModelUsage; note?: ReactNode }) {
   const t = useTranslations('usage');
+  const { formatCount } = useFormats();
   const { label, provider, used, limit, turns } = model;
   const left = leftOf(model);
   const usedUp = left === 0;
