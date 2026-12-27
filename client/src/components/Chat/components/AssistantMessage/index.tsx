@@ -13,6 +13,7 @@ import { answerBlocks, messageText, type AnswerBlock } from '../../libs/messageT
 import { cn } from '@/libs/utils';
 import { ApprovalBox } from '../ApprovalBox';
 import { ErrorPanel } from '../ErrorPanel';
+import { ReadAloudButton } from '../ReadAloudButton';
 import { LostConnection } from '../LostConnection';
 import { Markdown } from '../Markdown';
 import { ThinkingDots } from '../ThinkingDots';
@@ -221,6 +222,7 @@ export function AssistantMessage({
                 <CopyIcon_ aria-hidden="true" className="size-4" />
               </button>
             )}
+            {text && <ReadAloudButton id={message.id} text={text} />}
             {goesOn && !shownFailure && (
               <Button type="button" variant="ghost" onClick={onRetry}>
                 <RotateCcwIcon aria-hidden="true" />

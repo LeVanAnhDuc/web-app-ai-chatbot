@@ -15,7 +15,12 @@ const MODEL: ModelInfo = {
 };
 let chosen: ModelInfo = MODEL;
 vi.mock('@/hooks/useModels', () => ({
-  useModels: () => ({ models: [chosen], status: 'ready', retry: vi.fn() }),
+  useModels: () => ({
+    models: [chosen],
+    voice: { listen: false, speak: false },
+    status: 'ready',
+    retry: vi.fn(),
+  }),
   useSelectedModel: () => [chosen, vi.fn()],
 }));
 

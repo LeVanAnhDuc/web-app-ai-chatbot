@@ -12,8 +12,9 @@ function isJson(contentType: string | undefined): boolean {
   return /^application\/json\s*(;|$)/i.test(contentType ?? '');
 }
 
-/** The routes that take a file as their body (ADR-0027, ADR-0033). */
-const UPLOAD_PATH = /^\/api\/attachments(?:\/[\w-]+\/versions)?$/;
+/** The routes that take a file as their body (ADR-0027, ADR-0033, ADR-0034). */
+const UPLOAD_PATH =
+  /^\/api\/(?:attachments(?:\/[\w-]+\/versions)?|voice\/transcriptions)$/;
 
 /** Like JSON, a type no HTML form can send: another site needs a CORS preflight for it. */
 function isUpload(req: Request): boolean {

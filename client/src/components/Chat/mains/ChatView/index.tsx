@@ -124,7 +124,7 @@ export function ChatView({
   const format = useFormatter();
   const qc = useQueryClient();
   const topBarSlot = useContext(TopBarSlotContext);
-  const { models, status: modelsStatus, retry: retryModels } = useModels();
+  const { models, voice, status: modelsStatus, retry: retryModels } = useModels();
   const usage = useUsageToday().data?.models;
   const [globalModel, selectGlobalModel] = useSelectedModel(models);
   // A pick inside a project is for this chat only and leaves the remembered choice alone.
@@ -1218,6 +1218,7 @@ export function ChatView({
                   : null)
             }
             belowSlot={picker}
+            canListen={voice.listen}
             web={{
               on: webSearch,
               blocked: comparing

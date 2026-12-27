@@ -46,8 +46,8 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 **Bối cảnh:** Người dùng đã đăng nhập, mở một cuộc chat mới.
 
 **Các bước:**
-1. Thấy lời chào và vài gợi ý; bấm một gợi ý hoặc tự gõ câu hỏi rồi gửi.
-2. Câu trả lời chạy dần ra; có thể bấm dừng giữa chừng.
+1. Thấy lời chào và vài gợi ý; bấm một gợi ý hoặc tự gõ, hoặc bấm micro để nói rồi xem lại chữ, rồi gửi.
+2. Câu trả lời chạy dần ra; có thể bấm dừng giữa chừng, hoặc bấm loa để nghe khi đã xong.
 3. Chọn một model khác ở ô chọn model, hỏi tiếp — câu trả lời mới ghi tên model đã viết nó.
 4. Cần chuyện mới → bật "Tìm web", câu trả lời có mục nguồn bên dưới.
 5. Không ưng một câu trả lời → bấm tạo lại.
@@ -61,7 +61,7 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Bấm gửi hai lần → chỉ gửi một tin.
 - Bấm dừng → phần đã nhận được giữ và lưu.
 
-**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17 · FR-34 · FR-35 · FR-36 · FR-37
+**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17 · FR-34 · FR-35 · FR-36 · FR-37 · FR-52 · FR-53
 
 ---
 

@@ -15,7 +15,12 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/hooks/useModels', () => ({
-  useModels: () => ({ models: [], status: 'ready', retry: vi.fn() }),
+  useModels: () => ({
+    models: [],
+    voice: { listen: false, speak: false },
+    status: 'ready',
+    retry: vi.fn(),
+  }),
   useSelectedModel: () => [null, vi.fn()],
 }));
 

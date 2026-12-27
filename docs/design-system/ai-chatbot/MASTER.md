@@ -205,6 +205,12 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 - A chosen size is a white sheet with a 1px ring and the float shadow, centred on `--color-background`, shrunk to be seen whole, never enlarged. Custom adds a 24px grip on the right edge.
 - Code tab: the same mono text read-only or in a text area; a 56px bar below holds "Sửa code", or the state, "Huỷ" and the primary save.
 
+### Voice
+
+- Microphone: a 44px ghost icon left of send. While it listens the bar takes the place of the text, "+" and the globe: a 10px `--color-destructive` dot that grows with the voice, "Đang nghe", the time in muted tabular digits, ghost X, primary check. While it writes: a spinner and the X.
+- On a phone, text longer than a word or two gets a row of its own above the buttons.
+- Read aloud: the speaker icon between copy and regenerate; a spinner until the first sound, then a filled `--color-primary` square.
+
 ### File viewer
 
 - Dialog up to 1100px wide and 92% high: name, download, close in one row of 44px icons. PDF adds two tabs like the page preview's; pages are white sheets at most 860px wide on `--color-background`, 12px apart.

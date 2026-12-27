@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { ConversationsModule } from './modules/conversations/conversations.module.js';
 import { PluginsModule } from './modules/plugins/plugins.module.js';
+import { VoiceModule } from './modules/voice/voice.module.js';
 import { ENV } from './config/env.token.js';
 import type { Env } from './config/env.js';
 import { HealthModule } from './health/health.module.js';
@@ -41,6 +42,7 @@ export class AppModule {
         ProjectsModule,
         QuotaModule,
         SearchModule,
+        VoiceModule,
         SettingsModule,
         SkillsModule,
         UsageModule,

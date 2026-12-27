@@ -183,5 +183,25 @@
     "failed": "Chưa đính kèm được {name}",
     "blind": "Không xem được ảnh",
     "blindNote": "{model} không xem được ảnh. Chọn model khác hoặc bỏ ảnh ra rồi gửi."
+  },
+  "voice": {
+    "start": "Nói thay vì gõ",
+    "listening": "Đang nghe",
+    "writing": "Đang chuyển thành chữ…",
+    "cancel": "Huỷ ghi âm",
+    "done": "Xong, chuyển thành chữ",
+    "time": "{time} / {max}",
+    "denied": "Trình duyệt đang chặn micro. Cho phép micro ở thanh địa chỉ rồi thử lại.",
+    "noMic": "Không tìm thấy micro trên máy này.",
+    "silent": "Không nghe thấy tiếng nói nào. Thử nói gần micro hơn.",
+    "busy": "Đã dùng hết lượt chuyển giọng nói lúc này. Thử lại sau ít phút.",
+    "failed": "Không chuyển được thành chữ. Thử nói lại.",
+    "read": "Đọc to",
+    "stopReading": "Dừng đọc",
+    "preparing": "Đang chuẩn bị giọng đọc",
+    "nothing": "Câu trả lời này không có chữ để đọc to.",
+    "noVoice": "Máy này không có giọng đọc cho ngôn ngữ của câu trả lời.",
+    "readBusy": "Đã dùng hết lượt đọc to lúc này. Thử lại sau ít phút.",
+    "readFailed": "Không đọc to được. Thử lại."
   }
 }

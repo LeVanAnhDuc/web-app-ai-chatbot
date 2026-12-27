@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { ModelInfo } from '@ai-chatbot/shared';
+import type { ModelInfo, VoiceInfo } from '@ai-chatbot/shared';
 import { getModels } from '@/requests/models';
 
 export const MODEL_STORAGE_KEY = 'ai-chatbot:model';
@@ -22,12 +22,17 @@ function writeStored(id: string): void {
   }
 }
 
+/** Until the server says otherwise. */
+const NO_VOICE: VoiceInfo = { listen: false, speak: false };
+
 export function useModels(): {
   models: ModelInfo[];
+  voice: VoiceInfo;
   status: 'loading' | 'ready' | 'error';
   retry: () => void;
 } {
   const [models, setModels] = useState<ModelInfo[]>([]);
+  const [voice, setVoice] = useState(NO_VOICE);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
 
@@ -37,6 +42,7 @@ export function useModels(): {
       .then((res) => {
         if (cancelled) return;
         setModels(res.models);
+        setVoice(res.voice ?? NO_VOICE);
         setStatus('ready');
       })
       .catch(() => {
@@ -52,7 +58,7 @@ export function useModels(): {
     setAttempt((n) => n + 1);
   }, []);
 
-  return { models, status, retry };
+  return { models, voice, status, retry };
 }
 
 /**

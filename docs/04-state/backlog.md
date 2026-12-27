@@ -27,7 +27,7 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 - [x] 5. File của tôi: danh sách, xem như xem ảnh, xoá có xác nhận; giữ PDF gốc (`docs/specs/my-files/`).
 - [x] 6. Word, Excel: đọc và xem trước (`docs/specs/office-read/`).
 - [x] 7. Word, Excel: AI sửa hoặc tạo, người dùng sửa ngay trong app, lưu thành phiên bản (`docs/specs/office-edit/`).
-- [ ] 8. Micro thành chữ (Groq Whisper) và nút đọc to câu trả lời (giọng của máy, không có thì Gemini).
+- [x] 8. Micro thành chữ (Groq Whisper) và nút đọc to câu trả lời (giọng của máy, không có thì Gemini) (`docs/specs/voice/`).
 - [ ] 9. Chia sẻ cuộc chat hoặc artifact bằng link: ai có link cũng xem, chỉ đọc, chụp tại lúc chia sẻ, ẩn file đính kèm.
 
 **Ứng dụng** (`docs/specs/plugins/design.md`, FR-26…32), ba phần, mỗi phần một kế hoạch và một Pull Request:

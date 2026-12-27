@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpIcon, PaperclipIcon, SlashIcon, SquareIcon } from 'lucide-react';
+import { ArrowUpIcon, MicIcon, PaperclipIcon, SlashIcon, SquareIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   useId,
@@ -8,11 +8,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
 } from 'react';
+import { toast } from 'sonner';
 import { ATTACHMENTS_MAX, MESSAGE_MAX } from '@ai-chatbot/shared';
 import { SkillDialog } from '@/components/SkillDialog';
 import { Button } from '@/components/ui/button';
@@ -24,6 +26,9 @@ import {
   useCallableSkills,
   type SkillRef,
 } from '@/hooks/useSkills';
+import { cn } from '@/libs/utils';
+import { canRecord, useRecorder } from '../../hooks/useRecorder';
+import { RecorderBar } from '../../components/Recorder';
 import { ComposerMenu, type ComposerMenuItem } from '../../components/ComposerMenu';
 import { FileChip } from '@/components/FileChip';
 import type { DraftFile } from '../../hooks/useDraftFiles';
@@ -34,6 +39,8 @@ import { optionId, optionKey, SkillMenu, type SkillMenuOption } from '../../comp
 // 8 lines of the 26px message line height plus the 9px paddings (MASTER "Composer"), then
 // the box scrolls.
 const MAX_HEIGHT_PX = 8 * 26 + 2 * 9;
+
+const subscribeNothing = () => () => undefined;
 
 export interface ComposerHandle {
   focus(): void;
@@ -62,6 +69,8 @@ export interface ComposerProps {
   /** Under the box, right-aligned: the model picker. */
   belowSlot: ReactNode;
   web: WebToggleProps;
+  /** The server can turn speech into text (FR-52). */
+  canListen?: boolean;
   /** The files that go with the text. */
   files: {
     files: DraftFile[];
@@ -89,6 +98,7 @@ export function Composer({
   note = null,
   belowSlot,
   web,
+  canListen = false,
   files,
   menuItems,
   onMenuOpenChange,
@@ -292,6 +302,36 @@ export function Composer({
     if (!window.matchMedia?.('(pointer: coarse)').matches) textarea.current?.focus();
   }, [showAction]);
 
+  const recorder = useRecorder({
+    onText: (spoken) => {
+      // Where the caret was, with a space to the words around it.
+      const { selectionStart: from, selectionEnd: to } = textarea.current!;
+      const before = draft.slice(0, from);
+      const after = draft.slice(to);
+      const head = `${before}${/\S$/.test(before) ? ' ' : ''}${spoken}`;
+      setDraft(`${head}${/^\S/.test(after) ? ' ' : ''}${after}`);
+      setCommand(null);
+      setCaret(head.length);
+    },
+    onProblem: (problem) => toast.error(t(`voice.${problem}`)),
+  });
+  const recording = recorder.state !== 'idle';
+  // However it ended, the box is back on the screen and takes the focus, after the new words.
+  const [caret, setCaret] = useState<number | null>(null);
+  const wasRecording = useRef(false);
+  useLayoutEffect(() => {
+    if (!recording && wasRecording.current) {
+      textarea.current?.focus();
+      if (caret !== null) textarea.current?.setSelectionRange(caret, caret);
+    }
+    wasRecording.current = recording;
+  }, [caret, recording]);
+  // Between the buttons of a phone there is room for a word or two.
+  const stacked = !recording && locked === null && (draft.length > 12 || draft.includes('\n'));
+  // The server's page cannot know what the browser can.
+  const canSpeak = useSyncExternalStore(subscribeNothing, canRecord, () => false);
+  const showMic = canListen && canSpeak && locked === null && !recording;
+
   const picker = useRef<HTMLInputElement | null>(null);
   function onPaste(e: ClipboardEvent) {
     const pasted = [...e.clipboardData.files];
@@ -326,7 +366,7 @@ export function Composer({
         {files.files.length > 0 && (
           <ul
             aria-label={t('files.list')}
-            className="grid basis-full grid-cols-2 gap-1.5 pb-1 sm:flex sm:flex-wrap"
+            className="order-first grid basis-full grid-cols-2 gap-1.5 pb-1 sm:flex sm:flex-wrap"
           >
             {files.files.map((file) => (
               <li key={file.key} className="min-w-0 sm:w-[220px]">
@@ -343,33 +383,44 @@ export function Composer({
             ))}
           </ul>
         )}
-        <ComposerMenu
-          items={[
-            {
-              id: 'files',
-              icon: PaperclipIcon,
-              label: t('files.add'),
-              hint: t('files.addHint', { max: ATTACHMENTS_MAX }),
-              disabled: files.files.length >= ATTACHMENTS_MAX,
-              onSelect: () => picker.current?.click(),
-            },
-            ...menuItems,
-            {
-              id: 'skill',
-              icon: SlashIcon,
-              label: tSkills('use'),
-              hint: tSkills('useHint'),
-              onSelect: openMenu,
-            },
-          ]}
-          disabled={locked !== null}
-          below={menuBelow}
-          onOpenChange={onMenuOpenChange}
-          onPicked={() => textarea.current?.focus()}
-        />
-        <WebToggle {...web} />
+        {!recording && (
+          <>
+            <ComposerMenu
+              items={[
+                {
+                  id: 'files',
+                  icon: PaperclipIcon,
+                  label: t('files.add'),
+                  hint: t('files.addHint', { max: ATTACHMENTS_MAX }),
+                  disabled: files.files.length >= ATTACHMENTS_MAX,
+                  onSelect: () => picker.current?.click(),
+                },
+                ...menuItems,
+                {
+                  id: 'skill',
+                  icon: SlashIcon,
+                  label: tSkills('use'),
+                  hint: tSkills('useHint'),
+                  onSelect: openMenu,
+                },
+              ]}
+              disabled={locked !== null}
+              below={menuBelow}
+              onOpenChange={onMenuOpenChange}
+              onPicked={() => textarea.current?.focus()}
+            />
+            <WebToggle {...web} />
+          </>
+        )}
         {/* On a phone a chip beside the text would leave it a very narrow column. */}
-        <div className="flex min-w-0 flex-1 flex-col items-start sm:flex-row">
+        {recording && <RecorderBar recorder={recorder} />}
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 flex-col items-start sm:flex-row',
+            recording && 'hidden',
+            stacked && 'max-sm:order-first max-sm:basis-full max-sm:px-1.5',
+          )}
+        >
           {skill && locked === null && (
             <SkillChipButton
               name={skill.name}
@@ -409,7 +460,24 @@ export function Composer({
             className="min-h-11 w-full min-w-0 resize-none sm:w-auto sm:flex-1 overflow-y-auto bg-transparent px-1 py-[9px] leading-[26px] outline-none read-only:cursor-not-allowed"
           />
         </div>
-        {showAction && (
+        {showMic && (
+          <button
+            type="button"
+            aria-label={t('voice.start')}
+            title={t('voice.start')}
+            onClick={() => {
+              setCaret(null);
+              recorder.start();
+            }}
+            className={cn(
+              'text-muted-foreground hover:bg-accent focus-visible:outline-ring flex size-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-2',
+              stacked && 'max-sm:ml-auto',
+            )}
+          >
+            <MicIcon aria-hidden="true" className="size-5" />
+          </button>
+        )}
+        {showAction && !recording && (
           <Button
             type="button"
             size="icon"
@@ -418,7 +486,7 @@ export function Composer({
             onClick={streaming ? onStop : submit}
             onFocus={() => (actionFocused.current = true)}
             onBlur={() => (actionFocused.current = false)}
-            className="rounded-full"
+            className={cn('rounded-full', stacked && !showMic && 'max-sm:ml-auto')}
           >
             {streaming ? (
               <SquareIcon aria-hidden="true" className="fill-current" />
