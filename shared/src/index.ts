@@ -11,3 +11,4 @@ export * from './settings';
 export * from './usage';
 export * from './user';
 export * from './web';
+export * from './voice';

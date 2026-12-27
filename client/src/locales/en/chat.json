@@ -183,5 +183,25 @@
     "failed": "Couldn't attach {name}",
     "blind": "Can't see images",
     "blindNote": "{model} can't see images. Choose another model, or remove the images and send."
+  },
+  "voice": {
+    "start": "Speak instead of typing",
+    "listening": "Listening",
+    "writing": "Turning speech into text…",
+    "cancel": "Discard the recording",
+    "done": "Done, turn it into text",
+    "time": "{time} / {max}",
+    "denied": "The browser blocks the microphone. Allow it in the address bar, then try again.",
+    "noMic": "No microphone was found on this device.",
+    "silent": "No speech was heard. Try speaking closer to the microphone.",
+    "busy": "Speech to text is used up for now. Try again in a few minutes.",
+    "failed": "The recording couldn't be turned into text. Try again.",
+    "read": "Read aloud",
+    "stopReading": "Stop reading",
+    "preparing": "Getting the voice ready",
+    "nothing": "This answer has no text to read aloud.",
+    "noVoice": "This device has no voice for the language of the answer.",
+    "readBusy": "Reading aloud is used up for now. Try again in a few minutes.",
+    "readFailed": "The answer couldn't be read aloud. Try again."
   }
 }

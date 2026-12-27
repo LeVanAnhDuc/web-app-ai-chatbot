@@ -23,6 +23,7 @@ const C = model('mc', 'groq', 'Model C');
 const modelsState = vi.hoisted(() => ({
   models: [] as ModelInfo[],
   status: 'ready' as const,
+  voice: { listen: false, speak: false },
   retry: vi.fn(),
 }));
 vi.mock('@/hooks/useModels', async () => {

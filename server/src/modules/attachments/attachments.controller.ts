@@ -21,6 +21,7 @@ import {
   ApiException,
   notFound,
 } from '../../common/exceptions/api-exception.js';
+import { readBody } from '../../common/http/read-body.js';
 import { isUuid } from '../../common/validation/uuid.js';
 import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
@@ -99,7 +100,9 @@ export class AttachmentsController {
     const gone = new AbortController();
     res.once('close', () => gone.abort());
     try {
-      return await use(await bodyOf(req), gone.signal);
+      const body = await readBody(req, ATTACHMENT_BYTES_MAX);
+      if (!body) throw refused('FILE_TOO_LARGE');
+      return await use(body, gone.signal);
     } finally {
       const left = this.uploading.get(userId)! - 1;
       if (left > 0) this.uploading.set(userId, left);
@@ -158,21 +161,4 @@ function nameOf(req: Request): string {
   } catch {
     return '';
   }
-}
-
-/**
- * One that is too large is read to its end, up to a point: a browser that is answered
- * while it still sends sees a broken connection, not the answer.
- */
-async function bodyOf(req: Request): Promise<Buffer> {
-  let chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > 3 * ATTACHMENT_BYTES_MAX) break;
-    if (size > ATTACHMENT_BYTES_MAX) chunks = [];
-    else chunks.push(chunk);
-  }
-  if (size > ATTACHMENT_BYTES_MAX) throw refused('FILE_TOO_LARGE');
-  return Buffer.concat(chunks);
 }

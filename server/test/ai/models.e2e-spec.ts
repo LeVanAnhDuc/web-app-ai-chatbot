@@ -76,6 +76,9 @@ describe.skipIf(!hasDb)('GET /api/models (e2e)', () => {
       .get('/api/models')
       .set('Cookie', cookie)
       .expect(200);
-    expect(res.body).toEqual({ models: [] });
+    expect(res.body).toEqual({
+      models: [],
+      voice: { listen: false, speak: false },
+    });
   });
 });

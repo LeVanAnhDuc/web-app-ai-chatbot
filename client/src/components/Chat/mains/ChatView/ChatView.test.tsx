@@ -29,6 +29,7 @@ const MODEL_B: ModelInfo = {
 const modelsState = vi.hoisted(() => ({
   models: [] as ModelInfo[],
   status: 'ready' as 'loading' | 'ready' | 'error',
+  voice: { listen: false, speak: false },
   retry: vi.fn(),
 }));
 

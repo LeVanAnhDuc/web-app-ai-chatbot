@@ -14,7 +14,12 @@ const MODEL: ModelInfo = {
   descriptionKey: 'models.gemini-flash-lite.description',
 };
 vi.mock('@/hooks/useModels', () => ({
-  useModels: () => ({ models: [MODEL], status: 'ready', retry: vi.fn() }),
+  useModels: () => ({
+    models: [MODEL],
+    voice: { listen: false, speak: false },
+    status: 'ready',
+    retry: vi.fn(),
+  }),
   useSelectedModel: () => [MODEL, vi.fn()],
 }));
 
