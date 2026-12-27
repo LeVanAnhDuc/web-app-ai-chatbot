@@ -25,6 +25,7 @@ import {
   withoutProviderData,
 } from '../chat/answer-parts.js';
 import type { AnswerPart } from '../chat/answer-parts.js';
+import { ATTACHMENT_INFO, toInfo } from '../attachments/attachments.service.js';
 import { normalizeSearch } from '../search/normalize.js';
 import { decodeCursor, encodeCursor } from './cursor.js';
 import { decodeMessageCursor, encodeMessageCursor } from './message-cursor.js';
@@ -71,7 +72,15 @@ export interface NewUserMessage {
   id: string;
   text: string;
   skill?: SkillCopy;
+  /** Ids of its files; the caller has checked that they may be used. */
+  attachments?: string[];
 }
+
+/** A message row with what it shows of its files. */
+const WITH_FILES = { attachments: ATTACHMENT_INFO } as const;
+type MessageRow = Message & {
+  attachments: Parameters<typeof toInfo>[0][];
+};
 
 export type ChatUIMessage = UIMessage<AssistantMetadata | UserMetadata>;
 
@@ -89,7 +98,7 @@ export interface LoadedPage extends MessagePage {
  * A stored message with all its parts, for the server only: `toPage` takes out what
  * the browser may not see. `seq` never leaves here.
  */
-function toUIMessage(row: Message): ChatUIMessage {
+function toUIMessage(row: MessageRow): ChatUIMessage {
   const base = {
     id: row.id,
     parts: row.parts as unknown as ChatUIMessage['parts'],
@@ -98,7 +107,16 @@ function toUIMessage(row: Message): ChatUIMessage {
     return {
       ...base,
       role: 'user',
-      ...(row.skillName ? { metadata: { skillName: row.skillName } } : {}),
+      ...(row.skillName || row.attachments.length > 0
+        ? {
+            metadata: {
+              ...(row.skillName ? { skillName: row.skillName } : {}),
+              ...(row.attachments.length > 0
+                ? { attachments: row.attachments.map(toInfo) }
+                : {}),
+            },
+          }
+        : {}),
     };
   }
   return {
@@ -126,7 +144,7 @@ function toUIMessage(row: Message): ChatUIMessage {
 /** `rows` oldest first; `hasOlder` when messages older than them exist. */
 function toPage(
   conversationId: string,
-  rows: Message[],
+  rows: MessageRow[],
   hasOlder: boolean,
 ): MessagePage {
   const oldest = rows[0];
@@ -386,6 +404,7 @@ export class ConversationsService {
           where: { conversationId: id, seq: { gte: target.seq } },
           orderBy: { seq: 'asc' },
           take: CONVERSATION_LOAD_LIMIT + 1,
+          include: WITH_FILES,
         })
       : [];
     if (!target || rows.length > CONVERSATION_LOAD_LIMIT) {
@@ -397,6 +416,7 @@ export class ConversationsService {
       where: { conversationId: id, seq: { lt: target.seq } },
       orderBy: { seq: 'desc' },
       take: room + 2,
+      include: WITH_FILES,
     });
     const length = pageLength(before, room, rows[0]);
     const shown = [...before.slice(0, length).reverse(), ...rows];
@@ -416,6 +436,7 @@ export class ConversationsService {
       where: { conversationId, ...COUNTS },
       orderBy: { seq: 'desc' },
       take: CONVERSATION_LOAD_LIMIT,
+      include: WITH_FILES,
     });
     return rows.reverse().map(toUIMessage);
   }
@@ -436,6 +457,7 @@ export class ConversationsService {
       },
       orderBy: { seq: 'desc' },
       take: limit + 2,
+      include: WITH_FILES,
     });
     const length = pageLength(rows, limit);
     return toPage(
@@ -547,6 +569,15 @@ export class ConversationsService {
     if (!target) return 'missing';
     const skill = keepSkill ? toSkillCopy(target) : msg.skill;
     await this.prisma.$transaction([
+      // Those the new message keeps must not go with the old one.
+      this.prisma.attachment.updateMany({
+        where: {
+          id: { in: msg.attachments ?? [] },
+          conversationId,
+          messageId: targetId,
+        },
+        data: { conversationId: null, messageId: null },
+      }),
       this.prisma.message.deleteMany({
         where: { conversationId, seq: { gte: target.seq } },
       }),
@@ -803,6 +834,13 @@ export class ConversationsService {
         parts: textParts(msg.text),
         searchText: normalizeSearch(msg.text),
         ...skillColumns(msg.skill),
+        ...(msg.attachments?.length
+          ? {
+              attachments: {
+                connect: msg.attachments.map((id) => ({ id, messageId: null })),
+              },
+            }
+          : {}),
       },
     });
   }

@@ -23,6 +23,7 @@ export interface ErrorPanelProps {
 const NOT_RETRYABLE: ReadonlySet<ChatErrorCode> = new Set([
   'MESSAGE_EMPTY',
   'MESSAGE_TOO_LONG',
+  'MODEL_NO_IMAGES',
   'MODEL_UNAVAILABLE',
   'QUOTA_EXCEEDED',
   'VALIDATION_FAILED',
@@ -40,7 +41,8 @@ export function ErrorPanel({
   const t = useTranslations();
   const retry = !NOT_RETRYABLE.has(code) && onRetry;
   const usedUp = code === 'QUOTA_EXCEEDED';
-  const switchModel = (usedUp || code.startsWith('PROVIDER_')) && onSwitchModel;
+  const switchModel =
+    (usedUp || code === 'MODEL_NO_IMAGES' || code.startsWith('PROVIDER_')) && onSwitchModel;
   // The body says what the buttons do.
   const body =
     (retry || switchModel) && t.has(`errorBodies.${code}`)

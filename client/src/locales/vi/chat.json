@@ -148,5 +148,21 @@
     "sources": "Nguồn",
     "notWhileComparing": "Không tìm web được khi đang so sánh.",
     "notWithModel": "{model} chỉ chat, không tìm web được. Chọn model khác để dùng."
+  },
+  "files": {
+    "add": "Thêm ảnh hoặc file",
+    "addHint": "Ảnh, PDF hoặc file chữ, tối đa {max} file",
+    "list": "File đính kèm",
+    "uploading": "Đang tải lên…",
+    "cut": "Chỉ đọc phần đầu",
+    "remove": "Bỏ {name}",
+    "open": "Xem ảnh {name}",
+    "close": "Đóng ảnh",
+    "drop": "Thả file vào đây để đính kèm",
+    "wait": "File đang tải lên. Đợi xong rồi gửi.",
+    "tooMany": "Mỗi tin nhắn chỉ kèm được {max} file.",
+    "failed": "Chưa đính kèm được {name}",
+    "blind": "Không xem được ảnh",
+    "blindNote": "{model} không xem được ảnh. Chọn model khác hoặc bỏ ảnh ra rồi gửi."
   }
 }

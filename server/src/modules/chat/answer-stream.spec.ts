@@ -22,7 +22,7 @@ import {
   promptOf,
   resultsOf,
 } from '../../../test/utils/answer-run.js';
-import { CLIENT_STOP } from './answer-stream.js';
+import { CLIENT_STOP, imagesIn } from './answer-stream.js';
 import type { Part } from './answer-stream.js';
 
 vi.mock('ai', async (load) => {
@@ -111,6 +111,23 @@ describe('usage of runAnswer', () => {
       });
     },
   );
+
+  it('finds the images it has to count itself', () => {
+    const image = {
+      type: 'file' as const,
+      mediaType: 'image/png',
+      data: 'aGk=',
+    };
+    const text = { type: 'text' as const, text: 'hi' };
+    expect(
+      imagesIn([
+        { role: 'user', content: [image, image, text] },
+        { role: 'assistant', content: 'one' },
+        { role: 'user', content: [image, text] },
+        { role: 'user', content: 'two' },
+      ]),
+    ).toBe(3);
+  });
 
   it('counts a 429 that comes after text like any other failure', async () => {
     const { errorCode, usage } = await run(modelOf([...TEXT, error(429)]));

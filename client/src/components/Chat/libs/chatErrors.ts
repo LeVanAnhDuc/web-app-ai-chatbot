@@ -44,6 +44,7 @@ export function chatErrorCode(error: unknown): ChatErrorCode {
         fieldCode(body.fields, 'modelId') ??
         fieldCode(body.fields, 'modelIds') ??
         fieldCode(body.fields, 'message') ??
+        fieldCode(body.fields, 'attachments') ??
         code
       );
     }

@@ -24,6 +24,8 @@ interface ModelPickerProps {
   label?: string;
   /** Today's usage, to say what is left of the models that have a limit. */
   usage?: ModelUsage[];
+  /** The question has an image: say which models cannot see it. */
+  withImage?: boolean;
   /** The switch for letting another model answer when this one fails (FR-34). */
   fallback?: { on: boolean; onChange(on: boolean): void };
 }
@@ -48,6 +50,7 @@ export function ModelPicker({
   onOpenChange,
   label,
   usage,
+  withImage = false,
   fallback,
 }: ModelPickerProps) {
   const t = useTranslations();
@@ -103,6 +106,7 @@ export function ModelPicker({
                   {t(`providers.${provider}`)}
                 </DropdownMenu.Label>
                 {group.map((m) => {
+                  const blind = withImage && !m.images;
                   const item = (
                     <DropdownMenu.RadioItem
                       key={m.id}
@@ -115,7 +119,8 @@ export function ModelPicker({
                       <ProviderDot provider={m.provider} className="mt-1.5" />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-                          {m.label}
+                          <span className={cn(blind && 'opacity-50')}>{m.label}</span>
+                          {blind && <Tag>{t('chat.files.blind')}</Tag>}
                           {m.chatOnly && <Tag>{t('chat.chatOnly')}</Tag>}
                           {isRateLimited(m.id) && (
                             <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs font-normal text-muted-foreground">

@@ -61,7 +61,7 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Bấm gửi hai lần → chỉ gửi một tin.
 - Bấm dừng → phần đã nhận được giữ và lưu.
 
-**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17 · FR-34 · FR-35
+**Chức năng liên quan:** FR-04 · FR-05 · FR-06 · FR-07 · FR-11 · FR-14 · FR-15 · FR-16 · FR-17 · FR-34 · FR-35 · FR-36 · FR-37
 
 ---
 

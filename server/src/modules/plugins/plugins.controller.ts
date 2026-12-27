@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   HttpCode,
-  Injectable,
   Param,
   Patch,
   Post,
@@ -12,8 +11,8 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import type { Request, Response } from 'express';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import type {
   AuthCallbackResult,
   CatalogPlugin,
@@ -27,19 +26,12 @@ import { notFound } from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
 import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
+import { UserThrottlerGuard } from '../auth/user-throttler.guard.js';
 import { AuthCallbackDto } from './dto/auth-callback.dto.js';
 import { InstallPluginDto, UpdatePluginDto } from './dto/plugin.dto.js';
 import { SetToolRuleDto } from './dto/set-tool-rule.dto.js';
 import { PluginAuthService } from './plugin-auth.service.js';
 import { PluginsService } from './plugins.service.js';
-
-/** Counts per account, not per address. Runs after AccessGuard. */
-@Injectable()
-export class UserThrottlerGuard extends ThrottlerGuard {
-  protected override getTracker(req: Request): Promise<string> {
-    return Promise.resolve(req.userId!);
-  }
-}
 
 @Controller('plugins')
 @UseGuards(AccessGuard)

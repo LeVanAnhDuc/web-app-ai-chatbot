@@ -18,6 +18,10 @@ export type ChatMessage = UIMessage<
   Partial<AssistantMetadata> & UserMetadata & { skillId?: string; skillFrom?: string }
 >;
 
+/** What a request says of the files of its message. */
+export const attachmentIds = (message: ChatMessage): string[] =>
+  (message.metadata?.attachments ?? []).map(({ id }) => id);
+
 /**
  * fetch with the same 401 handling as `apiFetch`: refresh the session once and retry
  * the identical request. The body is a string, so it can be sent twice. A failed
@@ -127,6 +131,8 @@ export function createChatTransport(opts: {
         const { skillId, skillFrom } = last.metadata ?? {};
         // The kept copy may differ from the skill of that id by now, which may even be gone.
         if (skillId && !skillFrom) body.skillId = skillId;
+        const files = attachmentIds(last);
+        if (files.length > 0) body.attachments = files;
         const edit = opts.getEdit();
         if (edit) {
           body.replaceFrom = edit.target;

@@ -21,10 +21,10 @@ export const PAGES_PROMPT = `When the user asks for a web page, an interface, a 
 
 /** An opening or closing tag of ours, however it is spaced; `<documents>` or `<div>` is not. */
 const OWN_TAG =
-  /<(?=[\s\p{Cf}/]*(?:account_instructions|project_instructions|project_documents|document|skill_instructions)(?:[\s\p{Cf}/>]|$))/giu;
+  /<(?=[\s\p{Cf}/]*(?:account_instructions|project_instructions|project_documents|document|skill_instructions|attached_file)(?:[\s\p{Cf}/>]|$))/giu;
 
 /** Text that is not ours must not open or close a section; everything else stays as written. */
-const plain = (text: string) => text.trim().replace(OWN_TAG, '&lt;');
+export const plain = (text: string) => text.trim().replace(OWN_TAG, '&lt;');
 
 const block = (tag: string, text: string) => `<${tag}>\n${text}\n</${tag}>`;
 

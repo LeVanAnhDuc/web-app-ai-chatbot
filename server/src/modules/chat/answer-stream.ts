@@ -120,6 +120,19 @@ function inputText(messages: ModelMessage[]): string {
     .join('');
 }
 
+/** About what a picture of the largest side costs; providers count differently. */
+const IMAGE_TOKENS = 1_100;
+
+/** Files in messages for a model are images: any other file is text by then. */
+export function imagesIn(messages: ModelMessage[]): number {
+  let count = 0;
+  for (const { role, content } of messages) {
+    if (role !== 'user' || typeof content === 'string') continue;
+    count += content.filter((part) => part.type === 'file').length;
+  }
+  return count;
+}
+
 /** The tool definitions as every model call carries them. */
 function toolsText(tools: ToolSet = {}): string {
   return Object.entries(tools)
@@ -158,7 +171,8 @@ function usageOf(
       input ??
       estimateTokens(
         instructions + toolsText(tools) + inputText(step.messages),
-      );
+      ) +
+        imagesIn(step.messages) * IMAGE_TOKENS;
     sum.outputTokens += output ?? estimateTokens(text);
     sum.charged = true;
   }

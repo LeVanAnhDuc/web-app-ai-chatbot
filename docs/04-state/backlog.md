@@ -2,7 +2,7 @@
 
 > **Trả lời:** Đang làm gì, tiếp theo làm gì, và đang nợ những gì?
 > **Trạng thái:** 🟡 một phần
-> **Cập nhật:** 2026-12-25 · commit —
+> **Cập nhật:** 2026-12-27 · commit —
 > **Cập nhật khi:** bắt đầu/kết thúc một việc · brainstorm ra việc mới · cố ý đi đường tắt
 
 <!-- CÁCH ĐIỀN
@@ -33,6 +33,7 @@ Khi lên bản mới: `server/.env` phải có `CREDENTIALS_KEY`, và chạy mig
 
 | Việc | Liên quan | Ưu tiên | Vì sao ưu tiên đó |
 | --- | --- | --- | --- |
+| Artifact, thẻ Xem trước: ba chế độ xem Phone, Tablet, Desktop, và một chế độ để người dùng tự chỉnh kích thước khung khi thử responsive | FR-33 · US-09 | kế tiếp | Người dùng yêu cầu ngày 27.12.2026 sau khi xem thử artifact; làm sau khi merge đủ 4 nhánh artifact, tự chuyển model, tìm web, gửi file |
 | Người dùng gắn API key riêng | — | sau | Đã hứa trong yêu cầu ban đầu, ngoài bản đầu |
 | Ngân sách ngữ cảnh theo từng model (Gemini ~1M token, OpenRouter ~128k) thay cho 24 000 ký tự chung | FR-04 | sau | Người dùng chọn bảo thủ trước; nâng lên thì AI nhớ cuộc chat dài hơn nhưng nhanh hết hạn mức token/phút hơn |
 | Nén lịch sử cũ bằng tóm tắt AI khi vượt ngân sách | FR-04 | sau | Giữ ý đầu cuộc chat dài; tốn thêm lượt key mỗi lần tóm tắt |

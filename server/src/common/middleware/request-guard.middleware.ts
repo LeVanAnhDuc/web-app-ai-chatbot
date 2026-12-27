@@ -12,12 +12,24 @@ function isJson(contentType: string | undefined): boolean {
   return /^application\/json\s*(;|$)/i.test(contentType ?? '');
 }
 
+/** The one route that takes a file as its body (ADR-0027). */
+const UPLOAD_PATH = '/api/attachments';
+
+/** Like JSON, a type no HTML form can send: another site needs a CORS preflight for it. */
+function isUpload(req: Request): boolean {
+  return (
+    req.method === 'POST' &&
+    req.path === UPLOAD_PATH &&
+    req.headers['content-type'] === 'application/octet-stream'
+  );
+}
+
 /**
  * Login-CSRF defence (runs before any body parser, so it covers every route):
  * 1. a state-changing request whose `Origin` is present and is not exactly the
  *    client origin is refused (403 FORBIDDEN_ORIGIN). No Origin (curl, Next
  *    server-side calls) is allowed;
- * 2. a request body is only accepted as application/json, so cross-site HTML
+ * 2. a request body is only accepted as application/json (octet-stream for uploads), so cross-site HTML
  *    forms (urlencoded / text/plain / multipart "simple requests") never parse.
  */
 export function requestGuard(clientOrigin: string) {
@@ -31,7 +43,11 @@ export function requestGuard(clientOrigin: string) {
     if (origin !== undefined && origin !== clientOrigin) {
       return send(res, 403, { code: 'FORBIDDEN_ORIGIN' });
     }
-    if (hasBody(req) && !isJson(req.headers['content-type'])) {
+    if (
+      hasBody(req) &&
+      !isJson(req.headers['content-type']) &&
+      !isUpload(req)
+    ) {
       return send(res, 400, { code: 'VALIDATION_FAILED' });
     }
     next();

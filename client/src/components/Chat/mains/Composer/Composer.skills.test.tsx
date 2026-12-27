@@ -54,6 +54,7 @@ function setup(props: Partial<ComponentProps<typeof Composer>> = {}) {
           disabled={false}
           belowSlot={null}
           web={{ on: false, blocked: null, onChange: vi.fn() }}
+          files={{ files: [], blocked: false, add: vi.fn(), remove: vi.fn() }}
           menuItems={[]}
           {...props}
           {...more}

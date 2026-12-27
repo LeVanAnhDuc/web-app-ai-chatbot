@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpIcon, SlashIcon, SquareIcon } from 'lucide-react';
+import { ArrowUpIcon, PaperclipIcon, SlashIcon, SquareIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   useId,
@@ -8,11 +8,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
 } from 'react';
-import { MESSAGE_MAX } from '@ai-chatbot/shared';
+import { ATTACHMENTS_MAX, MESSAGE_MAX } from '@ai-chatbot/shared';
 import { SkillDialog } from '@/components/SkillDialog';
 import { Button } from '@/components/ui/button';
 import { formatCount } from '@/libs/formatCount';
@@ -24,6 +25,8 @@ import {
   type SkillRef,
 } from '@/hooks/useSkills';
 import { ComposerMenu, type ComposerMenuItem } from '../../components/ComposerMenu';
+import { FileChip } from '../../components/FileChip';
+import type { DraftFile } from '../../hooks/useDraftFiles';
 import { WebToggle, type WebToggleProps } from '../../components/WebToggle';
 import { SkillChipButton } from '../../components/SkillChip';
 import { optionId, optionKey, SkillMenu, type SkillMenuOption } from '../../components/SkillMenu';
@@ -59,6 +62,14 @@ export interface ComposerProps {
   /** Under the box, right-aligned: the model picker. */
   belowSlot: ReactNode;
   web: WebToggleProps;
+  /** The files that go with the text. */
+  files: {
+    files: DraftFile[];
+    /** They cannot be sent as they are: still on their way, or `note` says why. */
+    blocked: boolean;
+    add(files: File[]): void;
+    remove(key: string): void;
+  };
   /** Entries of the "+" menu above "Dùng skill", which the composer adds itself. */
   menuItems: ComposerMenuItem[];
   onMenuOpenChange?(open: boolean): void;
@@ -78,6 +89,7 @@ export function Composer({
   note = null,
   belowSlot,
   web,
+  files,
   menuItems,
   onMenuOpenChange,
   placeholder,
@@ -132,7 +144,8 @@ export function Composer({
 
   const text = draft.trim();
   const tooLong = text.length > MESSAGE_MAX;
-  const canSend = !streaming && !disabled && locked === null && text !== '' && !tooLong;
+  const canSend =
+    !streaming && !disabled && locked === null && text !== '' && !tooLong && !files.blocked;
   const hintId = useId();
   const noteId = useId();
 
@@ -278,6 +291,15 @@ export function Composer({
     if (!window.matchMedia?.('(pointer: coarse)').matches) textarea.current?.focus();
   }, [showAction]);
 
+  const picker = useRef<HTMLInputElement | null>(null);
+  function onPaste(e: ClipboardEvent) {
+    const pasted = [...e.clipboardData.files];
+    // Office copies a picture of the text along with it: the text is what is wanted.
+    if (locked !== null || pasted.length === 0 || e.clipboardData.getData('text/plain')) return;
+    e.preventDefault();
+    files.add(pasted);
+  }
+
   const described = [note && noteId, tooLong && hintId].filter(Boolean).join(' ');
 
   return (
@@ -287,7 +309,7 @@ export function Composer({
           {note}
         </p>
       )}
-      <div className="bg-surface border-input shadow-float relative focus-within:outline-ring mx-auto flex min-h-[58px] max-w-[760px] items-end gap-1 rounded-xl border p-1.5 focus-within:outline-2 focus-within:outline-offset-2">
+      <div className="bg-surface border-input shadow-float relative focus-within:outline-ring mx-auto flex min-h-[58px] max-w-[760px] flex-wrap items-end gap-1 rounded-xl border p-1.5 focus-within:outline-2 focus-within:outline-offset-2">
         {menuOpen && (
           <SkillMenu
             id={listId}
@@ -300,8 +322,37 @@ export function Composer({
             onPick={pick}
           />
         )}
+        {files.files.length > 0 && (
+          <ul
+            aria-label={t('files.list')}
+            className="grid basis-full grid-cols-2 gap-1.5 pb-1 sm:flex sm:flex-wrap"
+          >
+            {files.files.map((file) => (
+              <li key={file.key} className="min-w-0 sm:w-[220px]">
+                <FileChip
+                  name={file.name}
+                  kind={file.kind}
+                  info={file.info}
+                  picture={file.picture}
+                  onRemove={() => {
+                    files.remove(file.key);
+                    textarea.current?.focus();
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
         <ComposerMenu
           items={[
+            {
+              id: 'files',
+              icon: PaperclipIcon,
+              label: t('files.add'),
+              hint: t('files.addHint', { max: ATTACHMENTS_MAX }),
+              disabled: files.files.length >= ATTACHMENTS_MAX,
+              onSelect: () => picker.current?.click(),
+            },
             ...menuItems,
             {
               id: 'skill',
@@ -344,6 +395,7 @@ export function Composer({
               setMenuForced(false);
             }}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
             aria-describedby={described || undefined}
             {...(menuOpen && {
               role: 'combobox',
@@ -384,6 +436,17 @@ export function Composer({
       <div className="mx-auto mt-0.5 flex min-h-11 max-w-[760px] items-center justify-end">
         {belowSlot}
       </div>
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        aria-label={t('files.add')}
+        onChange={(e) => {
+          files.add([...(e.target.files ?? [])]);
+          e.target.value = ''; // the same file may be picked again
+        }}
+      />
       <SkillDialog
         open={creating}
         onOpenChange={setCreating}

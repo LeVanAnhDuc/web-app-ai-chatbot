@@ -42,12 +42,13 @@ export class ModelCatalog {
   /** Models whose provider key is set, in config order. No provider ids or limits. */
   available(): ModelInfo[] {
     return MODELS.filter((m) => this.factories[m.provider]).map(
-      ({ id, provider, label, descriptionKey, chatOnly }) => ({
+      ({ id, provider, label, descriptionKey, chatOnly, images }) => ({
         id,
         provider,
         label,
         descriptionKey,
         ...(chatOnly && { chatOnly }),
+        ...(images && { images }),
       }),
     );
   }

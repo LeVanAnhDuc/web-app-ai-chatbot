@@ -248,7 +248,7 @@ describe('ChatView: comparing two models', () => {
       button(t.add).focus();
       await u.keyboard('{Enter}');
       const compare = await screen.findByRole('menuitem', { name: new RegExp(t.compare) });
-      await u.keyboard('{ArrowDown}{ArrowUp}{Home}');
+      await u.keyboard('{Home}{ArrowDown}');
       expect(compare).toHaveFocus();
       await u.keyboard('{Enter}');
       expect(compare).toBeInTheDocument();

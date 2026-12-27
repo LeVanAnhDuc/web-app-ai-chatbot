@@ -13,6 +13,7 @@ import type { UsageEntry } from '../usage/usage.service.js';
 import { FailedModels } from './failed-models.js';
 import type { AnswerPart } from './answer-parts.js';
 import {
+  imagesIn,
   answerErrorCode,
   CLIENT_STOP,
   DEFAULT_TIMEOUTS,
@@ -201,7 +202,10 @@ export class AnswerService {
       });
       count = () =>
         this.usage.record({ ...turn, modelId: call.modelId, usage });
-      if (failedToAnswer(result)) this.failed.note(call.modelId);
+      // An image may be why, and says nothing about the model for everybody else.
+      if (failedToAnswer(result) && imagesIn(call.messages) === 0) {
+        this.failed.note(call.modelId);
+      }
       return result;
     };
 

@@ -9,6 +9,7 @@ import { ModelPicker } from '@/components/ModelPicker';
 export function ComparePickers({
   models,
   usage,
+  withImage,
   value: [first, second],
   onChange,
   onOpen,
@@ -16,6 +17,7 @@ export function ComparePickers({
 }: {
   models: ModelInfo[];
   usage?: ModelUsage[];
+  withImage?: boolean;
   value: [ModelInfo, ModelInfo];
   onChange(ids: [string, string]): void;
   /** The menu of either one was opened. */
@@ -32,6 +34,7 @@ export function ComparePickers({
           label={t('compareFirst')}
           models={models}
           usage={usage}
+          withImage={withImage}
           value={first}
           onOpenChange={(open) => open && onOpen()}
           onChange={(id) => onChange([id, id === second.id ? first.id : second.id])}
@@ -43,6 +46,7 @@ export function ComparePickers({
           label={t('compareSecond')}
           models={models}
           usage={usage}
+          withImage={withImage}
           value={second}
           onOpenChange={(open) => open && onOpen()}
           onChange={(id) => onChange([id === first.id ? second.id : first.id, id])}

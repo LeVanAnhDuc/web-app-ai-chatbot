@@ -63,7 +63,7 @@ describe.skipIf(!hasDb)('GET /api/models (e2e)', () => {
     for (const m of models) {
       expect(
         Object.keys(m)
-          .filter((k) => k !== 'chatOnly')
+          .filter((k) => k !== 'chatOnly' && k !== 'images')
           .sort(),
       ).toEqual(['descriptionKey', 'id', 'label', 'provider']);
     }

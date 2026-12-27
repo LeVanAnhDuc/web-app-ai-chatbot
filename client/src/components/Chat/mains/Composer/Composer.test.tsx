@@ -20,6 +20,7 @@ function setup(props: Partial<React.ComponentProps<typeof Composer>> = {}) {
           disabled={false}
           belowSlot={<span>picker</span>}
           web={{ on: false, blocked: null, onChange: vi.fn() }}
+          files={{ files: [], blocked: false, add: vi.fn(), remove: vi.fn() }}
           menuItems={[]}
           {...props}
         />
