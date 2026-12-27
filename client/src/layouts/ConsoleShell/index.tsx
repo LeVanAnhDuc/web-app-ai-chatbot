@@ -7,6 +7,7 @@ import {
   Gauge,
   Menu,
   MessageSquareText,
+  Palette,
   SlashSquare,
   Users,
   type LucideIcon,
@@ -48,6 +49,7 @@ const AREAS = {
   settings: {
     title: 'settings.title',
     sections: [
+      { tab: 'appearance', label: 'settings.tabAppearance', Icon: Palette },
       { tab: 'instructions', label: 'settings.tabInstructions', Icon: MessageSquareText },
       { tab: 'skills', label: 'settings.tabSkills', Icon: SlashSquare },
       { tab: 'usage', label: 'usage.title', Icon: ChartColumn },

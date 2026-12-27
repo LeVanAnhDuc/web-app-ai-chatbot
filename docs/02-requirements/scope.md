@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…39 xong; FR-27, 29 đang
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…40 xong; FR-27, 29 đang
 > **Cập nhật:** 2026-12-27 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -71,3 +71,4 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-37 | Gửi PDF có chữ và file chữ kèm câu hỏi, dùng với mọi model | US-02 | xong |
 | FR-38 | Quản trị: trang Tổng quan với số liệu và biểu đồ 30 ngày của cả app | US-07 | xong |
 | FR-39 | Layout riêng cho Quản trị và Cài đặt, có nút về trang chat | US-07 | xong |
+| FR-40 | Chế độ sáng, tối hoặc theo máy | US-01 | xong |

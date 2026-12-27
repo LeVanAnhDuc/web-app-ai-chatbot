@@ -22,6 +22,7 @@ chat, and conversation history — are done.
 - Edit a sent message and ask again: everything after it is replaced by the new answer.
 - Daily token limits per model: everyone sees their own usage; admins set limits, manage roles and watch what is left of the provider keys.
 - Admin overview: questions, tokens, active users and storage of the last 30 days as charts, in a layout of its own that settings share.
+- Light, dark or device colours, remembered by each browser.
 - Install apps from a built-in marketplace (Context7, DeepWiki) and let the AI look things up in them while it answers, step by step.
 - Log in to Notion and Linear, choose per tool whether it runs, asks or is blocked, and allow or decline changes right in the chat.
 - Call a ready-made skill of an installed app by typing `/` (`/notion:tom-tat`).

@@ -8,7 +8,7 @@ export function BrandMark() {
         aria-hidden="true"
         className="bg-primary grid size-[22px] place-items-center rounded-[7px]"
       >
-        <span className="h-3 w-[3px] rounded-[2px] bg-white shadow-[5px_0_0_rgba(255,255,255,0.55)]" />
+        <span className="h-3 w-[3px] rounded-[2px] bg-on-primary shadow-[5px_0_0_color-mix(in_srgb,var(--color-on-primary)_55%,transparent)]" />
       </span>
       {t('name')}
     </div>

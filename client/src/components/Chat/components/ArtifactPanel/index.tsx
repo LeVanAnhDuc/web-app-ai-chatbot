@@ -102,7 +102,11 @@ function Content({ artifact, version, writing, onVersion, onClose }: ArtifactPan
           </select>
         )}
       </div>
-      <Tabs.Content value="preview" tabIndex={-1} className="min-h-0 flex-1 bg-white">
+      <Tabs.Content
+        value="preview"
+        tabIndex={-1}
+        className="min-h-0 flex-1 bg-white [color-scheme:light]"
+      >
         {writing ? (
           <p className="text-muted-foreground p-4 text-sm">{t('previewLater')}</p>
         ) : (

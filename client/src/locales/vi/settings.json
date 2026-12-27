@@ -1,5 +1,12 @@
 {
   "title": "Cài đặt",
+  "tabAppearance": "Giao diện",
+  "theme": "Màu nền",
+  "themeHint": "Chỉ áp dụng cho trình duyệt này.",
+  "themeLight": "Sáng",
+  "themeDark": "Tối",
+  "themeSystem": "Theo máy",
+  "themeSystemHint": "Đổi theo chế độ sáng tối của máy.",
   "tabInstructions": "Chỉ dẫn riêng",
   "tabSkills": "Skill",
   "loading": "Đang tải…",

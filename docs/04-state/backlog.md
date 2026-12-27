@@ -21,7 +21,7 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 **Đợt 4** (duyệt ngày 27.12.2026): chín phần, mỗi phần một Pull Request, xếp chồng theo thứ tự này, không tự merge.
 
 - [x] 1. Layout Quản trị và Cài đặt (`docs/specs/console/`).
-- [ ] 2. Chế độ tối.
+- [x] 2. Chế độ tối (`docs/specs/dark-mode/`).
 - [ ] 3. Giao diện tiếng Anh và tiếng Việt.
 - [ ] 4. Artifact: xem theo thiết bị (Phone, Tablet, Desktop, tự chỉnh) và sửa code.
 - [ ] 5. File của tôi: danh sách, xem như xem ảnh, xoá có xác nhận; giữ PDF gốc.
