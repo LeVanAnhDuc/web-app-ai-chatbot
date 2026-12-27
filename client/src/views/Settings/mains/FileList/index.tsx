@@ -191,7 +191,10 @@ function DeleteDialog({ file, onClose }: { file: StoredFile; onClose(): void }) 
     <AlertDialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <AlertDialogContent>
         <AlertDialogTitle>{t('deleteTitle')}</AlertDialogTitle>
-        <AlertDialogDescription>{t('deleteBody', { name: file.name })}</AlertDialogDescription>
+        <AlertDialogDescription>
+          {t('deleteBody', { name: file.name })}
+          {/\.(docx|xlsx)$/i.test(file.name) && ` ${t('deleteVersions')}`}
+        </AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{t('keep')}</AlertDialogCancel>
           <AlertDialogAction

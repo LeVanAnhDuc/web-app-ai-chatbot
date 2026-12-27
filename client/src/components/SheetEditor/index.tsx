@@ -68,7 +68,7 @@ export default function SheetEditor({
   const [at, setAt] = useState(START);
   /** What is being typed; null until the content of the cell is touched. */
   const [draft, setDraft] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let gone = false;
@@ -219,7 +219,7 @@ export default function SheetEditor({
     }
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
     const { row, col } = at;
     const box = e.currentTarget;
@@ -255,6 +255,12 @@ export default function SheetEditor({
       e.preventDefault();
       setDraft(box.value);
       box.setSelectionRange(box.value.length, box.value.length);
+    } else if (e.key === 'Enter' && e.altKey) {
+      // A line break in the cell, as in Excel.
+      e.preventDefault();
+      box.setRangeText('\n', box.selectionStart, box.selectionEnd, 'end');
+      setDraft(box.value);
+      onDirty(true);
     } else if (Object.hasOwn(steps, e.key) && !isMod && !e.altKey) {
       e.preventDefault();
       select(steps[e.key]!);
@@ -281,6 +287,7 @@ export default function SheetEditor({
     },
   ];
   const info = book.infos[sheetAt];
+  const content = draft ?? book.input(name, at.row, at.col);
   return (
     <>
       <EditorBar label={t('tools')}>
@@ -323,22 +330,22 @@ export default function SheetEditor({
         <span className="text-muted-foreground w-14 shrink-0 text-center text-sm tabular-nums">
           {place}
         </span>
-        <input
+        <textarea
           ref={input}
           autoFocus
-          type="text"
+          rows={Math.min(4, content.split('\n').length)}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
           aria-label={t('cell', { place })}
-          value={draft ?? book.input(name, at.row, at.col)}
+          value={content}
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => {
             setDraft(e.currentTarget.value);
             onDirty(true);
           }}
           onKeyDown={onKeyDown}
-          className="focus-visible:outline-ring h-11 min-w-0 flex-1 rounded-sm bg-transparent px-2 text-base focus-visible:outline-2 focus-visible:-outline-offset-2 min-[700px]:text-sm"
+          className="focus-visible:outline-ring min-h-11 min-w-0 flex-1 resize-none rounded-sm bg-transparent px-2 py-2.5 text-base focus-visible:outline-2 focus-visible:-outline-offset-2 min-[700px]:text-sm"
         />
       </div>
       <CellGrid

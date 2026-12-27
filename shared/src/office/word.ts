@@ -19,6 +19,8 @@ export interface ListMark {
   label: string;
   /** Which list of the file it is in; a new one has none. */
   id?: string;
+  /** Of a new one: the number that was written before it. */
+  start?: number;
 }
 
 // The `id` of a block, row or cell says which one of the file it was; new ones have none.
@@ -428,7 +430,7 @@ export function openWord(parts: Parts, doc = xmlPart(parts, WORD_MAIN)): WordFil
 /** What is written in a Word file, in order. Not its headers, footers and notes. */
 export const readWord = (parts: Parts): Block[] => openWord(parts).blocks;
 
-const SIGNS = { image: '[image]', break: '[page break]', other: '[object]' };
+export const SIGNS = { image: '[image]', break: '[page break]', other: '[object]' };
 
 function runsText(runs: Run[]): string {
   return runs

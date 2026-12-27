@@ -175,14 +175,12 @@ export function OfficeFile({
         </div>
       )}
       {editing ? (
-        <EditorPane id={editing} Editor={Editor} handle={editor} onDirty={onDirty} />
+        // What is typed while it is saved would not be in it.
+        <div inert={busy} className="flex min-h-0 flex-1 flex-col">
+          <EditorPane id={editing} Editor={Editor} handle={editor} onDirty={onDirty} />
+        </div>
       ) : (
-        <FileTabs
-          key={shown.id}
-          id={shown.id}
-          format={format}
-          cut={shown.id === file.id && file.cut}
-        />
+        <FileTabs key={shown.id} id={shown.id} format={format} cut={shown.cut} />
       )}
       {asked && (
         <AlertDialog open onOpenChange={(open) => !open && setAsked(null)}>
