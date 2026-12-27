@@ -153,21 +153,43 @@ function Content({
             <code>{code}</code>
           </pre>
         ) : (
-          <textarea
-            aria-label={t('editLabel', { title })}
-            value={draft}
-            onChange={(e) => onDraft(e.target.value)}
-            autoFocus
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            wrap="off"
-            className="bg-background focus-visible:outline-ring min-h-0 flex-1 resize-none overflow-auto p-4 font-mono text-base [font-variant-ligatures:none] leading-[22px] focus-visible:outline-2 focus-visible:-outline-offset-2 md:text-sm"
-          />
+          <CodeBox key={saved} label={t('editLabel', { title })} start={draft} onChange={onDraft} />
         )}
         {!writing && <EditBar {...editing} draft={draft} saved={saved} onDraft={onDraft} />}
       </Tabs.Content>
     </Tabs.Root>
+  );
+}
+
+/**
+ * Holds what is typed itself: the draft comes back from the query cache a moment later, and a box
+ * showing that would lose letters and move the caret.
+ */
+function CodeBox({
+  label,
+  start,
+  onChange,
+}: {
+  label: string;
+  start: string;
+  onChange(code: string): void;
+}) {
+  const [code, setCode] = useState(start);
+  return (
+    <textarea
+      aria-label={label}
+      value={code}
+      onChange={(e) => {
+        setCode(e.target.value);
+        onChange(e.target.value);
+      }}
+      autoFocus
+      spellCheck={false}
+      autoCapitalize="off"
+      autoCorrect="off"
+      wrap="off"
+      className="bg-background focus-visible:outline-ring min-h-0 flex-1 resize-none overflow-auto p-4 font-mono text-base [font-variant-ligatures:none] leading-[22px] focus-visible:outline-2 focus-visible:-outline-offset-2 md:text-sm"
+    />
   );
 }
 
