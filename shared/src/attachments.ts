@@ -46,6 +46,8 @@ export interface FileVersion {
   version: number;
   author: 'user' | 'ai';
   size: number;
+  /** The AI reads only its beginning. */
+  cut?: true;
   createdAt: string;
 }
 
@@ -60,7 +62,7 @@ export interface FileVersions {
 export const OFFICE_TOOLS_ID = 'office';
 
 /** What may be left behind when a Word or Excel file is changed. */
-export type OfficeLoss = 'tracked' | 'comment' | 'field' | 'control' | 'pivot';
+export type OfficeLoss = 'tracked' | 'comment' | 'field' | 'control' | 'hidden' | 'pivot';
 
 /** What a tool that made or changed a Word or Excel file gives back. */
 export interface DocumentResult {

@@ -20,6 +20,7 @@
   "cut": "File dài hơn phần này. AI chỉ đọc được đến đây.",
   "deleteOf": "Xoá {name}",
   "deleteTitle": "Xoá file này?",
+  "deleteVersions": "Mọi bản bạn và AI đã sửa của file này cũng bị xoá.",
   "deleteBody": "{name} sẽ mất khỏi tin nhắn đã gửi và AI không đọc lại được nữa. Tin nhắn vẫn còn. Không hoàn tác được.",
   "keep": "Giữ lại",
   "delete": "Xoá file",
@@ -95,6 +96,7 @@
     "comment": "Ghi chú gắn với đoạn đã sửa",
     "field": "Trường tự động trong đoạn đã sửa, ví dụ số trang hay mục lục",
     "control": "Ô điền sẵn trong đoạn đã sửa",
+    "hidden": "Chữ ẩn trong đoạn đã sửa",
     "pivot": "Bảng tổng hợp Pivot có thể lệch vùng dữ liệu"
   },
   "versions": "Phiên bản",

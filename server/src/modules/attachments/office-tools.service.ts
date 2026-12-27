@@ -17,7 +17,7 @@ import { ApiException } from '../../common/exceptions/api-exception.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { ToolFailure } from '../plugins/tool-failure.js';
 import { normalizeSearch } from '../search/normalize.js';
-import { AttachmentsService } from './attachments.service.js';
+import { AttachmentsService, sameName } from './attachments.service.js';
 import type { OfficeFile } from './attachments.service.js';
 import { runFileJob } from './file-jobs.js';
 import type { WrittenFile } from './file-jobs.js';
@@ -207,9 +207,9 @@ export class OfficeToolsService {
     );
 
     const find = async (input: Input, format?: OfficeFormat) => {
-      const name = textIn(input, 'file').trim().toLowerCase();
+      const name = sameName(textIn(input, 'file'));
       const all = await this.attachments.officeFiles(userId, conversationId);
-      const file = all.find((f) => f.name.toLowerCase() === name);
+      const file = all.find((f) => sameName(f.name) === name);
       if (file && (!format || file.format === format)) return file;
       const names = all
         .filter((f) => !format || f.format === format)

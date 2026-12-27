@@ -20,6 +20,7 @@
   "cut": "The file is longer than this. The AI can only read up to here.",
   "deleteOf": "Delete {name}",
   "deleteTitle": "Delete this file?",
+  "deleteVersions": "Every version you and the AI made of this file is deleted too.",
   "deleteBody": "{name} will be removed from the message you sent, and the AI can't read it again. The message stays. This can't be undone.",
   "keep": "Keep",
   "delete": "Delete file",
@@ -95,6 +96,7 @@
     "comment": "Comments attached to the edited paragraphs",
     "field": "Automatic fields in the edited paragraphs, such as page numbers or a table of contents",
     "control": "Form fields in the edited paragraphs",
+    "hidden": "Hidden text in the edited paragraphs",
     "pivot": "Pivot tables may no longer match their data"
   },
   "versions": "Version",

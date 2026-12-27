@@ -27,4 +27,6 @@ AI sửa không cần duyệt, khác với ứng dụng ngoài (ADR-0019): thay 
 
 - Mỗi bản chiếm chỗ bằng cả file, tính vào 200 MB của tài khoản.
 - Công thức được tính bằng bộ tính riêng, đủ cho hàm thường gặp. Hàm lạ hiện "…" và Excel tính lại khi mở.
+- AI viết Markdown nên số tự động của Word phải được ghép lại: nhãn AI chép thì bỏ, danh sách cũ thì giữ (bất biến 42). Số gõ tay vẫn là chữ.
+- Bảng what-if và sổ đếm ngày từ 1904: không tính hàm ngày trong app, Excel tính khi mở.
 - Biểu đồ, hình, macro không sửa được trong app, nhưng còn trong file.

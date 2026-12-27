@@ -221,3 +221,111 @@ describe('parseInput', () => {
     expect(parseInput('31/02/2026', 'dd/mm/yyyy')).toBe('31/02/2026');
   });
 });
+
+describe('what files of other programs and long sheets hold', () => {
+  const sheetOf = (cells: string, more = ''): Parts => {
+    const parts = createExcel([{ name: 'S', rows: [] }]).save();
+    parts['xl/worksheets/sheet1.xml'] = strToU8(
+      `<worksheet xmlns="x"><sheetData>${cells}</sheetData>${more}</worksheet>`,
+    );
+    return parts;
+  };
+  const set = (book: ExcelBook, cell: string, ...values: string[][]) =>
+    editExcel(book, [{ action: 'set', sheet: 'S', cell, values }]);
+
+  it('works out MIN and MAX of nothing as 0', () => {
+    const book = createExcel([{ name: 'S', rows: [['=MAX(B1:B9)', '', '=MIN(B1:B9)']] }]);
+    expect(cellsOf(book, 'S')).toEqual({ A1: '0', C1: '0' });
+    expect(xmlOf(again(book), 'xl/worksheets/sheet1.xml')).not.toContain('Infinity');
+  });
+
+  it('follows a running balance from a cell far away', () => {
+    const n = 10_000;
+    const rows = Array.from({ length: n }, (_, i) => [
+      '1',
+      i === 0 ? '=A1' : `=B${i}+A${i + 1}`,
+      ...(i === 0 ? [`=B${n}`] : []),
+    ]);
+    const book = createExcel([{ name: 'S', rows }]);
+    set(book, 'A1', ['101']);
+    const text = (row: number, col: number) =>
+      book.view('S', { rows: n, cols: 9 }).rows[row]!.cells.find((c) => c.col === col)!.text;
+    expect([text(0, 2), text(n - 1, 1), text(5_000, 1)]).toEqual(['10100', '10100', '5101']);
+  });
+
+  it('changes formulas as LibreOffice writes them', () => {
+    const book = new ExcelBook(
+      sheetOf(
+        '<row r="1"><c r="A1"><v>1</v></c><c r="B1"><f aca="false">A1*2</f><v>2</v></c><c r="C1"><f ca="1">A1+1</f><v>2</v></c></row>',
+      ),
+    );
+    set(book, 'A1', ['5']);
+    expect(cellsOf(book, 'S')).toEqual({ A1: '5', B1: '10', C1: '6' });
+    set(book, 'B1', ['=A1*3']);
+    expect(cellsOf(book, 'S').B1).toBe('15');
+  });
+
+  it('keeps a data table', () => {
+    const table = '<f t="dataTable" ref="A1:A2" dt2D="0" dtr="0" r1="C1"/>';
+    const book = new ExcelBook(sheetOf(`<row r="1"><c r="A1">${table}<v>3</v></c></row>`));
+    set(book, 'D1', ['x']);
+    expect(xmlOf(again(book), 'xl/worksheets/sheet1.xml')).toContain(`${table}<v>3</v>`);
+    expect(() => set(book, 'A1', ['1'])).toThrow();
+    expect(() => editExcel(book, [{ action: 'insert_rows', sheet: 'S', cell: 'A1' }])).toThrow(
+      'data table',
+    );
+  });
+
+  it('reads a date below dates as one, row after row', () => {
+    const parts = sheetOf('<row r="1"><c r="A1" s="2"><v>46000</v></c></row>');
+    parts['xl/styles.xml'] = strToU8(
+      xmlOf(parts, 'xl/styles.xml').replace(
+        '</cellXfs>',
+        '<xf numFmtId="14" fontId="0"/></cellXfs>',
+      ),
+    );
+    const book = new ExcelBook(parts);
+    set(book, 'A2', ['2026-01-15'], ['2026-01-16']);
+    const { rows } = book.view('S', ALL);
+    expect(rows.map(({ cells }) => cells[0]!.value)).toEqual([46000, 46037, 46038]);
+
+    parts['xl/workbook.xml'] = strToU8(
+      xmlOf(parts, 'xl/workbook.xml').replace('<sheets>', '<workbookPr date1904="1"/><sheets>'),
+    );
+    const mac = new ExcelBook(parts);
+    set(mac, 'A2', ['2026-01-15'], ['=YEAR(A2)']);
+    expect(cellsOf(mac, 'S')).toMatchObject({ A2: '2026-01-15', A3: '?' });
+  });
+
+  it('adds rows and columns to a very long sheet', () => {
+    const cells = Array.from(
+      { length: 150_000 },
+      (_, i) => `<row r="${i + 1}"><c r="A${i + 1}"><v>1</v></c></row>`,
+    ).join('');
+    const book = new ExcelBook(sheetOf(cells));
+    book.apply([
+      { op: 'shift', sheet: 'S', shift: { axis: 'row', at: 0, count: 1 } },
+      { op: 'shift', sheet: 'S', shift: { axis: 'col', at: 0, count: 1 } },
+    ]);
+    expect(cellsOf(book, 'S')).toMatchObject({ B2: '1' });
+  });
+
+  it('leaves no joined cell of one cell', () => {
+    const book = new ExcelBook(
+      sheetOf(
+        '<row r="1"><c r="A1"><v>1</v></c></row>',
+        '<mergeCells count="2"><mergeCell ref="A1:A2"/><mergeCell ref="C1:D2"/></mergeCells>',
+      ),
+    );
+    editExcel(book, [{ action: 'delete_rows', sheet: 'S', cell: 'A2' }]);
+    const xml = xmlOf(again(book), 'xl/worksheets/sheet1.xml');
+    expect(xml.match(/<mergeCell [^>]*>/g)).toEqual(['<mergeCell ref="C1:D1"/>']);
+  });
+
+  it('gives an AI the used columns of a very wide sheet', () => {
+    const parts = sheetOf(
+      '<row r="1"><c r="A1"><v>7</v></c><c r="XFD1"><v>8</v></c></row><row r="2"><c r="B2"><v>9</v></c></row>',
+    );
+    expect(excelText(parts, 1_000)).toContain('\tA\tB\tXFD\n1\t7\t\t8\n2\t\t9');
+  });
+});

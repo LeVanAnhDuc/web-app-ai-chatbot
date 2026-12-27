@@ -17,7 +17,7 @@ import {
 } from './word';
 
 /** What changing a paragraph takes away from it, besides its words. */
-export type WordLoss = 'tracked' | 'comment' | 'field' | 'control';
+export type WordLoss = 'tracked' | 'comment' | 'field' | 'control' | 'hidden';
 
 const LOSSES: Record<string, WordLoss> = {
   ins: 'tracked',
@@ -30,6 +30,7 @@ const LOSSES: Record<string, WordLoss> = {
   fldSimple: 'field',
   instrText: 'field',
   sdt: 'control',
+  customXml: 'hidden',
 };
 
 const NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -52,6 +53,13 @@ function add(parent: Element, element: Element): Element {
   parent.appendChild(element);
   return element;
 }
+
+/** Word refuses a file with control characters; pasted text has line breaks of its own kind. */
+const cleanText = (text: string) =>
+  text
+    .replace(/\r\n?|\v/g, '\n')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000c\u000e-\u001f\ufffe\uffff]/g, '');
 
 const serialize = (doc: Document) => strToU8(new XMLSerializer().serializeToString(doc));
 
@@ -207,7 +215,7 @@ function helpers(parts: Parts, styleOf: WordFile['styleOf']) {
       return id;
     },
     /** The id of a list that starts to count anew. */
-    newList(ordered: boolean): string {
+    newList(ordered: boolean, first = 1, depth = 0): string {
       numbering ??= open('numbering', 'numbering');
       const root = numbering.documentElement!;
       const next = (name: string, key: string) =>
@@ -236,8 +244,14 @@ function helpers(parts: Parts, styleOf: WordFile['styleOf']) {
       const id = next('num', 'numId');
       const num = make(numbering, 'num', { numId: id });
       add(num, make(numbering, 'abstractNumId', { val: kind }));
-      const start = add(num, make(numbering, 'lvlOverride', { ilvl: '0' }));
-      add(start, make(numbering, 'startOverride', { val: '1' }));
+      const starts = new Map([
+        [0, 1],
+        [depth, first],
+      ]);
+      for (const [level, val] of starts) {
+        const start = add(num, make(numbering, 'lvlOverride', { ilvl: String(level) }));
+        add(start, make(numbering, 'startOverride', { val: String(val) }));
+      }
       const last = children(root, 'num').at(-1);
       root.insertBefore(num, last ? last.nextSibling : null);
       return id;
@@ -312,7 +326,7 @@ export function writeWord(source: Parts, blocks: Block[]): { parts: Parts; losse
     const now: Char[] = runs.flatMap(({ text, bold = false, italic = false, id, object }) =>
       object
         ? [{ char: '\ufffc', bold, italic, id }]
-        : Array.from(text, (char) => ({ char, bold, italic })),
+        : Array.from(cleanText(text), (char) => ({ char, bold, italic })),
     );
     // What is the same keeps its look; the rest takes that of its neighbour.
     const same = (a: Char | undefined, b: Char | undefined) =>
@@ -382,7 +396,31 @@ export function writeWord(source: Parts, blocks: Block[]): { parts: Parts; losse
   }
 
   /** The list of the paragraph before, which a new item of its kind goes on. */
-  let current: { ordered: boolean; id: string } | null = null;
+  let current: { ordered: boolean; id: string; isNew: boolean } | null = null;
+  /** The last numbered list and what comes next in it, by depth: text may stand between. */
+  let counted: { id: string; next: number[] } | null = null;
+
+  /** The list a new item is in. */
+  function listFor({ ordered, depth, start = 1 }: ListMark): { id: string; isNew: boolean } {
+    const isNext = start === (counted?.next[depth] ?? 1);
+    // Many write 1. before every item.
+    const goesOn = !ordered || !current?.isNew || start === 1 || depth > 0 || isNext;
+    if (current?.ordered === ordered && goesOn) return current;
+    if (ordered && start > 1 && counted && isNext) return { id: counted.id, isNew: true };
+    return { id: help.newList(ordered, start, depth), isNew: true };
+  }
+
+  function count({ ordered, depth, label, start }: ListMark, id: string, isNew: boolean) {
+    if (!ordered) return;
+    const shown = isNew ? undefined : /^(\d+)[.)]$/.exec(label)?.[1];
+    if (!isNew && shown === undefined) {
+      counted = null;
+      return;
+    }
+    const next = counted?.id === id ? counted.next.slice(0, depth + 1) : [];
+    next[depth] = Number(shown ?? next[depth] ?? start ?? 1) + 1;
+    counted = { id, next };
+  }
 
   function writeParagraph(el: Element, now: Paragraph, was: Paragraph | undefined) {
     const from = was ? segmentsIn(el) : [];
@@ -392,6 +430,8 @@ export function writeWord(source: Parts, blocks: Block[]): { parts: Parts; losse
         for (const element of Array.from(el.getElementsByTagName('*'))) {
           const loss = Object.hasOwn(LOSSES, element.localName!) && LOSSES[element.localName!];
           if (loss) losses.add(loss);
+          const holder = element.localName === 'vanish' && element.parentNode?.parentNode;
+          if (holder && (holder as Element).localName === 'r') losses.add('hidden');
         }
       }
       writeRuns(el, now.runs, from);
@@ -400,10 +440,10 @@ export function writeWord(source: Parts, blocks: Block[]): { parts: Parts; losse
 
   function writeProps(el: Element, now: Paragraph, was: Paragraph | undefined) {
     let listId = now.list?.id;
-    if (now.list && listId === undefined) {
-      listId = current?.ordered === now.list.ordered ? current.id : help.newList(now.list.ordered);
-    }
-    current = now.list ? { ordered: now.list.ordered, id: listId! } : null;
+    let isNew = false;
+    if (now.list && listId === undefined) ({ id: listId, isNew } = listFor(now.list));
+    if (now.list) count(now.list, listId!, now.list.id === undefined);
+    current = now.list ? { ordered: now.list.ordered, id: listId!, isNew } : null;
     const list = now.list && { ...now.list, id: listId! };
     const newHeading = now.heading !== (was?.heading ?? 0);
     const newList = !sameList(list, was?.list ?? null);
