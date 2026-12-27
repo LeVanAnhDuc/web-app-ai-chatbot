@@ -34,6 +34,7 @@ function show(over: Partial<React.ComponentProps<typeof ArtifactPanel>> = {}) {
         edits="ready"
         onRetryEdits={vi.fn()}
         answering={false}
+        sharedFrom={null}
         onVersion={onVersion}
         onClose={onClose}
         {...over}
@@ -96,6 +97,16 @@ describe('ArtifactPanel', () => {
     await userEvent.type(box, 'abc', { initialSelectionStart: 0, initialSelectionEnd: 0 });
     expect(onDraft).toHaveBeenLastCalledWith('abc<!doctype html><p>two');
     expect(box).toHaveValue('abc<!doctype html><p>two');
+  });
+
+  it('asks before it drops a change', async () => {
+    const { onDraft } = show({ draft: '<!doctype html><p>mine' });
+    await userEvent.click(screen.getByRole('tab', { name: t.code }));
+    await userEvent.click(screen.getByRole('button', { name: t.cancel }));
+    expect(onDraft).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: t.drop }));
+    expect(onDraft).toHaveBeenCalledWith(null);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it.each([

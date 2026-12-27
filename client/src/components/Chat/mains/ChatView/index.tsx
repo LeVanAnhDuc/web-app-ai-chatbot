@@ -48,6 +48,8 @@ import { useFallbackChoice } from '@/hooks/useFallbackChoice';
 import { useModels, useSelectedModel } from '@/hooks/useModels';
 import { startNewChatOnClick } from '@/hooks/useNewChat';
 import { useArtifacts } from '../../hooks/useArtifacts';
+import type { PageDraft } from '../../hooks/usePageDrafts';
+import { DropDraftDialog } from '../../components/DropDraftDialog';
 import { useDraftFiles } from '../../hooks/useDraftFiles';
 import { useFileDrop } from '../../hooks/useFileDrop';
 import { useOlderMessages } from '../../hooks/useOlderMessages';
@@ -71,6 +73,7 @@ import { ArtifactPanel } from '../../components/ArtifactPanel';
 import { ArtifactCardsContext } from '../../libs/artifactCards';
 import { ModelPicker } from '@/components/ModelPicker';
 import { ProviderDot } from '@/components/ProviderDot';
+import { ShareButton } from '../../components/ShareButton';
 import { Suggestions } from '../../components/Suggestions';
 
 export interface ChatViewProps {
@@ -342,6 +345,13 @@ export function ChatView({
     [older, messages, compared],
   );
   const artifacts = useArtifacts(all, status === 'streaming', { id, stored: exists });
+  /** What waits until the user agrees to lose changed code of the answers it takes away. */
+  const [costly, setCostly] = useState<{ drafts: PageDraft[]; go(): void } | null>(null);
+  function unlessUnsaved(from: string | undefined, go: () => void) {
+    const drafts = from === undefined ? [] : artifacts.unsavedFrom(from);
+    if (drafts.length > 0) setCostly({ drafts, go });
+    else go();
+  }
   /** Two answers are there and none is picked: nothing else can be asked until then. */
   const waitingForPick = messages.at(-1)?.metadata?.compare?.picked === null;
 
@@ -1118,6 +1128,7 @@ export function ChatView({
               <span className="truncate px-1.5 text-sm font-medium">
                 {atHome && project ? project.name : title}
               </span>
+              {exists && !atHome && all.length > 0 && <ShareButton conversationId={id} />}
             </>,
             topBarSlot,
           )}
@@ -1163,7 +1174,7 @@ export function ChatView({
               status={requests.settling ? 'submitted' : status}
               stopped={stopped}
               failure={failure}
-              onRegenerate={requests.regenerateLast}
+              onRegenerate={() => unlessUnsaved(messages.at(-1)?.id, requests.regenerateLast)}
               onRetry={retry}
               onSwitchModel={
                 failure?.code === 'QUOTA_EXCEEDED' && models.length < 2
@@ -1174,7 +1185,9 @@ export function ChatView({
               canEdit={(m) => !busy && !unsaved.has(m.id)}
               onEdit={(m) => setEditing({ id: m.id, text: messageText(m), metadata: m.metadata })}
               onCancelEdit={() => setEditing(null)}
-              onSubmitEdit={(...edited) => void submitEdit(...edited)}
+              onSubmitEdit={(...edited) =>
+                unlessUnsaved(editing?.id, () => void submitEdit(...edited))
+              }
               showAround={showAround}
               onJumpFailed={() => toast(t('jumpFailed'))}
               compare={{
@@ -1256,6 +1269,14 @@ export function ChatView({
         </div>
         {atHome && home.below}
       </div>
+      <DropDraftDialog
+        open={costly !== null}
+        onClose={() => setCostly(null)}
+        onDrop={() => {
+          artifacts.dropDrafts(costly!.drafts);
+          costly!.go();
+        }}
+      />
       {artifacts.open && (
         <ArtifactPanel
           {...artifacts.open}
@@ -1266,6 +1287,7 @@ export function ChatView({
           edits={artifacts.editsFailed ? 'failed' : artifacts.editsLoading ? 'loading' : 'ready'}
           onRetryEdits={artifacts.retryEdits}
           answering={busy}
+          sharedFrom={exists ? id : null}
           onVersion={artifacts.setVersion}
           onClose={artifacts.close}
         />

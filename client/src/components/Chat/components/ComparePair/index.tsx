@@ -13,7 +13,7 @@ import { Rail } from '../AssistantMessage';
 import { ErrorPanel } from '../ErrorPanel';
 import { Markdown } from '../Markdown';
 import { ThinkingDots } from '../ThinkingDots';
-import { useCopy } from '../../hooks/useCopy';
+import { useCopy } from '@/hooks/useCopy';
 
 export interface ComparePairProps {
   answers: [ChatMessage, ChatMessage];

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { VOICE_SECONDS_MAX } from '@ai-chatbot/shared';
 import { ApiError } from '@/libs/api';
 import { transcribe } from '@/requests/voice';
-import { stopReading } from '../libs/readAloud';
+import { holdReading } from '../libs/readAloud';
 
 export type RecordProblem = 'denied' | 'noMic' | 'silent' | 'busy' | 'failed';
 
@@ -68,14 +68,22 @@ export function useRecorder({
   const cancel = useCallback(() => {
     session.current?.gone.abort();
     session.current = null;
+    holdReading(false);
     setState('idle');
   }, []);
   // Never listen on behind the user's back.
-  useEffect(() => () => session.current?.gone.abort(), []);
+  useEffect(
+    () => () => {
+      if (!session.current) return;
+      session.current.gone.abort();
+      holdReading(false);
+    },
+    [],
+  );
 
   async function start() {
     if (session.current) return;
-    stopReading();
+    holdReading(true);
     const mine: Session = { gone: new AbortController() };
     session.current = mine;
     const { signal } = mine.gone;
@@ -102,6 +110,7 @@ export function useRecorder({
     } finally {
       if (session.current === mine) {
         session.current = null;
+        holdReading(false);
         setState('idle');
       }
     }
@@ -133,9 +142,10 @@ async function record(
     release();
     return { recording: new Blob(), heard: false };
   }
-  const context = new AudioContext();
+  let context: AudioContext | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   try {
+    context = new AudioContext();
     const analyser = context.createAnalyser();
     context.createMediaStreamSource(stream).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
@@ -172,6 +182,6 @@ async function record(
   } finally {
     clearInterval(timer);
     release();
-    void context.close();
+    void context?.close();
   }
 }

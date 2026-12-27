@@ -4,7 +4,7 @@ import { isValidElement, memo, useContext, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
-import { ArtifactCardsContext } from '../../libs/artifactCards';
+import { AnswerIdContext, ArtifactCardsContext } from '../../libs/artifactCards';
 import { ArtifactCard } from '../ArtifactCard';
 import { CodeBlock } from '../CodeBlock';
 
@@ -45,13 +45,15 @@ function Fence({
   children: ReactNode;
 }) {
   const cards = useContext(ArtifactCardsContext);
-  const found = cards?.locate(code);
+  const answerId = useContext(AnswerIdContext);
+  const found = cards?.locate(code, answerId);
   if (cards && found) {
     return (
       <ArtifactCard
         {...found}
         writing={cards.isWriting(code)}
         isUnsaved={cards.isUnsaved}
+        visitor={cards.visitor}
         onShow={cards.show}
       />
     );

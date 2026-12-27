@@ -4,7 +4,7 @@ const getSpeech = vi.hoisted(() => vi.fn());
 vi.mock('@/requests/voice', () => ({ getSpeech }));
 
 import { ApiError } from '@/libs/api';
-import { getReading, readAloud, stopReading } from './readAloud';
+import { getReading, holdReading, isReadingHeld, readAloud, stopReading } from './readAloud';
 
 class FakeUtterance {
   voice?: { lang: string };
@@ -21,7 +21,12 @@ const synth = {
   getVoices: () => voices,
   addEventListener: vi.fn(),
   speak: (u: FakeUtterance) => queue.push(u),
-  cancel: vi.fn(() => (queue = [])),
+  // As Chrome does it: what was stopped says so only later.
+  cancel: vi.fn(() => {
+    const stopped = queue;
+    queue = [];
+    setTimeout(() => stopped.forEach((u) => u.onerror?.()), 0);
+  }),
 };
 
 class FakePlayer {
@@ -94,6 +99,7 @@ describe('readAloud', () => {
     await settle();
     void readAloud('b', 'Another answer.', problem);
     await settle();
+    await settle();
     expect(getReading()?.id).toBe('b');
     expect(queue.map((u) => u.text)).toEqual(['Another answer.']);
     stopReading();
@@ -119,5 +125,15 @@ describe('readAloud', () => {
     await readAloud('a', '```\nx = 1\n```', problem);
     expect(problem).toHaveBeenCalledWith('nothing');
     expect(getReading()).toBeNull();
+  });
+
+  it('stops for a recording', async () => {
+    void readAloud('a', 'Một câu tiếng Việt.', problem);
+    await settle();
+    holdReading(true);
+    expect(getReading()).toBeNull();
+    expect(isReadingHeld()).toBe(true);
+    holdReading(false);
+    expect(isReadingHeld()).toBe(false);
   });
 });

@@ -21,13 +21,17 @@ describe('collectArtifacts', () => {
       answer('1', fence(page('Q', 'pasted')), 'user'),
       answer('2', fence(page('A', 'one'))),
       answer('3', `${fence(page('B', 'x'))}\n${fence(page('A', 'two'))}`),
-      answer('4', fence(page('A', 'one'))),
+      answer('4', fence(page('A', 'two'))),
+      answer('5', fence(page('A', 'one'))),
     ]);
     expect(found.map((a) => [a.title, a.versions.length])).toEqual([
-      ['A', 2],
+      ['A', 3],
       ['B', 1],
     ]);
     expect(locateArtifact(found, `${page('A', 'two')}\n`)).toMatchObject({ version: 1 });
+    // The first version was written again after the second: each answer has its own.
+    expect(locateArtifact(found, page('A', 'one'), '2')).toMatchObject({ version: 0 });
+    expect(locateArtifact(found, page('A', 'one'), '5')).toMatchObject({ version: 2 });
     expect(locateArtifact(found, 'const a = 1;')).toBeNull();
   });
 });

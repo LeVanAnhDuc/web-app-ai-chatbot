@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
 import { ConsoleShell } from '@/layouts/ConsoleShell';
+import { SessionGate } from '@/layouts/SessionGate';
 import { getCurrentUser } from '@/requests/server';
 
 export default async function SettingsLayout({ children }: { children: ReactNode }) {
   const user = await getCurrentUser();
-  // Without a session the (app) layout shows the SessionGate in place of this.
+  // Coming from another part of the app, Next does not render the (app) layout again.
+  if (!user) return <SessionGate />;
   return (
-    user && (
-      <ConsoleShell area="settings" user={user}>
-        {children}
-      </ConsoleShell>
-    )
+    <ConsoleShell area="settings" user={user}>
+      {children}
+    </ConsoleShell>
   );
 }

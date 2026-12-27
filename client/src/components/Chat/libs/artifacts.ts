@@ -20,17 +20,27 @@ export function collectArtifacts(messages: ChatMessage[], edits?: PageEdit[]): A
   );
 }
 
-/** The page a code block shows: which artifact, and the place of its version. */
+/**
+ * The page a code block shows: which artifact, and the place of its version. The same code may
+ * be written again later, so the version of the answer `messageId` comes first.
+ */
 export function locateArtifact(
   artifacts: Artifact[],
   code: string,
+  messageId?: string,
 ): { artifact: Artifact; version: number } | null {
   const wanted = code.replace(/\n$/, '');
+  const isIt = (v: Artifact['versions'][number]) => v.code.replace(/\n$/, '') === wanted;
+  let other: { artifact: Artifact; version: number } | null = null;
   for (const artifact of artifacts) {
-    const version = artifact.versions.findIndex((v) => v.code.replace(/\n$/, '') === wanted);
-    if (version !== -1) return { artifact, version };
+    const own = artifact.versions.findIndex(
+      (v) => v.messageId === messageId && v.editId === undefined && isIt(v),
+    );
+    if (own !== -1) return { artifact, version: own };
+    const version = artifact.versions.findLastIndex(isIt);
+    if (version !== -1) other ??= { artifact, version };
   }
-  return null;
+  return other;
 }
 
 /** The newest version the user made of this one, or the place of the version itself. */

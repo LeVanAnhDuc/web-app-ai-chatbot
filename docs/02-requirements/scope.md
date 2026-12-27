@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…53 xong; FR-27, 29 đang
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…55 xong; FR-27, 29 đang
 > **Cập nhật:** 2026-12-27 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -85,3 +85,5 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-51 | Xem, tải và dùng lại các phiên bản của file | US-11 | xong |
 | FR-52 | Nói thành chữ trong ô nhập, tiếng Việt và tiếng Anh | US-02 | xong |
 | FR-53 | Đọc to câu trả lời, bấm để dừng | US-02 | xong |
+| FR-54 | Chia sẻ cuộc chat hoặc một trang bằng link: ai có link cũng xem được, chỉ đọc, nội dung đến lúc chia sẻ | US-12 | xong |
+| FR-55 | Xem mọi link đang bật, cập nhật nội dung, tắt link | US-12 | xong |

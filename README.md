@@ -18,6 +18,7 @@ chat, and conversation history — are done.
 - Open Word and Excel files in the app: pages close to Word's, and sheets with their formulas
 - Edit Word and Excel files in the app or let the AI edit and create them, with every version kept
 - Speak instead of typing, and have an answer read aloud, in Vietnamese and English
+- Share a chat or a page by a read-only link that can be turned off at any time
 - Ask two models the same question side by side, pick the better answer and go on from it.
 - Account instructions applied to every chat, and reusable skills called for one message by typing `/`.
 - Projects with their own instructions, documents (pasted or .txt/.md), default model and chats, kept apart from everything else.

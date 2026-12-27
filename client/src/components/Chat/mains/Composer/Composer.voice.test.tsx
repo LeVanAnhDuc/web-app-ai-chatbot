@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function setup(canListen = true) {
+function setup(canListen = true, streaming = false) {
   const user = userEvent.setup({ delay: null });
   render(
     <NextIntlClientProvider locale="vi" messages={messages}>
@@ -66,7 +66,7 @@ function setup(canListen = true) {
         <Composer
           onSend={vi.fn()}
           onStop={vi.fn()}
-          streaming={false}
+          streaming={streaming}
           disabled={false}
           canListen={canListen}
           belowSlot={null}
@@ -120,6 +120,36 @@ describe('speaking to the composer', () => {
     await waitFor(() => expect(stopTrack).toHaveBeenCalled());
     expect(transcribe).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('can be given up on while the words are written down', async () => {
+    transcribe.mockReturnValue(new Promise(() => undefined));
+    const user = setup();
+    await user.click(screen.getByRole('button', { name: t.start }));
+    await screen.findByRole('button', { name: t.done });
+    await speak();
+    await user.click(screen.getByRole('button', { name: t.done }));
+    expect(await screen.findByText(t.writing)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t.cancel })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(await screen.findByRole('button', { name: t.start })).toBeInTheDocument();
+  });
+
+  it('lets go of the microphone when it cannot measure', async () => {
+    vi.stubGlobal('AudioContext', function broken() {
+      throw new Error('too many');
+    });
+    const user = setup();
+    await user.click(screen.getByRole('button', { name: t.start }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(t.failed));
+    expect(stopTrack).toHaveBeenCalled();
+  });
+
+  it('keeps the button that stops an answer', async () => {
+    const user = setup(true, true);
+    await user.click(screen.getByRole('button', { name: t.start }));
+    await screen.findByRole('button', { name: t.done });
+    expect(screen.getByRole('button', { name: messages.chat.stop })).toBeInTheDocument();
   });
 
   it.each([

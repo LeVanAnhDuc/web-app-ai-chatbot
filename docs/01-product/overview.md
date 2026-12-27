@@ -40,10 +40,10 @@ học, lập trình. Bản đầu chỉ dùng API key miễn phí của bên mì
 - **Không chat giữa người với người, không realtime nhiều người.** Đây là chat với AI.
 - **Không dùng logo hay màu thương hiệu của nhà cung cấp.** Tránh bị hiểu là sản phẩm chính thức của họ (ADR-0001).
 - **Không cho dùng app khi chưa đăng nhập.** Lịch sử gắn với tài khoản; không có chế độ khách.
+  Link chia sẻ chỉ để xem nội dung chủ đã chọn, không chat được (ADR-0035).
 
 **Để sau — không phải Non-Goal** (sẽ làm, chưa làm ở bản đầu): người dùng gắn API key riêng ·
-key trả phí của bên mình · quên mật khẩu / xác minh email · đăng nhập qua Ducker ID ·
-chia sẻ cuộc chat. (Tìm kiếm lịch sử và sửa tin nhắn đã vào đợt 2: FR-12, FR-14; gửi ảnh/file đã vào đợt 3: FR-36, FR-37.)
+key trả phí của bên mình · quên mật khẩu / xác minh email · đăng nhập qua Ducker ID. (Tìm kiếm lịch sử và sửa tin nhắn đã vào đợt 2: FR-12, FR-14; gửi ảnh/file đã vào đợt 3: FR-36, FR-37; chia sẻ bằng link đã vào đợt 4: FR-54, FR-55.)
 
 ## 5. Mô hình
 

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Appearance } from './mains/Appearance';
 import { FileList } from './mains/FileList';
 import { InstructionsForm } from './mains/InstructionsForm';
+import { ShareList } from './mains/ShareList';
 import { SkillList } from './mains/SkillList';
 import { UsageView } from './mains/UsageView';
 
@@ -14,12 +15,13 @@ const LABELS = {
   instructions: 'settings.tabInstructions',
   skills: 'settings.tabSkills',
   files: 'files.title',
+  shares: 'share.listTitle',
   usage: 'usage.title',
 } as const;
 
 /**
  * `/settings`: how the app looks; `?tab=` the account instructions, the skills, the files,
- * the usage.
+ * the shared links, the usage.
  * The shell links to them.
  */
 export function SettingsView() {
@@ -41,6 +43,7 @@ export function SettingsView() {
         )}
         {tab === 'skills' && <SkillList />}
         {tab === 'files' && <FileList />}
+        {tab === 'shares' && <ShareList />}
         {tab === 'usage' && <UsageView />}
       </div>
     </div>

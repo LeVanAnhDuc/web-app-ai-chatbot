@@ -10,6 +10,7 @@ import { isWaiting, stepInfo, waitingCalls } from '../../libs/answerState';
 import type { ChatErrorCode } from '../../libs/chatErrors';
 import type { ChatMessage } from '@/libs/chatTransport';
 import { answerBlocks, messageText, type AnswerBlock } from '../../libs/messageText';
+import { AnswerIdContext } from '../../libs/artifactCards';
 import { cn } from '@/libs/utils';
 import { ApprovalBox } from '../ApprovalBox';
 import { ErrorPanel } from '../ErrorPanel';
@@ -22,7 +23,7 @@ import { DocumentCard } from '../DocumentCard';
 import { madeDocuments } from '../../libs/madeDocuments';
 import { webSources } from '../../libs/webSources';
 import { Sources } from '../Sources';
-import { useCopy } from '../../hooks/useCopy';
+import { useCopy } from '@/hooks/useCopy';
 
 // Static class strings so Tailwind sees them (the provider rail is the signature element).
 const RAIL_CLASS: Record<ProviderId, string> = {
@@ -154,7 +155,13 @@ export function AssistantMessage({
       <div className="space-y-2">
         {blocks.map((block, i) => {
           // Blocks are only ever added at the end.
-          if (block.kind === 'text') return <Markdown key={i} text={block.text} />;
+          if (block.kind === 'text') {
+            return (
+              <AnswerIdContext key={i} value={message.id}>
+                <Markdown text={block.text} />
+              </AnswerIdContext>
+            );
+          }
           const { part } = block;
           if (waits && approvals && isWaiting(part)) {
             return (

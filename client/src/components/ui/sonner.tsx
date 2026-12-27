@@ -12,6 +12,8 @@ function Toaster(props: ToasterProps) {
         classNames: {
           toast: '!bg-surface !text-foreground !border-border !rounded-md !shadow-float',
           error: '!text-destructive',
+          // Its own colour is for a light toast.
+          description: '!text-muted-foreground',
         },
       }}
       {...props}

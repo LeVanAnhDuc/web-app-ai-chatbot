@@ -12,3 +12,4 @@ export * from './usage';
 export * from './user';
 export * from './web';
 export * from './voice';
+export * from './share';

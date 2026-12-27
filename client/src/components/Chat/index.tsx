@@ -35,3 +35,6 @@ export function SyncedChatView({
     />
   );
 }
+
+export { SharedChat } from './mains/SharedChat';
+export { SharedPage } from './mains/SharedPage';

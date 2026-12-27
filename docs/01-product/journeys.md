@@ -263,3 +263,24 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - AI lưu bản mới trong lúc đang sửa tay → không ghi đè, tải được bản của mình về.
 
 **Chức năng liên quan:** FR-49 · FR-50 · FR-51
+
+---
+
+## US-12 · Gửi cho người khác xem
+
+**Bối cảnh:** Người dùng có một cuộc chat hoặc một trang AI viết, muốn gửi cho người không có tài khoản.
+
+**Các bước:**
+1. Bấm "Chia sẻ" ở đầu cuộc chat, hoặc ở khung xem trang.
+2. Chọn có kèm ảnh và file hay không, bấm "Tạo link", sao chép rồi gửi.
+3. Người nhận mở link và đọc, không cần đăng nhập.
+4. Không muốn cho xem nữa → "Tắt link", ngay đó hoặc trong Cài đặt → Link đã chia sẻ.
+
+**Kết quả mong đợi:** Người nhận chỉ thấy nội dung đến lúc chia sẻ; tắt xong thì link hỏng ngay.
+
+**Điều gì có thể sai:**
+- Chat tiếp sau khi chia sẻ → phần mới không hiện cho đến khi bấm "Cập nhật nội dung".
+- Quên mình đã chia sẻ gì → xem danh sách trong Cài đặt.
+- Link đã tắt → người nhận thấy trang báo link không còn dùng được.
+
+**Chức năng liên quan:** FR-54 · FR-55
