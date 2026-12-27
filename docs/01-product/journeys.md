@@ -226,11 +226,11 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 
 ## US-10 · Xem lại và dọn file đã gửi
 
-**Bối cảnh:** Người dùng đã gửi ảnh, PDF, file chữ ở nhiều cuộc chat, muốn tìm lại một file, xem nó, hoặc không muốn app giữ nó nữa.
+**Bối cảnh:** Người dùng đã gửi ảnh, PDF, Word, Excel, file chữ ở nhiều cuộc chat, muốn tìm lại một file, xem nó, hoặc không muốn app giữ nó nữa.
 
 **Các bước:**
 1. Mở Cài đặt → File của tôi, thấy các file mới nhất trước và dung lượng đã dùng.
-2. Bấm một file để xem trong khung lớn; với PDF còn xem được phần chữ AI đọc.
+2. Bấm một file để xem trong khung lớn; với PDF, Word, Excel còn xem được phần chữ AI đọc.
 3. Bấm tên cuộc chat để tới đúng tin nhắn có file đó.
 4. Xoá file không cần nữa và xác nhận.
 

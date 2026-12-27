@@ -1,8 +1,9 @@
+import { officeFormat } from '@ai-chatbot/shared/office';
 import { ATTACHMENT_TEXT_MAX } from '@ai-chatbot/shared';
 import type { FieldErrorCode, FileFormat } from '@ai-chatbot/shared';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { cut, storable } from '../../common/text/storable.js';
-import { pdfText } from './pdf-text.js';
+import { extractText } from './extract-text.js';
 
 export type ReadUpload =
   | { kind: 'image'; mediaType: string }
@@ -17,6 +18,8 @@ export type ReadUpload =
 /** Of the files whose original is kept. */
 export const MEDIA_TYPES: Record<FileFormat, string> = {
   pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
 
 export const refused = (code: FieldErrorCode) =>
@@ -100,18 +103,35 @@ export async function readUpload(
   let kept: string | undefined;
   // The mark may come a little later in a PDF, but also in a text about PDFs.
   const marked = bytes.subarray(0, 1024).indexOf('%PDF-');
-  const decoded = marked === 0 ? null : decode(bytes);
-  if (decoded !== null) {
+  const office = officeFormat(bytes);
+  const decoded = marked === 0 || office ? null : decode(bytes);
+  if (office) {
+    const read = await extractText(office, bytes, ATTACHMENT_TEXT_MAX, {
+      signal,
+    });
+    if (!read) throw refused('OFFICE_UNREADABLE');
+    text = storable(read.text).trim();
+    kept = MEDIA_TYPES[office];
+  } else if (decoded !== null) {
     text = storable(decoded).replaceAll('\r\n', '\n').trim();
     if (!text) throw refused('FILE_EMPTY');
   } else if (marked >= 0) {
-    const read = await pdfText(bytes, ATTACHMENT_TEXT_MAX, { signal });
+    const read = await extractText('pdf', bytes, ATTACHMENT_TEXT_MAX, {
+      signal,
+    });
     if (!read) throw refused('PDF_UNREADABLE');
     text = storable(read.text).trim();
     if (!text) throw refused('PDF_NO_TEXT');
     isCut = read.cut;
     kept = MEDIA_TYPES.pdf;
-  } else throw refused('FILE_UNSUPPORTED');
+  } else {
+    // What Word and Excel wrote until 2007, and what they write with a password.
+    throw refused(
+      startsWith(bytes, 0, '\xd0\xcf\x11\xe0')
+        ? 'OFFICE_OLD'
+        : 'FILE_UNSUPPORTED',
+    );
+  }
   return {
     kind: 'file',
     text: cut(text, ATTACHMENT_TEXT_MAX),

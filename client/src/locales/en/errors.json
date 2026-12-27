@@ -48,10 +48,12 @@
   "LIMIT_INVALID": "Enter a whole number from 0 to 1,000,000,000.",
   "FILE_TOO_LARGE": "The file is larger than 10 MB.",
   "FILE_EMPTY": "This file is empty.",
-  "FILE_UNSUPPORTED": "Only PNG, JPEG, WebP and GIF images, PDFs and text files are accepted.",
+  "FILE_UNSUPPORTED": "Only PNG, JPEG, WebP and GIF images, PDF, Word (.docx), Excel (.xlsx) and text files are accepted.",
   "FILE_GONE": "An attached file no longer exists. Attach it again and send.",
   "PDF_NO_TEXT": "This PDF has no text; it may be a scan. Take a picture of the page and send that.",
   "PDF_UNREADABLE": "Couldn't read this PDF. It may be damaged or locked with a password.",
-  "STORAGE_FULL": "You've used all 200 MB for files. Delete some chats with files and try again.",
-  "MODEL_NO_IMAGES": "This model can't see images. Choose another model and send again."
+  "STORAGE_FULL": "You've used all 200 MB for files. Delete some in Settings → My files and try again.",
+  "MODEL_NO_IMAGES": "This model can't see images. Choose another model and send again.",
+  "OFFICE_UNREADABLE": "Couldn't read this file. It may be damaged, or too large once opened.",
+  "OFFICE_OLD": "This is an old Word or Excel file, or it has a password. Open it, save it as .docx or .xlsx without a password, and send that."
 }

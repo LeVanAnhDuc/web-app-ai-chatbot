@@ -7,7 +7,7 @@ export const ATTACHMENT_TEXT_MAX = 40_000;
 export const ATTACHMENTS_BYTES_PER_USER = 200 * 1024 * 1024;
 
 /** Files whose original is kept, to show it. */
-export type FileFormat = 'pdf';
+export type FileFormat = 'pdf' | 'docx' | 'xlsx';
 
 /** An uploaded file (`POST /attachments`), as a message shows it. */
 export interface AttachmentInfo {

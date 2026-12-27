@@ -102,7 +102,7 @@ model Attachment {
   // Bytes kept of it, which count against what an account may store.
   stored         Int
   // The original, of images and of files that are more than their text (ADR-0031).
-  mediaType      String?        @db.VarChar(50)
+  mediaType      String?        @db.VarChar(100)
   content        Bytes?
   // Files only: what the AI is given; `cut` when the file has more.
   text           String?

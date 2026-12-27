@@ -172,7 +172,7 @@
   },
   "files": {
     "add": "Thêm ảnh hoặc file",
-    "addHint": "Ảnh, PDF hoặc file chữ, tối đa {max} file",
+    "addHint": "Ảnh, PDF, Word, Excel hoặc file chữ, tối đa {max} file",
     "list": "File đính kèm",
     "uploading": "Đang tải lên…",
     "cut": "Chỉ đọc phần đầu",
