@@ -21,7 +21,7 @@ export function SettingsView() {
   }[tab];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-[1120px] px-4 pt-5 pb-12 min-[700px]:px-6 min-[700px]:pt-7">
+      <div className="mx-auto max-w-[1120px] px-4 pt-5 pb-6 min-[700px]:px-6 min-[700px]:pt-7">
         <h1 className="mb-5 text-lg font-semibold">{t(label)}</h1>
         {/* Stays mounted, so an unsaved text survives a look at the skills. */}
         <div hidden={tab !== 'instructions'}>
