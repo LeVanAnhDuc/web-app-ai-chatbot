@@ -36,7 +36,7 @@ export function UserView({ id, currentUserId }: { id: string; currentUserId: str
       {gone ? (
         <AccountGone />
       ) : (
-        <div className="mx-auto w-full max-w-[1280px] px-4 pt-3 pb-12 min-[700px]:px-6 min-[700px]:pt-5">
+        <div className="mx-auto w-full max-w-[1280px] px-4 pt-3 pb-6 min-[700px]:px-6 min-[700px]:pt-5">
           <Link
             href={USERS_URL}
             className="text-muted-foreground hover:text-foreground focus-visible:outline-ring -ml-1.5 inline-flex h-11 items-center gap-1.5 rounded-sm px-1.5 text-sm focus-visible:outline-2"

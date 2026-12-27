@@ -87,6 +87,17 @@
   --chat-max-width: 760px;
 }
 
+/* A model's colour in a chart beside another one of the same provider: laid over its background. */
+@utility shade-light {
+  --shade: color-mix(in srgb, var(--color-surface) 45%, transparent);
+  background-image: linear-gradient(var(--shade), var(--shade));
+}
+
+@utility shade-dark {
+  --shade: color-mix(in srgb, var(--color-foreground) 55%, transparent);
+  background-image: linear-gradient(var(--shade), var(--shade));
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
