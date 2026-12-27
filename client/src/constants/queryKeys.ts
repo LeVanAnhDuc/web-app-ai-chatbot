@@ -32,4 +32,8 @@ export const catalogKey = [...pluginsKey, 'catalog'] as const;
 export const installedKey = [...pluginsKey, 'installed'] as const;
 export const pluginKey = (id: string) => [...pluginsKey, 'one', id] as const;
 
+export const pageEditsKey = (conversationId: string) => ['page-edits', conversationId] as const;
+
+export const pageDraftsKey = (conversationId: string) => ['page-drafts', conversationId] as const;
+
 export const attachmentImageKey = (id: string) => ['attachment-image', id] as const;

@@ -112,3 +112,93 @@ export function findPages(text: string): PageBlock[] {
 export function pageKey({ kind, title }: Pick<PageBlock, 'kind' | 'title'>): string {
   return `${kind}:${title.normalize('NFC').toLowerCase()}`;
 }
+
+/** Characters of a page the user saved. */
+export const PAGE_CODE_MAX = 200_000;
+/** Pages the user saved in one conversation. */
+export const PAGE_EDITS_MAX = 100;
+
+/** Body of `POST /conversations/:id/page-edits`. */
+export interface NewPageEdit {
+  /** The answer whose page was changed. */
+  messageId: string;
+  /** The last message there was: what is written later is newer than this version. */
+  after: string;
+  /** The page it is a version of (`PageGroup.key`). */
+  key: string;
+  code: string;
+}
+
+/** A version of a page that the user wrote. */
+export interface PageEdit extends NewPageEdit {
+  id: string;
+}
+
+export interface PageVersion {
+  code: string;
+  /** False while it is being written, and when the answer was cut off in it. */
+  closed: boolean;
+  /** The answer it is in, or the one the user started from. */
+  messageId: string;
+  /** Set for a version the user wrote. */
+  editId?: string;
+}
+
+/** All versions of one page in a conversation, oldest first. */
+export interface PageGroup {
+  key: string;
+  kind: PageBlock['kind'];
+  /** Of the newest version. */
+  title: string;
+  versions: PageVersion[];
+}
+
+/**
+ * The pages of the answers `messages` (oldest first) and what the user made of them. Writing the
+ * same page again word for word adds no version. A page whose title the user changed stays the
+ * same page, also when an answer goes on under the new title.
+ */
+export function groupPages(
+  messages: { id: string; texts: string[] }[],
+  edits: PageEdit[] = [],
+): PageGroup[] {
+  const groups = new Map<string, PageGroup>();
+  const renamed = new Map<string, string>();
+  const place = new Map(messages.map(({ id }, i) => [id, i]));
+  const editsAt = new Map<number, PageEdit[]>();
+  for (const edit of edits) {
+    // The message it came after may be gone, as when it was asked again: that one is newer.
+    const at = place.get(edit.after) ?? place.get(edit.messageId);
+    if (at === undefined || !place.has(edit.messageId)) continue;
+    editsAt.set(at, [...(editsAt.get(at) ?? []), edit]);
+  }
+  messages.forEach(({ id, texts }, i) => {
+    for (const { kind, title, code, closed } of texts.flatMap(findPages)) {
+      const own = pageKey({ kind, title });
+      const key = renamed.get(own) ?? own;
+      const group = groups.get(key);
+      const version = { code, closed, messageId: id };
+      if (!group) groups.set(key, { key, kind, title, versions: [version] });
+      else if (!group.versions.some((v) => v.code === code)) {
+        group.title = title;
+        group.versions.push(version);
+      }
+    }
+    for (const { id: editId, key, code, messageId } of editsAt.get(i) ?? []) {
+      const group = groups.get(key);
+      if (!group) continue;
+      group.title = titleOf(code);
+      group.versions.push({ code, closed: true, messageId, editId });
+      const own = pageKey(group);
+      if (own !== key && !groups.has(own)) renamed.set(own, key);
+    }
+  });
+  return [...groups.values()];
+}
+
+/** `code` as a block of markdown, whatever backticks it has itself. */
+export function fenced(kind: PageBlock['kind'], code: string): string {
+  const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}${kind}\n${code}\n${fence}`;
+}

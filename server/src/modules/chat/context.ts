@@ -1,5 +1,6 @@
 import type { ModelMessage, ToolResultPart, UIMessage } from 'ai';
-import { findPages, pageKey } from '@ai-chatbot/shared';
+import { fenced, findPages, groupPages, pageKey } from '@ai-chatbot/shared';
+import type { PageEdit } from '@ai-chatbot/shared';
 import { cutWithNote } from '../../common/text/storable.js';
 import {
   hasTools,
@@ -76,6 +77,51 @@ function fitAnswer(message: UIMessage, room: number): UIMessage | undefined {
   if (over <= 0) return { ...message, parts };
   const texts = message.parts.filter((p) => p.type === 'text' && p.text);
   return texts.length > 0 ? { ...message, parts: texts } : undefined;
+}
+
+const EDITED =
+  '[The user changed this page by hand. This is how it is now; go on from it.]';
+
+/**
+ * Puts what the user made of a page in the place of the newest one an answer has: the
+ * model takes it for the page there is, and goes on from it (ADR-0030).
+ */
+export function withPageEdits(
+  history: UIMessage[],
+  edits: PageEdit[],
+): UIMessage[] {
+  if (edits.length === 0) return history;
+  const answers = history.filter((m) => m.role === 'assistant');
+  const groups = groupPages(
+    // Every message has its place in the order; only answers have pages.
+    history.map((m) => ({
+      id: m.id,
+      texts:
+        m.role === 'assistant'
+          ? m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : []))
+          : [],
+    })),
+    edits,
+  );
+  const changed = new Map<UIMessage, UIMessage>();
+  for (const { kind, versions } of groups) {
+    const newest = versions.at(-1)!;
+    const written = versions.findLast((v) => v.editId === undefined);
+    if (newest.editId === undefined || !written) continue;
+    const message = answers.find((m) => m.id === written.messageId)!;
+    const now = changed.get(message) ?? message;
+    const parts = now.parts.map((part) => {
+      if (part.type !== 'text') return part;
+      const page = findPages(part.text).findLast(
+        (p) => p.code === written.code,
+      );
+      if (!page) return part;
+      const text = `${part.text.slice(0, page.start)}${EDITED}\n${fenced(kind, newest.code)}${part.text.slice(page.end)}`;
+      return { ...part, text };
+    });
+    changed.set(message, { ...now, parts });
+  }
+  return history.map((m) => changed.get(m) ?? m);
 }
 
 /**

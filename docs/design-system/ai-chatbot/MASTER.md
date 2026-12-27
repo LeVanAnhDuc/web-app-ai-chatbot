@@ -199,6 +199,12 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 - **Approval box** (in the answer, in place of the step that waits): 1px `--color-input-border`, `--radius-md`, 16px padding, max 560px, `--text-sm`. A 28px tile and "<app> muốn <việc>" in 500; the arguments as name (muted) and value in two columns, plain text, a value cut at 300 characters; ghost "Xem toàn bộ dữ liệu sẽ gửi" with a chevron opens the exact data, which scrolls inside. Invisible and direction-changing characters are written out as `\uXXXX`. Ghost "Từ chối" then primary "Cho phép" at the right; neither takes the focus by itself. With several boxes the chosen button has a check and the box says the choice in words until all have one. While one waits, a muted `--text-xs` line above the composer says that a new message declines it, and a screen reader is told what waits.
 - **Lost connection** (in the answer, once per app): `--color-destructive-tint`, 1px `--color-destructive` left border, warning triangle, "<app> đã mất kết nối", one line, ghost "Kết nối lại" that opens the app's page in a new tab.
 
+### Page preview
+
+- Row of 44px icon radios under the tabs: fit, phone, tablet, desktop, custom; the chosen one is `--color-primary` on `--color-primary-tint`. Size and scale beside it in `--text-xs`.
+- A chosen size is a white sheet with a 1px ring and the float shadow, centred on `--color-background`, shrunk to be seen whole, never enlarged. Custom adds a 24px grip on the right edge.
+- Code tab: the same mono text read-only or in a text area; a 56px bar below holds "Sửa code", or the state, "Huỷ" and the primary save.
+
 ### Error panel (inline, under the failed reply)
 `--color-destructive-tint` bg, 1px `--color-destructive` left border, destructive text for the title, foreground for the body, ghost "Thử lại" button. States what happened and what to do — no apology.
 

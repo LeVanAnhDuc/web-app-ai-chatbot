@@ -1,6 +1,15 @@
-import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@/libs/chatTransport';
+
+const apiFetch = vi.hoisted(() => vi.fn());
+vi.mock('@/libs/api', async (orig) => ({
+  ...(await orig<typeof import('@/libs/api')>()),
+  apiFetch,
+}));
+
 import { useArtifacts } from './useArtifacts';
 
 const answer = (id: string, body: string, closed = true): ChatMessage => ({
@@ -21,10 +30,20 @@ function screen(wide: boolean) {
     removeEventListener: () => undefined,
   }));
 }
-const setup = (messages: ChatMessage[], writing: boolean) =>
-  renderHook(({ m, w }) => useArtifacts(m, w), { initialProps: { m: messages, w: writing } });
+const setup = (messages: ChatMessage[], writing: boolean) => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderHook(({ m, w }) => useArtifacts(m, w, { id: 'c1', stored: true }), {
+    initialProps: { m: messages, w: writing },
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    ),
+  });
+};
 
 describe('useArtifacts', () => {
+  beforeEach(() => {
+    apiFetch.mockReset().mockResolvedValue({ edits: [] });
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   it('opens a page that is being written, follows it, and stays closed once closed', () => {
@@ -81,6 +100,37 @@ describe('useArtifacts', () => {
     expect(result.current.open).not.toBeNull();
     rerender({ m: [], w: false });
     expect(result.current.open).toBeNull();
+  });
+
+  it('keeps a draft while the page is closed, and saves it as the newest version', async () => {
+    screen(true);
+    const { result } = setup([answer('1', 'a'), answer('2', 'b')], false);
+    act(() => result.current.cards.show('html:shop', 0));
+    await waitFor(() => expect(result.current.editsLoading).toBe(false));
+    act(() => result.current.setDraft('<!doctype html><title>Shop</title>a'));
+    const unsaved = () =>
+      result.current.cards.isUnsaved('html:shop', '<!doctype html><title>Shop</title>a');
+    expect(unsaved()).toBe(false);
+    const code = '<!doctype html><title>Mine</title>a';
+    act(() => result.current.setDraft(code));
+    act(() => result.current.close());
+    expect(unsaved()).toBe(true);
+    const closing = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(closing);
+    expect(closing.defaultPrevented).toBe(true);
+    act(() => result.current.cards.show('html:shop', 0));
+    expect(result.current.draft).toBe(code);
+
+    const edit = { messageId: '1', after: '2', key: 'html:shop', code };
+    apiFetch.mockResolvedValue({ edit: { id: 'e1', ...edit } });
+    await act(() => result.current.saveDraft(code));
+    const [path, init] = apiFetch.mock.lastCall as [string, RequestInit];
+    expect([path, JSON.parse(String(init.body))]).toEqual(['/conversations/c1/page-edits', edit]);
+    await waitFor(() =>
+      expect(result.current.open).toMatchObject({ version: 2, artifact: { title: 'Mine' } }),
+    );
+    expect(result.current.draft).toBeNull();
+    expect(unsaved()).toBe(false);
   });
 
   it('is not writing when an answer was cut off', () => {

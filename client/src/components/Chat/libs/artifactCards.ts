@@ -5,6 +5,8 @@ export interface ArtifactCards {
   locate(code: string): { artifact: Artifact; version: number } | null;
   /** The answer it is in is still coming. */
   isWriting(code: string): boolean;
+  /** The user changed this version and has not saved it. */
+  isUnsaved(key: string, code: string): boolean;
   show(key: string, version: number): void;
 }
 

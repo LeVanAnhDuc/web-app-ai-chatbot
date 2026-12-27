@@ -23,7 +23,7 @@ KHÔNG chứa: tính năng ngoài phạm vi (-> 01-product/overview.md §Non-Goa
 - [x] 1. Layout Quản trị và Cài đặt (`docs/specs/console/`).
 - [x] 2. Chế độ tối (`docs/specs/dark-mode/`).
 - [x] 3. Giao diện tiếng Anh và tiếng Việt (`docs/specs/i18n/`).
-- [ ] 4. Artifact: xem theo thiết bị (Phone, Tablet, Desktop, tự chỉnh) và sửa code.
+- [x] 4. Artifact: xem theo thiết bị (Phone, Tablet, Desktop, tự chỉnh) và sửa code (`docs/specs/artifact-edit/`).
 - [ ] 5. File của tôi: danh sách, xem như xem ảnh, xoá có xác nhận; giữ PDF gốc.
 - [ ] 6. Word, Excel: đọc và xem trước.
 - [ ] 7. Word, Excel: AI sửa hoặc tạo, người dùng sửa ngay trong app, lưu thành phiên bản.

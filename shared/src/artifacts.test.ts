@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPages, pageKey } from './artifacts';
+import { fenced, findPages, groupPages, pageKey, type PageEdit } from './artifacts';
 
 const page = (title: string, body = '') =>
   `<!doctype html>\n<html><head><title>${title}</title></head><body>${body}</body></html>`;
@@ -74,4 +74,56 @@ describe('pageKey', () => {
     expect(pageKey({ kind: 'html', title: 'Quán' })).toBe(pageKey({ kind: 'html', title: 'QUÁN' }));
     expect(pageKey({ kind: 'html', title: 'a' })).not.toBe(pageKey({ kind: 'svg', title: 'a' }));
   });
+});
+
+describe('groupPages', () => {
+  const answer = (id: string, ...codes: string[]) => ({
+    id,
+    texts: codes.map((code) => fence(code)),
+  });
+  const edit = (id: string, over: Partial<PageEdit>): PageEdit => ({
+    id,
+    messageId: 'a1',
+    after: 'a1',
+    key: 'html:a',
+    code: page('A', id),
+    ...over,
+  });
+  const order = (messages: { id: string; texts: string[] }[], edits: PageEdit[]) =>
+    groupPages(messages, edits).map((g) => [
+      g.key,
+      g.title,
+      g.versions.map((v) => v.editId ?? v.messageId),
+    ]);
+
+  it('puts a version of the user after the last message there was', () => {
+    const messages = [answer('a1', page('A', '1')), answer('a2', page('A', '2'))];
+    expect(order(messages, [edit('e1', {}), edit('e2', { after: 'a2' })])).toEqual([
+      ['html:a', 'A', ['a1', 'e1', 'a2', 'e2']],
+    ]);
+    // That message was asked again: the new answer is newer than the edit.
+    expect(order(messages, [edit('e1', { after: 'gone' })])).toEqual([
+      ['html:a', 'A', ['a1', 'e1', 'a2']],
+    ]);
+  });
+
+  it('goes on with the page after the user changed its title', () => {
+    const renamed = edit('e1', { code: page('B', 'x') });
+    const messages = [answer('a1', page('A', '1')), answer('a2', page('B', '2'))];
+    expect(order(messages, [renamed])).toEqual([['html:a', 'B', ['a1', 'e1', 'a2']]]);
+  });
+
+  it('leaves out versions of pages that are not there', () => {
+    expect(order([answer('a1', page('A', '1'))], [edit('e1', { messageId: 'x' })])).toEqual([
+      ['html:a', 'A', ['a1']],
+    ]);
+    expect(order([answer('a1', page('A', '1'))], [edit('e1', { key: 'html:z' })])).toEqual([
+      ['html:a', 'A', ['a1']],
+    ]);
+  });
+});
+
+it('fences code that has fences itself', () => {
+  const code = page('A', '```js\n1\n```');
+  expect(findPages(fenced('html', code))).toMatchObject([{ code, closed: true }]);
 });

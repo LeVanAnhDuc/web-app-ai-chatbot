@@ -341,7 +341,7 @@ export function ChatView({
     () => [...older, ...messages, ...(compared ?? [])],
     [older, messages, compared],
   );
-  const artifacts = useArtifacts(all, status === 'streaming');
+  const artifacts = useArtifacts(all, status === 'streaming', { id, stored: exists });
   /** Two answers are there and none is picked: nothing else can be asked until then. */
   const waitingForPick = messages.at(-1)?.metadata?.compare?.picked === null;
 
@@ -1259,6 +1259,12 @@ export function ChatView({
         <ArtifactPanel
           {...artifacts.open}
           wide={artifacts.wide}
+          draft={artifacts.draft}
+          onDraft={artifacts.setDraft}
+          onSave={artifacts.saveDraft}
+          edits={artifacts.editsFailed ? 'failed' : artifacts.editsLoading ? 'loading' : 'ready'}
+          onRetryEdits={artifacts.retryEdits}
+          answering={busy}
           onVersion={artifacts.setVersion}
           onClose={artifacts.close}
         />
