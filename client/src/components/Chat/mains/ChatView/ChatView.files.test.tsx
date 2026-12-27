@@ -129,7 +129,9 @@ describe('ChatView: files (FR-36)', () => {
     expect(bodies[0]!.attachments).toEqual(['id-a.png', 'id-b.txt']);
     // On the message now, not in the box.
     expect(screen.queryByRole('button', { name: removeName('a.png') })).toBeNull();
-    await user.click(screen.getByRole('button', { name: t.files.open.replace('{name}', 'a.png') }));
+    await user.click(
+      screen.getByRole('button', { name: messages.files.open.replace('{name}', 'a.png') }),
+    );
     expect(await screen.findByRole('dialog', { name: 'a.png' })).toBeVisible();
   });
 

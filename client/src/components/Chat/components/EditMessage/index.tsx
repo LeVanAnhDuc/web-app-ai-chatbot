@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MESSAGE_MAX, type AttachmentInfo } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
-import { FileChip } from '../FileChip';
+import { FileChip } from '@/components/FileChip';
 import { SkillChipButton } from '../SkillChip';
 
 // 8 lines of the 26px message line height, like the composer, then the box scrolls.
@@ -99,7 +99,6 @@ export function EditMessage({
             <li key={file.id} className="min-w-0 sm:w-[220px]">
               <FileChip
                 name={file.name}
-                kind={file.kind}
                 info={file}
                 onRemove={() => {
                   setKept(kept.filter(({ id }) => id !== file.id));

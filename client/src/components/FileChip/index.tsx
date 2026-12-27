@@ -5,21 +5,29 @@ import { useTranslations } from 'next-intl';
 import { useFormats } from '@/hooks/useFormats';
 import type { AttachmentInfo } from '@ai-chatbot/shared';
 import { cn } from '@/libs/utils';
-import { AttachmentImage, BlobImage } from '../AttachmentImage';
+import { AttachmentImage, BlobImage } from '@/components/AttachmentImage';
 
 const THUMB = 'size-10 shrink-0 rounded-sm object-cover';
+
+/** The picture of an image, or a sign for any other file. */
+export function FileThumb({ file: { id, kind } }: { file: AttachmentInfo }) {
+  if (kind === 'image') return <AttachmentImage id={id} alt="" className={THUMB} />;
+  return (
+    <span className={cn(THUMB, 'bg-accent flex items-center justify-center')}>
+      <FileTextIcon aria-hidden="true" className="text-muted-foreground size-5" />
+    </span>
+  );
+}
 
 /** A file of a message: its picture or a sign, its name, and a way to take it off. */
 export function FileChip({
   name,
-  kind,
   info,
   picture = null,
   onRemove,
   className,
 }: {
   name: string;
-  kind: AttachmentInfo['kind'];
   /** Null while it is uploaded. */
   info: AttachmentInfo | null;
   picture?: Blob | null;
@@ -45,12 +53,8 @@ export function FileChip({
         </span>
       ) : picture ? (
         <BlobImage blob={picture} alt="" className={THUMB} />
-      ) : kind === 'image' ? (
-        <AttachmentImage id={info.id} alt="" className={THUMB} />
       ) : (
-        <span className={cn(THUMB, 'bg-accent flex items-center justify-center')}>
-          <FileTextIcon aria-hidden="true" className="text-muted-foreground size-5" />
-        </span>
+        <FileThumb file={info} />
       )}
       <span className="min-w-0 flex-1 text-left">
         <span title={name} className="block truncate text-sm">

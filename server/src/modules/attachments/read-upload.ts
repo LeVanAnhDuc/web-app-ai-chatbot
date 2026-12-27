@@ -1,12 +1,23 @@
 import { ATTACHMENT_TEXT_MAX } from '@ai-chatbot/shared';
-import type { FieldErrorCode } from '@ai-chatbot/shared';
+import type { FieldErrorCode, FileFormat } from '@ai-chatbot/shared';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { cut, storable } from '../../common/text/storable.js';
 import { pdfText } from './pdf-text.js';
 
 export type ReadUpload =
   | { kind: 'image'; mediaType: string }
-  | { kind: 'file'; text: string; cut: boolean };
+  | {
+      kind: 'file';
+      text: string;
+      cut: boolean;
+      /** Set when the file is more than its text, so that its bytes are kept. */
+      mediaType?: string;
+    };
+
+/** Of the files whose original is kept. */
+export const MEDIA_TYPES: Record<FileFormat, string> = {
+  pdf: 'application/pdf',
+};
 
 export const refused = (code: FieldErrorCode) =>
   new ApiException(400, { code: 'VALIDATION_FAILED', fields: { file: code } });
@@ -86,6 +97,7 @@ export async function readUpload(
 
   let text: string;
   let isCut = false;
+  let kept: string | undefined;
   // The mark may come a little later in a PDF, but also in a text about PDFs.
   const marked = bytes.subarray(0, 1024).indexOf('%PDF-');
   const decoded = marked === 0 ? null : decode(bytes);
@@ -98,10 +110,12 @@ export async function readUpload(
     text = storable(read.text).trim();
     if (!text) throw refused('PDF_NO_TEXT');
     isCut = read.cut;
+    kept = MEDIA_TYPES.pdf;
   } else throw refused('FILE_UNSUPPORTED');
   return {
     kind: 'file',
     text: cut(text, ATTACHMENT_TEXT_MAX),
     cut: isCut || text.length > ATTACHMENT_TEXT_MAX,
+    ...(kept && { mediaType: kept }),
   };
 }

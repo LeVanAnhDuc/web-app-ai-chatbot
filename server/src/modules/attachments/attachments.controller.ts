@@ -72,18 +72,32 @@ export class AttachmentsController {
     @Param('id') id: string,
     @Res() res: Response,
   ): Promise<void> {
-    const image = isUuid(id) ? await this.attachments.image(userId, id) : null;
-    if (!image) throw notFound();
+    const file = isUuid(id)
+      ? await this.attachments.original(userId, id)
+      : null;
+    if (!file) throw notFound();
     res
       .set({
-        'Content-Type': image.mediaType,
+        'Content-Type': file.mediaType,
+        // The app reads it by `fetch`; opened as a page it would run here.
+        'Content-Disposition': 'attachment',
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; sandbox",
         // It never changes, and only its owner may have it.
         'Cache-Control': 'private, max-age=86400, immutable',
         Vary: 'Cookie',
       })
-      .end(image.content);
+      .end(file.content);
+  }
+
+  @Get(':id/text')
+  async text(
+    @CurrentUserId() userId: string,
+    @Param('id') id: string,
+  ): Promise<{ text: string }> {
+    const text = isUuid(id) ? await this.attachments.text(userId, id) : null;
+    if (text === null) throw notFound();
+    return { text };
   }
 
   @Delete(':id')

@@ -5,11 +5,17 @@ import {
   ATTACHMENTS_BYTES_PER_USER,
   ATTACHMENTS_MAX,
 } from '@ai-chatbot/shared';
-import type { AttachmentInfo, UserMetadata } from '@ai-chatbot/shared';
+import type {
+  AttachmentInfo,
+  FileFormat,
+  StoredFilePage,
+  UserMetadata,
+} from '@ai-chatbot/shared';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { cut } from '../../common/text/storable.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
-import { readUpload, refused } from './read-upload.js';
+import { decodeCursor, encodeCursor } from '../conversations/cursor.js';
+import { MEDIA_TYPES, readUpload, refused } from './read-upload.js';
 
 const NAME_MAX = 200;
 /** An upload that no message took by then is dropped. */
@@ -23,14 +29,29 @@ export const FILE_LEFT_OUT = '[left out: no room]';
 
 /** What a message shows of its files. */
 export const ATTACHMENT_INFO = {
-  select: { id: true, name: true, kind: true, size: true, cut: true } as const,
+  select: {
+    id: true,
+    name: true,
+    kind: true,
+    mediaType: true,
+    size: true,
+    cut: true,
+  } as const,
   orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
 };
+
+const FORMATS = new Map(
+  Object.entries(MEDIA_TYPES).map(([format, type]) => [
+    type,
+    format as FileFormat,
+  ]),
+);
 
 export const toInfo = (row: {
   id: string;
   name: string;
   kind: AttachmentInfo['kind'];
+  mediaType: string | null;
   size: number;
   cut: boolean;
 }): AttachmentInfo => ({
@@ -38,6 +59,9 @@ export const toInfo = (row: {
   name: row.name,
   kind: row.kind,
   size: row.size,
+  ...(row.kind === 'file' && row.mediaType
+    ? { format: FORMATS.get(row.mediaType) }
+    : {}),
   ...(row.cut ? { cut: true } : {}),
 });
 
@@ -66,7 +90,8 @@ export class AttachmentsService {
   ): Promise<AttachmentInfo> {
     const read = await readUpload(bytes, signal);
     const stored =
-      read.kind === 'image' ? bytes.length : Buffer.byteLength(read.text);
+      (read.mediaType ? bytes.length : 0) +
+      (read.kind === 'file' ? Buffer.byteLength(read.text) : 0);
     return this.prisma.$transaction(async (tx) => {
       // One at a time per account: uploads that run together count each other.
       await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR NO KEY UPDATE`;
@@ -92,9 +117,8 @@ export class AttachmentsService {
           name: cut(name.replace(/\p{Cc}+/gu, ' ').trim(), NAME_MAX) || 'file',
           size: bytes.length,
           stored,
-          ...(read.kind === 'image'
-            ? { ...read, content: new Uint8Array(bytes) }
-            : read),
+          ...read,
+          ...(read.mediaType && { content: new Uint8Array(bytes) }),
         },
         select: ATTACHMENT_INFO.select,
       });
@@ -102,18 +126,86 @@ export class AttachmentsService {
     });
   }
 
-  /** The bytes of an image of the user. */
-  async image(
+  /** The original of a file of the user, when it was kept. */
+  async original(
     userId: string,
     id: string,
   ): Promise<{ mediaType: string; content: Uint8Array } | null> {
     const row = await this.prisma.attachment.findFirst({
-      where: { id, userId, kind: 'image' },
+      where: { id, userId },
       select: { mediaType: true, content: true },
     });
     return row?.mediaType && row.content
       ? { mediaType: row.mediaType, content: row.content }
       : null;
+  }
+
+  /** What the AI is given of a file of the user; null for an image. */
+  async text(userId: string, id: string): Promise<string | null> {
+    const row = await this.prisma.attachment.findFirst({
+      where: { id, userId, kind: 'file' },
+      select: { text: true },
+    });
+    return row && (row.text ?? '');
+  }
+
+  /** The sent files of the user, newest first. */
+  async list(
+    userId: string,
+    { cursor, limit }: { cursor?: string; limit: number },
+  ): Promise<StoredFilePage> {
+    const after = cursor === undefined ? null : decodeCursor(cursor);
+    const [rows, { _sum }] = await Promise.all([
+      this.prisma.attachment.findMany({
+        where: {
+          userId,
+          messageId: { not: null },
+          ...(after && {
+            OR: [
+              { createdAt: { lt: after.lastMessageAt } },
+              { createdAt: after.lastMessageAt, id: { lt: after.id } },
+            ],
+          }),
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+        select: {
+          ...ATTACHMENT_INFO.select,
+          createdAt: true,
+          messageId: true,
+          message: {
+            select: { conversation: { select: { id: true, title: true } } },
+          },
+        },
+      }),
+      this.prisma.attachment.aggregate({
+        where: { userId },
+        _sum: { stored: true },
+      }),
+    ]);
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => ({
+        ...toInfo(row),
+        createdAt: row.createdAt.toISOString(),
+        messageId: row.messageId!,
+        conversation: row.message!.conversation,
+      })),
+      nextCursor:
+        rows.length > limit && last
+          ? encodeCursor({ lastMessageAt: last.createdAt, id: last.id })
+          : null,
+      used: _sum.stored ?? 0,
+    };
+  }
+
+  /** Deletes a sent file for good: its message stays, without it. */
+  async removeSent(userId: string, id: string): Promise<boolean> {
+    const { count } = await this.prisma.attachment.deleteMany({
+      where: { id, userId, messageId: { not: null } },
+    });
+    return count > 0;
   }
 
   /** Drops an upload that was not sent; one in a message goes with the message. */

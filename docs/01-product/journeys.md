@@ -221,3 +221,24 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - AI chỉ đưa một đoạn HTML → vẫn là khối code bình thường.
 
 **Chức năng liên quan:** FR-33 · FR-42 · FR-43
+
+---
+
+## US-10 · Xem lại và dọn file đã gửi
+
+**Bối cảnh:** Người dùng đã gửi ảnh, PDF, file chữ ở nhiều cuộc chat, muốn tìm lại một file, xem nó, hoặc không muốn app giữ nó nữa.
+
+**Các bước:**
+1. Mở Cài đặt → File của tôi, thấy các file mới nhất trước và dung lượng đã dùng.
+2. Bấm một file để xem trong khung lớn; với PDF còn xem được phần chữ AI đọc.
+3. Bấm tên cuộc chat để tới đúng tin nhắn có file đó.
+4. Xoá file không cần nữa và xác nhận.
+
+**Kết quả mong đợi:** Biết app đang giữ gì của mình, và thứ đã xoá thì không còn ở đâu.
+
+**Điều gì có thể sai:**
+- Xoá nhầm → hộp thoại nói rõ không hoàn tác được trước khi xoá.
+- PDF hỏng một trang → các trang khác vẫn xem được.
+- Hết 200 MB → tải lên bị từ chối kèm lý do; xoá bớt file rồi gửi tiếp.
+
+**Chức năng liên quan:** FR-44 · FR-45 · FR-46

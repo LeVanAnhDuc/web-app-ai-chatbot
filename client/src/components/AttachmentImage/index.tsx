@@ -3,7 +3,7 @@
 import { ImageOffIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import { cn } from '@/libs/utils';
-import { useAttachmentImage } from '@/hooks/useAttachmentImage';
+import { useFileContent } from '@/hooks/useFileContent';
 
 export function BlobImage({
   blob,
@@ -38,7 +38,7 @@ export function AttachmentImage({
   alt: string;
   className?: string;
 }) {
-  const { data, isError } = useAttachmentImage(id);
+  const { data, isError } = useFileContent(id);
   if (data) return <BlobImage blob={data} alt={alt} className={className} />;
   return (
     <span

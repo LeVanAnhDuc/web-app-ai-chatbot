@@ -8,6 +8,7 @@ import search from './search.json';
 import errors from './errors.json';
 import errorBodies from './errorBodies.json';
 import chat from './chat.json';
+import files from './files.json';
 import skills from './skills.json';
 import projects from './projects.json';
 import plugins from './plugins.json';
@@ -28,6 +29,7 @@ const messages = {
   errors,
   errorBodies,
   chat,
+  files,
   skills,
   projects,
   plugins,

@@ -177,8 +177,6 @@
     "uploading": "Đang tải lên…",
     "cut": "Chỉ đọc phần đầu",
     "remove": "Bỏ {name}",
-    "open": "Xem ảnh {name}",
-    "close": "Đóng ảnh",
     "drop": "Thả file vào đây để đính kèm",
     "wait": "File đang tải lên. Đợi xong rồi gửi.",
     "tooMany": "Mỗi tin nhắn chỉ kèm được {max} file.",

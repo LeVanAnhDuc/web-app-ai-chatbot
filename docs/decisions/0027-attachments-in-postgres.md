@@ -1,7 +1,7 @@
 # ADR-0027 · File gửi kèm: lưu trong PostgreSQL, tải lên bằng body thô, server lấy chữ
 
 > **Ngày:** 2026-12-26
-> **Trạng thái:** accepted
+> **Trạng thái:** accepted, phần "PDF chỉ giữ chữ" được thay bởi [ADR-0031](0031-keep-originals.md)
 > **Liên quan:** FR-36 · FR-37 · NFR-SEC-01 · ADR-0005
 
 ## 1. Bối cảnh

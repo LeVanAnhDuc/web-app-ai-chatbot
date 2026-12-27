@@ -205,6 +205,12 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 - A chosen size is a white sheet with a 1px ring and the float shadow, centred on `--color-background`, shrunk to be seen whole, never enlarged. Custom adds a 24px grip on the right edge.
 - Code tab: the same mono text read-only or in a text area; a 56px bar below holds "Sửa code", or the state, "Huỷ" and the primary save.
 
+### File viewer
+
+- Dialog up to 1100px wide and 92% high: name, download, close in one row of 44px icons. PDF adds two tabs like the page preview's; pages are white sheets at most 860px wide on `--color-background`, 12px apart.
+- A file in a message is a button around the same chip or picture; hover fills the chip with `--color-accent`.
+- File list: 64px rows with a line between them, the chat's name beside from 700px on, only its icon below that. Storage is the 4px bar of the usage view, `--color-destructive` from 90%.
+
 ### Error panel (inline, under the failed reply)
 `--color-destructive-tint` bg, 1px `--color-destructive` left border, destructive text for the title, foreground for the body, ghost "Thử lại" button. States what happened and what to do — no apology.
 

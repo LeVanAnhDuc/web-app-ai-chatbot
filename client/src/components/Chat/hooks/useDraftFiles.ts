@@ -12,7 +12,7 @@ import {
   type AttachmentInfo,
   type FieldErrorCode,
 } from '@ai-chatbot/shared';
-import { attachmentImageKey } from '@/constants/queryKeys';
+import { fileContentKey } from '@/constants/queryKeys';
 import { ApiError } from '@/libs/api';
 import { apiErrorKey, errorKey } from '@/libs/errorMessage';
 import { removeAttachment, uploadAttachment } from '@/requests/attachments';
@@ -82,7 +82,7 @@ export function useDraftFiles() {
         void removeAttachment(info.id).catch(() => undefined);
         return;
       }
-      if (small) qc.setQueryData(attachmentImageKey(info.id), small);
+      if (small) qc.setQueryData(fileContentKey(info.id), small);
       setFiles((now) =>
         now.map((f) => (f.key === key ? { ...f, info, kind: info.kind, picture: small } : f)),
       );

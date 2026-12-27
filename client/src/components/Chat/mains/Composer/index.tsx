@@ -25,7 +25,7 @@ import {
   type SkillRef,
 } from '@/hooks/useSkills';
 import { ComposerMenu, type ComposerMenuItem } from '../../components/ComposerMenu';
-import { FileChip } from '../../components/FileChip';
+import { FileChip } from '@/components/FileChip';
 import type { DraftFile } from '../../hooks/useDraftFiles';
 import { WebToggle, type WebToggleProps } from '../../components/WebToggle';
 import { SkillChipButton } from '../../components/SkillChip';
@@ -332,7 +332,6 @@ export function Composer({
               <li key={file.key} className="min-w-0 sm:w-[220px]">
                 <FileChip
                   name={file.name}
-                  kind={file.kind}
                   info={file.info}
                   picture={file.picture}
                   onRemove={() => {
