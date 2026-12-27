@@ -33,6 +33,7 @@ model User {
   modelLimits   UserModelLimit[]
   plugins       UserPlugin[]
   attachments   Attachment[]
+  shares        Share[]
 
   // The admin's user search.
   @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -69,9 +70,10 @@ model Conversation {
   // "Tìm web", as the last message was sent with it.
   webSearch Boolean @default(false)
 
-  messages   Message[]
-  pluginsOff ConversationPluginOff[]
-  attachments    Attachment[]
+  messages    Message[]
+  pluginsOff  ConversationPluginOff[]
+  attachments Attachment[]
+  shares      Share[]
 
   @@index([userId, projectId, lastMessageAt(sort: Desc), id(sort: Desc)])
   // For the cascade, which looks conversations up by project alone.
@@ -360,4 +362,25 @@ model ConversationPluginOff {
 
   @@id([conversationId, pluginId])
   @@index([pluginId])
+}
+
+/// A link anyone can open (ADR-0035). Turning it off deletes the row.
+model Share {
+  id             String       @id @default(uuid()) @db.Uuid
+  // The only thing a visitor needs to know, so it has to be impossible to guess.
+  token          String       @unique @db.VarChar(43)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String       @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  // PageGroup.key; '' for the chat itself, because NULLs are never equal in an index.
+  pageKey        String       @default("") @db.VarChar(1000)
+  title          String       @db.VarChar(200)
+  files          Boolean      @default(false)
+  // SharedContent without title and time: a copy, so nothing written later gets out.
+  content        Json
+  sharedAt       DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@unique([conversationId, pageKey])
+  @@index([userId, sharedAt(sort: Desc)])
 }

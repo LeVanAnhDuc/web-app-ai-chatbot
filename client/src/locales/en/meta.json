@@ -9,5 +9,6 @@
   "settings": "Settings",
   "chat": "Chat",
   "description": "Chat with several free AI models (Gemini, Groq, OpenRouter, Cloudflare, Vaaya), with your history saved to your account.",
+  "shared": "Shared content",
   "admin": "Admin"
 }

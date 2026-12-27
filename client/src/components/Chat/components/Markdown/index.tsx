@@ -52,6 +52,7 @@ function Fence({
         {...found}
         writing={cards.isWriting(code)}
         isUnsaved={cards.isUnsaved}
+        visitor={cards.visitor}
         onShow={cards.show}
       />
     );

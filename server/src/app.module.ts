@@ -16,6 +16,7 @@ import { PrismaModule } from './infrastructure/database/prisma.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { QuotaModule } from './modules/quota/quota.module.js';
 import { SearchModule } from './modules/search/search.module.js';
+import { SharesModule } from './modules/shares/shares.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { SkillsModule } from './modules/skills/skills.module.js';
 import { UsageModule } from './modules/usage/usage.module.js';
@@ -44,6 +45,7 @@ export class AppModule {
         SearchModule,
         VoiceModule,
         SettingsModule,
+        SharesModule,
         SkillsModule,
         UsageModule,
         HealthModule,

@@ -211,6 +211,11 @@ The chosen skill is a chip inside the box: beside the text from 640px, on its ow
 - On a phone, text longer than a word or two gets a row of its own above the buttons.
 - Read aloud: the speaker icon between copy and regenerate; a spinner until the first sound, then a filled `--color-primary` square.
 
+### Sharing
+
+- "Chia sẻ" sits at the right end of the top bar: icon and word from 700px, the icon alone below; in the page panel always the icon. It opens a dialog: what the link shows, the address beside a primary "Sao chép", the switch for files, "Tắt link" in destructive text at the left.
+- `/s/:token` has no sidebar: a 56px bar with the brand, the title and a "Chỉ xem" tag, one line of `text-xs` muted text that says where it comes from, then the same bubbles, rail and page panel as in the app, without actions.
+
 ### File viewer
 
 - Dialog up to 1100px wide and 92% high: name, download, close in one row of 44px icons. PDF adds two tabs like the page preview's; pages are white sheets at most 860px wide on `--color-background`, 12px apart.

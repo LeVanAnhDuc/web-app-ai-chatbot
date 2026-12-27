@@ -71,6 +71,7 @@ import { ArtifactPanel } from '../../components/ArtifactPanel';
 import { ArtifactCardsContext } from '../../libs/artifactCards';
 import { ModelPicker } from '@/components/ModelPicker';
 import { ProviderDot } from '@/components/ProviderDot';
+import { ShareButton } from '../../components/ShareButton';
 import { Suggestions } from '../../components/Suggestions';
 
 export interface ChatViewProps {
@@ -1118,6 +1119,7 @@ export function ChatView({
               <span className="truncate px-1.5 text-sm font-medium">
                 {atHome && project ? project.name : title}
               </span>
+              {exists && !atHome && all.length > 0 && <ShareButton conversationId={id} />}
             </>,
             topBarSlot,
           )}
@@ -1266,6 +1268,7 @@ export function ChatView({
           edits={artifacts.editsFailed ? 'failed' : artifacts.editsLoading ? 'loading' : 'ready'}
           onRetryEdits={artifacts.retryEdits}
           answering={busy}
+          sharedFrom={exists ? id : null}
           onVersion={artifacts.setVersion}
           onClose={artifacts.close}
         />

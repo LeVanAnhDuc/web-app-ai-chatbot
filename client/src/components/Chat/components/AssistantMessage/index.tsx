@@ -22,7 +22,7 @@ import { DocumentCard } from '../DocumentCard';
 import { madeDocuments } from '../../libs/madeDocuments';
 import { webSources } from '../../libs/webSources';
 import { Sources } from '../Sources';
-import { useCopy } from '../../hooks/useCopy';
+import { useCopy } from '@/hooks/useCopy';
 
 // Static class strings so Tailwind sees them (the provider rail is the signature element).
 const RAIL_CLASS: Record<ProviderId, string> = {

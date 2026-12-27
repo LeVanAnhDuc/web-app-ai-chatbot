@@ -34,6 +34,7 @@ function show(over: Partial<React.ComponentProps<typeof ArtifactPanel>> = {}) {
         edits="ready"
         onRetryEdits={vi.fn()}
         answering={false}
+        sharedFrom={null}
         onVersion={onVersion}
         onClose={onClose}
         {...over}

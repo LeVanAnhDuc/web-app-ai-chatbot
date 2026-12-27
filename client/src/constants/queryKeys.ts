@@ -41,3 +41,8 @@ export const storedFilesKey = ['stored-files'] as const;
 export const fileVersionsKey = (id: string) => ['file-versions', id] as const;
 export const fileTextKey = (id: string) => ['file-text', id] as const;
 export const fileContentKey = (id: string) => ['file-content', id] as const;
+
+/** The links of the account that are on. As a prefix it also matches those of one chat. */
+export const sharesKey = ['shares'] as const;
+export const chatSharesKey = (conversationId: string) => [...sharesKey, conversationId] as const;
+export const sharedKey = (token: string) => ['shared', token] as const;

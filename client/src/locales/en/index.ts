@@ -15,6 +15,7 @@ import plugins from './plugins.json';
 import settings from './settings.json';
 import models from './models.json';
 import admin from './admin.json';
+import share from './share.json';
 import usage from './usage.json';
 
 /** One file per namespace; a new one has to be added here. */
@@ -36,6 +37,7 @@ const messages = {
   settings,
   models,
   admin,
+  share,
   usage,
 };
 

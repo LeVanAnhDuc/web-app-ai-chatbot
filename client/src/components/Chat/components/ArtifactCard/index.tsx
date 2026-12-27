@@ -11,12 +11,14 @@ export function ArtifactCard({
   version,
   writing,
   isUnsaved,
+  visitor = false,
   onShow,
 }: {
   artifact: Artifact;
   version: number;
   writing: boolean;
   isUnsaved: ArtifactCards['isUnsaved'];
+  visitor?: boolean;
   onShow: ArtifactCards['show'];
 }) {
   const t = useTranslations('chat.artifact');
@@ -27,7 +29,7 @@ export function ArtifactCard({
   const details = [
     t(artifact.kind),
     artifact.versions.length > 1 && t('version', { number: shown + 1 }),
-    shown !== version && t('byYou'),
+    shown !== version && t(visitor ? 'byOwner' : 'byYou'),
     isUnsaved(artifact.key, artifact.versions[shown]!.code) && t('unsaved'),
     !closed && (writing ? t('writing') : t('cutOff')),
   ].filter(Boolean);

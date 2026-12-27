@@ -135,6 +135,7 @@
     "download": "Download file",
     "close": "Close the viewer",
     "byYou": "edited by you",
+    "byOwner": "edited by hand",
     "edit": "Edit code",
     "editLabel": "Code of {title}",
     "save": "Save as new version",

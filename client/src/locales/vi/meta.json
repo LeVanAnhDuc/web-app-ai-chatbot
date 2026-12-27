@@ -9,5 +9,6 @@
   "settings": "Cài đặt",
   "chat": "Cuộc chat",
   "description": "Trò chuyện với nhiều mô hình AI miễn phí (Gemini, Groq, OpenRouter, Cloudflare, Vaaya), lịch sử lưu theo tài khoản.",
+  "shared": "Nội dung được chia sẻ",
   "admin": "Quản trị"
 }

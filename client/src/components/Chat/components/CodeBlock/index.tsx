@@ -3,7 +3,7 @@
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { useCopy } from '../../hooks/useCopy';
+import { useCopy } from '@/hooks/useCopy';
 
 /** Fenced code: language + copy header, horizontally scrolling body (MASTER "Messages"). */
 export function CodeBlock({

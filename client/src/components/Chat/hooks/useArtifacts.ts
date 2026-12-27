@@ -15,7 +15,7 @@ function subscribe(onChange: () => void) {
   return () => query?.removeEventListener('change', onChange);
 }
 
-function useIsWide(): boolean {
+export function useIsWide(): boolean {
   return useSyncExternalStore(
     subscribe,
     () => window.matchMedia?.(WIDE).matches ?? false,

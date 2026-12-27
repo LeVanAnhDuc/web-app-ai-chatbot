@@ -9,7 +9,7 @@ import { messageText } from '../../libs/messageText';
 import { EditMessage } from '../EditMessage';
 import { MessageFiles } from '../MessageFiles';
 import { SkillChip } from '../SkillChip';
-import { useCopy } from '../../hooks/useCopy';
+import { useCopy } from '@/hooks/useCopy';
 
 const ACTION =
   'hover:bg-accent inline-flex size-11 items-center justify-center rounded-md transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40';
