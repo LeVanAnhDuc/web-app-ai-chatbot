@@ -1,7 +1,9 @@
 import { useLocale } from 'next-intl';
 import english from '@/locales/en/packages.json';
 
-const inEnglish = (text: string) => (english as Record<string, string>)[text] ?? text;
+// A Map: a tool of an app the user added may be called `constructor`.
+const translations = new Map(Object.entries(english));
+const inEnglish = (text: string) => translations.get(text) ?? text;
 const asWritten = (text: string) => text;
 
 /**
