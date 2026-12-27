@@ -178,3 +178,86 @@ describe('editWord', () => {
     ).toThrow('twice');
   });
 });
+
+describe('numbers and pictures in what an AI changes', () => {
+  const items = (label: string, inner: string) =>
+    `<w:abstractNum ${W} w:abstractNumId="1">${label}</w:abstractNum>${inner}`;
+  const lvl = (n: number, text: string) =>
+    `<w:lvl w:ilvl="${n}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${text}"/></w:lvl>`;
+  const p = (text: string, level: number | null, more = '') =>
+    `<w:p>${level === null ? '' : `<w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr></w:pPr>`}<w:r><w:t xml:space="preserve">${text}</w:t></w:r>${more}</w:p>`;
+  const law = (inner: string): Parts => {
+    const parts = word(inner);
+    const numbering = items(
+      lvl(0, 'Điều %1.') + lvl(1, '%1.%2.'),
+      '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>',
+    );
+    parts['word/numbering.xml'] = strToU8(`<w:numbering ${W}>${numbering}</w:numbering>`);
+    parts['word/_rels/document.xml.rels'] = strToU8(
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
+    );
+    return parts;
+  };
+  const change = (parts: Parts, edits: Parameters<typeof editWord>[1]) =>
+    wordText(writeWord(parts, editWord(readWord(parts), edits)).parts).split(/\n+/);
+  const replace = (block: number, text: string) => ({ action: 'replace' as const, block, text });
+
+  it('keeps the numbers Word writes, whether the AI repeats them or not', () => {
+    const parts = law(p('Bên', 0) + p('Giá', 0) + p('Trả', 1) + p('Hạn', 0));
+    const before = ['Điều 1. Bên', 'Điều 2. Giá', '2.1. Trả', 'Điều 3. Hạn'];
+    const lines = (list: string[]) => list.map((line) => line.trim());
+    expect(lines(change(parts, []))).toEqual(before);
+    for (const text of ['Điều 2. Giá trị', '**Điều 2. Giá trị**', 'Giá trị', 'Điều 5. Giá trị']) {
+      const now = lines(change(parts, [replace(2, text)]));
+      expect(now.map((line) => line.replaceAll('*', ''))).toEqual(
+        before.with(1, 'Điều 2. Giá trị'),
+      );
+    }
+    expect(lines(change(parts, [replace(3, '2.1. Trả tiền')]))).toEqual(
+      before.with(2, '2.1. Trả tiền'),
+    );
+    expect(
+      lines(change(parts, [{ action: 'insert_after', block: 3, text: 'Điều 3. Phạt' }])),
+    ).toEqual([...before.slice(0, 3), 'Điều 3. Phạt', 'Điều 4. Hạn']);
+  });
+
+  it('keeps written numbers', () => {
+    const text = '1. A\n\ntext\n\n2. B\n\nmore\n\n3. C';
+    expect(wordText(writeWord(emptyWord(), parseMarkdown(text)).parts)).toBe(text);
+    const from = '4. D\n5. E\n\ntext\n\n8. H';
+    expect(wordText(writeWord(emptyWord(), parseMarkdown(from)).parts)).toBe(from);
+    const lazy = writeWord(emptyWord(), parseMarkdown('1. a\n1. b')).parts;
+    expect(wordText(lazy)).toBe('1. a\n2. b');
+    const typed = word(p('5. Thanh toán', null));
+    expect(change(typed, [replace(1, '5. Thanh toán trước')])).toEqual(['5. Thanh toán trước']);
+    expect(
+      body(writeWord(typed, editWord(readWord(typed), [replace(1, '6. X')])).parts),
+    ).not.toContain('numPr');
+  });
+
+  it('keeps a picture where the AI writes its sign, and asks when its place is not clear', () => {
+    const picture = '<w:r><w:drawing/></w:r>';
+    const middle = word(
+      `<w:p>${picture}</w:p>` + p('Giá', null, `${picture}<w:r><w:t> là 5</w:t></w:r>`),
+    );
+    expect(change(middle, [replace(2, 'Giá mới[image] là 6')])).toEqual([
+      '[image]',
+      'Giá mới[image] là 6',
+    ]);
+    expect(() => change(middle, [replace(2, 'Giá là 6')])).toThrow(
+      'write [image] where it belongs',
+    );
+    const last = word(p('Hình 1', null, picture));
+    expect(change(last, [replace(1, 'Hình 2')])).toEqual(['Hình 2[image]']);
+    expect(change(last, [replace(1, '[image]Hình 2')])).toEqual(['[image]Hình 2']);
+  });
+
+  it('tells about hidden text, and writes no signs Word refuses', () => {
+    const parts = word(
+      `<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>x</w:t></w:r><w:r><w:t>a</w:t></w:r></w:p>`,
+    );
+    const written = writeWord(parts, editWord(readWord(parts), [replace(1, 'b\u000bc\u0001')]));
+    expect(written.losses).toEqual(['hidden']);
+    expect(body(written.parts)).toMatch(/>b<\/w:t><w:br\/>.*>c</);
+  });
+});

@@ -46,6 +46,8 @@ export type ExcelOp =
       col: number;
       /** A text that starts with "=" is a formula; null empties the cell. */
       value: string | number | boolean | null;
+      /** `value` is what was typed, still to be read the way the cell shows its values. */
+      typed?: true;
     }
   | { op: 'shift'; sheet: string; shift: Shift }
   | { op: 'addSheet'; name: string };
@@ -53,6 +55,8 @@ export type ExcelOp =
 /** What a change of rows or columns may leave wrong. */
 export type ExcelLoss = 'pivot';
 
+/** Their results count from 1900, which is wrong in a workbook that counts from 1904. */
+const COUNTS_DAYS = /\b(?:DATE|YEAR|MONTH|DAY|WEEKDAY|EDATE|EOMONTH|DATEDIF|TODAY|NOW|TEXT)\(/i;
 const ROWS_MAX = 1_048_576;
 const COLS_MAX = 16_384;
 /** Of one text in a cell, as in Excel. */
@@ -80,7 +84,7 @@ interface OwnCell {
   body: string;
   value: Value;
   formula?: string;
-  /** Of a formula over several cells, which is kept and not worked out. */
+  /** Of a formula over several cells, which is kept and not worked out; of a data table alone. */
   formulaTag?: string;
   unknown?: boolean;
 }
@@ -122,6 +126,7 @@ const isDateFormat = (format: string | number) =>
 export function parseInput(
   typed: string,
   format: string | number = 0,
+  date1904 = false,
 ): string | number | boolean | null {
   const text = typed.trim();
   if (text === '') return null;
@@ -144,7 +149,7 @@ export function parseInput(
     const time = Date.UTC(Number(y ?? year), Number(month) - 1, Number(day));
     const date = new Date(time);
     if (date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day)) {
-      return (time - Date.UTC(1899, 11, 30)) / 86_400_000;
+      return (time - (date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30))) / 86_400_000;
     }
   }
   return typed;
@@ -212,7 +217,10 @@ export class ExcelBook {
   ): OwnCell {
     const type = attribute(tag, 't') ?? 'n';
     const formula = formulaOf(inner, row, col, shared);
-    const body = inner.replace(new RegExp(`<${P}f(?:\\s[^>]*?)?(?:/>|>[^<]*</${P}f>)`), '');
+    const isDataTable = new RegExp(`<${P}f\\s[^>]*\\bt="dataTable"`).test(inner);
+    const body = isDataTable
+      ? inner
+      : inner.replace(new RegExp(`<${P}f(?:\\s[^>]*?)?(?:/>|>[^<]*</${P}f>)`), '');
     const raw = new RegExp(`<${P}v(?:\\s[^>]*)?>([^<]*)</${P}v>`).exec(body)?.[1];
     let value: Value = null;
     if (type === 'inlineStr') value = texts(body);
@@ -229,9 +237,11 @@ export class ExcelBook {
       value,
       ...(formula && {
         formula: formula.formula,
-        ...(formula.tag.trim() && { formulaTag: formula.tag }),
+        // LibreOffice and Excel also note there when to work it out, which is no matter.
+        ...(attribute(formula.tag, 't') === 'array' && { formulaTag: formula.tag }),
         ...(raw === undefined && { unknown: true }),
       }),
+      ...(isDataTable && { formulaTag: ' t="dataTable"' }),
     };
   }
 
@@ -280,16 +290,29 @@ export class ExcelBook {
     if (value === null || value instanceof CellError) return '';
     if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
     if (typeof value === 'string') {
-      return value !== '' && parseInput(value, this.format(cell)) !== value ? `'${value}` : value;
+      return value !== '' && this.parse(value, cell) !== value ? `'${value}` : value;
     }
     if (!isDateFormat(this.format(cell))) return String(value);
     const shown = this.shown(cell);
-    return parseInput(shown, this.format(cell)) === value ? shown : String(value);
+    return this.parse(shown, cell) === value ? shown : String(value);
   }
 
   /** The value of what is typed into a cell. */
   typed(name: string, row: number, col: number, text: string) {
-    return parseInput(text, this.format(this.sheet(name).rows.get(row)?.cells.get(col)));
+    const sheet = this.sheet(name);
+    return this.parse(text, sheet.rows.get(row)?.cells.get(col) ?? this.likeOf(sheet, row, col));
+  }
+
+  private parse(text: string, cell: OwnCell | undefined) {
+    return parseInput(text, this.format(cell), this.open.date1904);
+  }
+
+  /** What a new cell looks like: a line that is added below others looks like them. */
+  private likeOf(sheet: OwnSheet, row: number, col: number): OwnCell | undefined {
+    const above = sheet.rows.get(row - 1)?.cells.get(col);
+    return above && above.value !== null && !this.open.look(styleOf(above))?.bold
+      ? above
+      : undefined;
   }
 
   private format(cell: OwnCell | undefined): string | number {
@@ -361,11 +384,13 @@ export class ExcelBook {
   }
 
   private set(
-    { sheet: name, row, col, value }: Extract<ExcelOp, { op: 'set' }>,
+    { sheet: name, row, col, value: given, typed }: Extract<ExcelOp, { op: 'set' }>,
     seed: (sheet: OwnSheet, row: number, col: number) => void,
   ) {
     const sheet = this.sheet(name);
     const place = `${columnName(col)}${row + 1}`;
+    const like = sheet.rows.get(row)?.cells.get(col) ?? this.likeOf(sheet, row, col);
+    const value = typed ? this.parse(String(given ?? ''), like) : given;
     if (!(row >= 0 && row < ROWS_MAX && col >= 0 && col < COLS_MAX)) {
       throw new EditError('there is no such cell', 'room');
     }
@@ -390,11 +415,7 @@ export class ExcelBook {
     if (!line) sheet.rows.set(row, (line = { tag: '', cells: new Map() }));
     const old = line.cells.get(col);
     if (old?.formulaTag) throw new EditError(`${place} is part of an array formula`, 'formula');
-    const above = sheet.rows.get(row - 1)?.cells.get(col);
-    // A line that is added below others looks like them.
-    const like =
-      above && above.value !== null && !this.open.look(styleOf(above))?.bold ? above : undefined;
-    const style = attribute((old ?? like)?.tag, 's');
+    const style = attribute(like?.tag, 's');
     const tag = old?.tag ?? (style ? ` s="${style}"` : '');
     if (typeof value === 'string' && value.startsWith('=') && value.length > 1) {
       const formula = value.slice(1).trim();
@@ -480,8 +501,8 @@ export class ExcelBook {
     }
     const used =
       axis === 'row'
-        ? Math.max(0, ...sheet.rows.keys())
-        : Math.max(0, ...[...sheet.rows.values()].flatMap((r) => [...r.cells.keys()]));
+        ? greatest(sheet.rows.keys())
+        : greatest(Array.from(sheet.rows.values(), ({ cells }) => greatest(cells.keys())));
     if (count > 0 && used + count >= max) throw new EditError('the sheet is full', 'room');
     for (const { area, sheet: home, headers } of this.tables) {
       if (home !== sheet) continue;
@@ -494,6 +515,14 @@ export class ExcelBook {
           'this goes through a table with a head: change its cells instead',
           'table',
         );
+      }
+    }
+
+    for (const { cells } of sheet.rows.values()) {
+      for (const cell of cells.values()) {
+        if (cell.formulaTag && cell.formula === undefined) {
+          throw new EditError('this sheet has a what-if data table: its rows stay', 'formula');
+        }
       }
     }
 
@@ -628,52 +657,70 @@ export class ExcelBook {
     const nameAt = (text: string, home: OwnSheet, row: number) =>
       names.get(text.toLowerCase()) ?? this.tableArea(text, home, row);
 
+    interface Place {
+      cell: OwnCell;
+      sheet: OwnSheet;
+      row: number;
+      col: number;
+    }
+    /** The formulas a formula looks at, or true once it looks at something that changed. */
+    function* looksAt({ cell, sheet, row }: Place): Generator<Place | true> {
+      if (/\b(?:INDIRECT|OFFSET)\(/i.test(cell.formula!)) yield true;
+      for (const { area: own, text } of areasOf(cell.formula!)) {
+        if (!own && /^(true|false)$/i.test(text)) continue;
+        const area = own ?? nameAt(text, sheet, row);
+        // It cannot be told what it looks at.
+        if (!area) {
+          yield true;
+          continue;
+        }
+        const home = homeOf(area, sheet);
+        if (!home) continue;
+        if (hasSeed(seeds.get(home), area)) yield true;
+        for (const found of each(area, home)) {
+          if (found.cell.formula !== undefined) yield { ...found, sheet: home };
+        }
+      }
+    }
+
+    // Both walks keep their own stack: a running balance is a chain of thousands of cells.
     const stale = new Map<OwnCell, boolean>();
-    const isStale = (cell: OwnCell, sheet: OwnSheet, row: number, col: number): boolean => {
-      if (seeds.get(sheet)?.has(row * COLS_MAX + col)) return true;
-      if (cell.formula === undefined) return false;
-      const known = stale.get(cell);
+    const isStale = (first: Place): boolean => {
+      const known = stale.get(first.cell);
       if (known !== undefined) return known;
-      stale.set(cell, false);
-      const result =
-        /\b(?:INDIRECT|OFFSET)\(/i.test(cell.formula) ||
-        areasOf(cell.formula).some(({ area: own, text }) => {
-          if (!own && /^(true|false)$/i.test(text)) return false;
-          const area = own ?? nameAt(text, sheet, row);
-          // It cannot be told what it looks at.
-          if (!area) return true;
-          const home = homeOf(area, sheet);
-          if (!home) return false;
-          for (const place of seeds.get(home) ?? []) {
-            if (isIn(area, Math.floor(place / COLS_MAX), place % COLS_MAX)) return true;
-          }
-          for (const found of each(area, home)) {
-            if (
-              found.cell.formula !== undefined &&
-              isStale(found.cell, home, found.row, found.col)
-            ) {
-              return true;
-            }
-          }
-          return false;
-        });
-      stale.set(cell, result);
-      return result;
+      stale.set(first.cell, false);
+      const path = [{ cell: first.cell, next: looksAt(first) }];
+      while (path.length > 0) {
+        const { value } = path.at(-1)!.next.next();
+        if (!value) {
+          path.pop();
+          continue;
+        }
+        const isKnown = value === true || stale.get(value.cell);
+        const isSeed =
+          value !== true && seeds.get(value.sheet)?.has(value.row * COLS_MAX + value.col);
+        if (isKnown === true || isSeed) {
+          // So is all that led here.
+          for (const { cell } of path) stale.set(cell, true);
+          return true;
+        }
+        if (isKnown === undefined && value !== true) {
+          stale.set(value.cell, false);
+          path.push({ cell: value.cell, next: looksAt(value) });
+        }
+      }
+      return false;
     };
 
-    const waiting = new Map<OwnCell, { sheet: OwnSheet; row: number; col: number }>();
+    const waiting = new Map<OwnCell, Place>();
     for (const sheet of this.sheets) {
       for (const [row, { cells }] of sheet.rows) {
         for (const [col, cell] of cells) {
           if (cell.formula === undefined) continue;
-          let isOld = true;
-          try {
-            isOld = isStale(cell, sheet, row, col);
-          } catch (error) {
-            // A chain that is too long to follow at once.
-            if (!(error instanceof RangeError)) throw error;
+          const place = { cell, sheet, row, col };
+          if (seeds.get(sheet)?.has(row * COLS_MAX + col) || isStale(place)) {
+            waiting.set(cell, place);
           }
-          if (isOld) waiting.set(cell, { sheet, row, col });
         }
       }
     }
@@ -708,7 +755,8 @@ export class ExcelBook {
       };
       let result: Value | undefined;
       try {
-        if (!cell.formulaTag) result = evaluate(cell.formula!, cells);
+        if (!cell.formulaTag && !(this.open.date1904 && COUNTS_DAYS.test(cell.formula!)))
+          result = evaluate(cell.formula!, cells);
       } catch {
         // Better no result than a wrong one: Excel works it out when it opens the file.
       }
@@ -723,7 +771,24 @@ export class ExcelBook {
       });
       sheet.changed = true;
     };
-    for (const cell of [...waiting.keys()]) if (waiting.has(cell)) work(cell);
+    // What a formula looks at first, then the formula.
+    const seen = new Set<OwnCell>();
+    for (const first of [...waiting.values()]) {
+      if (seen.has(first.cell)) continue;
+      seen.add(first.cell);
+      const path = [{ cell: first.cell, next: looksAt(first) }];
+      while (path.length > 0) {
+        const { cell, next } = path.at(-1)!;
+        const { value } = next.next();
+        if (!value) {
+          path.pop();
+          if (waiting.has(cell)) work(cell);
+        } else if (value !== true && waiting.has(value.cell) && !seen.has(value.cell)) {
+          seen.add(value.cell);
+          path.push({ cell: value.cell, next: looksAt(value) });
+        }
+      }
+    }
   }
 
   private definedNames(): Map<string, Area> {
@@ -802,6 +867,27 @@ export class ExcelBook {
 
 const isIn = ({ top, left, bottom, right }: Area, row: number, col: number) =>
   row >= top && row <= bottom && col >= left && col <= right;
+function greatest(numbers: Iterable<number>): number {
+  let most = 0;
+  for (const n of numbers) if (n > most) most = n;
+  return most;
+}
+/** Looks through the smaller of the two: both can hold thousands. */
+function hasSeed(places: Set<number> | undefined, area: Area): boolean {
+  if (!places) return false;
+  if ((area.bottom - area.top + 1) * (area.right - area.left + 1) > places.size) {
+    for (const place of places) {
+      if (isIn(area, Math.floor(place / COLS_MAX), place % COLS_MAX)) return true;
+    }
+    return false;
+  }
+  for (let row = area.top; row <= area.bottom; row++) {
+    for (let col = area.left; col <= area.right; col++) {
+      if (places.has(row * COLS_MAX + col)) return true;
+    }
+  }
+  return false;
+}
 const both = (n: number): [number, number] => [n, n];
 
 /** A value as a cell holds it. `isResult`: of a formula, whose texts are written otherwise. */
@@ -813,6 +899,9 @@ function written(
   const v = (text: string) => `<${prefix}v>${text}</${prefix}v>`;
   if (value === null) return { type: 'n', body: '', value };
   if (value instanceof CellError) return { type: 'e', body: v(value.code), value };
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return written(new CellError('#NUM!'), prefix);
+  }
   if (typeof value === 'number') return { type: 'n', body: v(String(value)), value };
   if (typeof value === 'boolean') return { type: 'b', body: v(value ? '1' : '0'), value };
   // Excel reads "_x0041_" as "A".
@@ -884,7 +973,11 @@ function shiftRest(xml: string, name: string, shift: Shift): string {
         const place =
           /\s(?:sqref|ref)="([^"]*)"/.exec(element)?.[1] ??
           /<(?:\w+:)?sqref>([^<]*)</.exec(element)?.[1];
-        return place !== undefined && shiftPlaces(place, shift) === null ? '' : element;
+        if (place === undefined) return element;
+        const now = shiftPlaces(place, shift);
+        // One cell is not joined with anything.
+        const isAlone = /mergeCell$/.test(rule) && /^(\$?[A-Z]+\$?\d+)(?::\1)?$/i.test(now ?? '');
+        return now === null || isAlone ? '' : element;
       },
     );
   }
@@ -1004,7 +1097,8 @@ export function editExcel(book: ExcelBook, edits: ExcelEdit[]): void {
             sheet,
             row,
             col,
-            value: book.typed(sheet, row, col, String(text ?? '')),
+            value: String(text ?? ''),
+            typed: true,
           };
         }),
       ),

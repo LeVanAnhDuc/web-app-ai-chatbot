@@ -97,6 +97,10 @@ export interface OfficeFile {
   newest: { id: string; version: number };
 }
 
+/** Two names that look alike are: a Mac writes accents as signs of their own. */
+export const sameName = (name: string) =>
+  name.normalize('NFC').trim().toLowerCase();
+
 const newName = (name: string) =>
   // One line, and no more than a name.
   cut(name.replace(/\p{Cc}+/gu, ' ').trim(), NAME_MAX) || 'file';
@@ -119,6 +123,7 @@ const VERSION = {
   version: true,
   author: true,
   size: true,
+  cut: true,
   createdAt: true,
 } as const;
 
@@ -127,12 +132,14 @@ const toVersion = (row: {
   version: number;
   author: 'user' | 'ai';
   size: number;
+  cut: boolean;
   createdAt: Date;
 }): FileVersion => ({
   id: row.id,
   version: row.version,
   author: row.author,
   size: row.size,
+  ...(row.cut && { cut: true }),
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -293,13 +300,29 @@ export class AttachmentsService {
     format: OfficeFormat,
     file: WrittenFile,
   ): Promise<AttachmentInfo> {
-    const row = await this.store(userId, () => ({
-      conversationId,
-      author: 'ai',
-      name: `${newName(name.replace(/\.(docx?|xlsx?)$/i, '')).slice(0, NAME_MAX - 5)}.${format}`,
-      mediaType: MEDIA_TYPES[format],
-      ...fileColumns(file.bytes, file),
-    }));
+    const stem = newName(name.replace(/\.(docx?|xlsx?)$/i, '')).slice(
+      0,
+      NAME_MAX - 12,
+    );
+    const row = await this.store(userId, async (tx) => {
+      const others = await tx.attachment.findMany({
+        where: { userId, conversationId, rootId: null },
+        select: { name: true },
+      });
+      const taken = new Set(others.map((other) => sameName(other.name)));
+      // The AI finds a file by its name: a second one would hide the first.
+      let own = `${stem}.${format}`;
+      for (let n = 2; taken.has(sameName(own)); n++) {
+        own = `${stem} (${n}).${format}`;
+      }
+      return {
+        conversationId,
+        author: 'ai',
+        name: own,
+        mediaType: MEDIA_TYPES[format],
+        ...fileColumns(file.bytes, file),
+      };
+    });
     return toInfo(row);
   }
 

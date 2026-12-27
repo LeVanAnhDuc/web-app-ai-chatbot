@@ -318,13 +318,22 @@ export function readExcel(parts: Parts): Workbook {
     },
   };
 }
+/** Up to here every column has its name, empty ones too. */
+const WIDE = 100;
+
 function rowsText({ rows, colCount }: Sheet, maxChars: number): string {
-  let out = `\t${Array.from({ length: colCount }, (_, i) => columnName(i)).join('\t')}\n`;
+  // One value far to the right would else fill the text with the names of empty columns.
+  const isWide = colCount > WIDE;
+  const used = isWide
+    ? [...new Set(rows.flatMap(({ cells }) => cells.map(({ col }) => col)))].sort((a, b) => a - b)
+    : Array.from({ length: colCount }, (_, i) => i);
+  const placeOf = new Map(used.map((col, i) => [col, i]));
+  let out = `\t${used.map(columnName).join('\t')}\n`;
   for (const { row, cells } of rows) {
-    const line: string[] = Array.from({ length: cells.at(-1)!.col + 1 }, () => '');
+    const line: string[] = Array.from({ length: placeOf.get(cells.at(-1)!.col)! + 1 }, () => '');
     for (const { col, text, formula, unknown } of cells) {
       const shown = unknown ? '?' : text.replace(/[\t\n]+/g, ' ');
-      line[col] = formula ? `${shown} {=${formula}}` : shown;
+      line[placeOf.get(col)!] = formula ? `${shown} {=${formula}}` : shown;
     }
     out += `${row + 1}\t${line.join('\t')}\n`;
     if (out.length > maxChars) break;

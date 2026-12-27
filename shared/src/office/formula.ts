@@ -276,6 +276,10 @@ function condition(wanted: Value): (value: Value) => boolean {
   };
 }
 
+/** 0 where there is no number, as in Excel. */
+const extreme = (list: number[], pick: (a: number, b: number) => number) =>
+  list.length === 0 ? 0 : list.reduce((a, b) => pick(a, b));
+
 const DAY = 86_400_000;
 /** Day 0 of Excel, for every date after February 1900. */
 const EPOCH = Date.UTC(1899, 11, 30);
@@ -555,9 +559,9 @@ export function evaluate(formula: string, cells: Cells): Value {
         case 'AVERAGE':
           return average(numbers());
         case 'MIN':
-          return numbers().reduce((a, b) => Math.min(a, b), Infinity) || 0;
+          return extreme(numbers(), Math.min);
         case 'MAX':
-          return numbers().reduce((a, b) => Math.max(a, b), -Infinity) || 0;
+          return extreme(numbers(), Math.max);
         case 'PRODUCT':
           return checked(numbers().reduce((a, b) => a * b, 1));
         case 'MEDIAN': {
