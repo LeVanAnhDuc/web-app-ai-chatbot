@@ -151,10 +151,10 @@ export function ConsoleShell({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <div className="flex min-h-dvh">
-        <aside className="bg-background border-border fixed inset-y-0 left-0 hidden w-60 border-r lg:block">
+        <aside className="bg-background border-border fixed inset-y-0 left-0 hidden w-[var(--sidebar-width)] border-r lg:block">
           <Nav area={area} user={user} />
         </aside>
-        <div className="flex h-dvh min-w-0 flex-1 flex-col lg:pl-60">
+        <div className="flex h-dvh min-w-0 flex-1 flex-col lg:pl-[var(--sidebar-width)]">
           <header className="border-border bg-background flex h-14 shrink-0 items-center gap-1 border-b px-2 lg:hidden">
             <SheetTrigger asChild>
               <button

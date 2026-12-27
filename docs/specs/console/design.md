@@ -10,7 +10,7 @@ Trang Quản trị và Cài đặt dùng hết chiều rộng màn hình, không
 
 ## Hành vi
 
-- Thanh bên trái 240px: **Về trang chat** ở trên cùng, tên khu vực, các mục, menu tài khoản ở dưới. Dưới 1024px thanh này nằm trong ngăn kéo; nút về trang chat luôn có ở góc phải thanh trên.
+- Thanh bên trái 272px, bằng thanh của trang chat: **Về trang chat** ở trên cùng, tên khu vực, các mục, menu tài khoản ở dưới. Dưới 1024px thanh này nằm trong ngăn kéo; nút về trang chat luôn có ở góc phải thanh trên.
 - Quản trị: Tổng quan (mới, mở đầu tiên), Nhà cung cấp, Trần, Người dùng. Trang của một tài khoản thuộc mục Người dùng.
 - Cài đặt: Chỉ dẫn riêng, Skill, Mức dùng.
 - Đổi mục không tải lại trang: số đang gõ dở ở mục khác vẫn còn. Mỗi mục có địa chỉ riêng (`?tab=`), nút Back của trình duyệt quay lại mục trước.
@@ -20,7 +20,7 @@ Trang Quản trị và Cài đặt dùng hết chiều rộng màn hình, không
 
 - `(app)/layout` giữ phiên đăng nhập và dữ liệu đã tải (`SignedIn`); `(app)/(chat)` dùng `AppShell`, `admin` và `settings` dùng `ConsoleShell`. Đi qua lại không tải lại dữ liệu.
 - `GET /admin/stats` cộng từ `UsageDaily` và `Attachment`, thêm index theo ngày. Chỉ có số và email, không có nội dung.
-- Biểu đồ vẽ bằng HTML như `UsageChart` có sẵn, không thêm thư viện; mỗi biểu đồ có bảng ẩn cho trình đọc màn hình.
+- Biểu đồ vẽ bằng HTML như `UsageChart` có sẵn, không thêm thư viện; mỗi biểu đồ có bảng ẩn cho trình đọc màn hình. Các model cùng nhà cung cấp cùng tông màu nhưng khác sắc độ: gốc, nhạt, đậm.
 
 ## Kiểm
 
