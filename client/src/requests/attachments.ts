@@ -1,4 +1,4 @@
-import type { AttachmentInfo } from '@ai-chatbot/shared';
+import { LIST_DEFAULT, type AttachmentInfo, type StoredFilePage } from '@ai-chatbot/shared';
 import { API_URL, ApiError, apiFetch } from '@/libs/api';
 import { fetchWithRefresh } from '@/libs/chatTransport';
 
@@ -24,10 +24,24 @@ export const uploadAttachment = (
 export const removeAttachment = (id: string): Promise<void> =>
   apiFetch(pathOf(id), { method: 'DELETE' });
 
-export async function getAttachmentImage(id: string): Promise<Blob> {
+export async function getFileContent(id: string): Promise<Blob> {
   const res = await fetchWithRefresh(`${API_URL}${pathOf(id)}/content`, {
     credentials: 'include',
   });
   if (!res.ok) throw new ApiError(res.status, null);
   return res.blob();
 }
+
+export const getFileText = async (id: string): Promise<string> =>
+  (await apiFetch<{ text: string }>(`${pathOf(id)}/text`)).text;
+
+/** The files the account has sent, newest first. */
+export function getStoredFiles(cursor: string | null): Promise<StoredFilePage> {
+  const qs = new URLSearchParams({ limit: String(LIST_DEFAULT) });
+  if (cursor) qs.set('cursor', cursor);
+  return apiFetch<StoredFilePage>(`/files?${qs.toString()}`);
+}
+
+/** Deletes a file that was sent; its message stays. */
+export const deleteStoredFile = (id: string): Promise<void> =>
+  apiFetch(`/files/${encodeURIComponent(id)}`, { method: 'DELETE' });

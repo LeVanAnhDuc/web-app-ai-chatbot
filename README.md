@@ -14,6 +14,7 @@ chat, and conversation history — are done.
 - When a free model is overloaded, out of quota or silent, another one answers instead and says so (can be switched off).
 - Web pages and SVG drawings the AI writes open next to the chat and run in an isolated frame, with versions, code view and download.
 - Preview those pages at phone, tablet, desktop or custom size, and edit their code as a new version the AI continues from
+- See every file you have sent, open images and PDF pages in full, and delete files
 - Ask two models the same question side by side, pick the better answer and go on from it.
 - Account instructions applied to every chat, and reusable skills called for one message by typing `/`.
 - Projects with their own instructions, documents (pasted or .txt/.md), default model and chats, kept apart from everything else.

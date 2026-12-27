@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Appearance } from './mains/Appearance';
+import { FileList } from './mains/FileList';
 import { InstructionsForm } from './mains/InstructionsForm';
 import { SkillList } from './mains/SkillList';
 import { UsageView } from './mains/UsageView';
@@ -12,11 +13,13 @@ const LABELS = {
   appearance: 'settings.tabAppearance',
   instructions: 'settings.tabInstructions',
   skills: 'settings.tabSkills',
+  files: 'files.title',
   usage: 'usage.title',
 } as const;
 
 /**
- * `/settings`: how the app looks; `?tab=` the account instructions, the skills, the usage.
+ * `/settings`: how the app looks; `?tab=` the account instructions, the skills, the files,
+ * the usage.
  * The shell links to them.
  */
 export function SettingsView() {
@@ -37,6 +40,7 @@ export function SettingsView() {
           </div>
         )}
         {tab === 'skills' && <SkillList />}
+        {tab === 'files' && <FileList />}
         {tab === 'usage' && <UsageView />}
       </div>
     </div>

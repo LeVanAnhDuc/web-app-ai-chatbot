@@ -9,6 +9,7 @@ import { PAGE_CODE_MAX } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { apiErrorKey } from '@/libs/errorMessage';
+import { saveBlob } from '@/libs/saveBlob';
 import { cn } from '@/libs/utils';
 import { useCopy } from '../../hooks/useCopy';
 import type { OpenArtifact } from '../../hooks/useArtifacts';
@@ -35,15 +36,9 @@ interface ArtifactPanelProps extends OpenArtifact {
 const ICON_BUTTON =
   'hover:bg-accent focus-visible:outline-ring inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2';
 
-function download(name: string, code: string) {
-  const url = URL.createObjectURL(new Blob([code], { type: 'text/plain;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  // The browser reads it after the click.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+/** As plain text, so that the browser never opens the page itself. */
+const download = (name: string, code: string) =>
+  saveBlob(new Blob([code], { type: 'text/plain;charset=utf-8' }), name);
 
 function Content({
   artifact,

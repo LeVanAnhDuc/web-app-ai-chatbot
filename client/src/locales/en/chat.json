@@ -177,8 +177,6 @@
     "uploading": "Uploading…",
     "cut": "Only the beginning is read",
     "remove": "Remove {name}",
-    "open": "View image {name}",
-    "close": "Close image",
     "drop": "Drop files here to attach them",
     "wait": "A file is still uploading. Wait for it, then send.",
     "tooMany": "A message can have {max} files at most.",

@@ -8,6 +8,7 @@ import {
   ATTACHMENT_BYTES_MAX,
   ATTACHMENTS_BYTES_PER_USER,
   type AttachmentInfo,
+  type StoredFilePage,
 } from '@ai-chatbot/shared';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
@@ -66,6 +67,14 @@ describe.skipIf(!hasDb)('files in a chat (e2e)', () => {
   const content = (id: string, cookie = mine) =>
     request(app.getHttpServer())
       .get(`/api/attachments/${id}/content`)
+      .set('Cookie', cookie);
+  const text = (id: string, cookie = mine) =>
+    request(app.getHttpServer())
+      .get(`/api/attachments/${id}/text`)
+      .set('Cookie', cookie);
+  const files = (query = '', cookie = mine) =>
+    request(app.getHttpServer())
+      .get(`/api/files${query}`)
       .set('Cookie', cookie);
   const shown = async () => {
     const page = await request(app.getHttpServer())
@@ -137,9 +146,22 @@ describe.skipIf(!hasDb)('files in a chat (e2e)', () => {
   });
 
   it('gives the text of a PDF as material', async () => {
-    const pdf = await added(makePdf(['Total: 42']), 'bill.pdf');
-    expect(pdf.kind).toBe('file');
-    await content(pdf.id).expect(404); // only its text was kept
+    const bytes = makePdf(['Total: 42']);
+    const pdf = await added(bytes, 'bill.pdf');
+    expect(pdf).toMatchObject({ kind: 'file', format: 'pdf' });
+    // The original is kept to be shown, and counts with its text.
+    const original = await content(pdf.id).expect(200);
+    expect(original.headers).toMatchObject({
+      'content-type': 'application/pdf',
+      'content-disposition': 'attachment',
+    });
+    expect(Buffer.compare(original.body as Buffer, bytes)).toBe(0);
+    const row = await prisma.attachment.findFirstOrThrow();
+    expect(row.stored).toBe(bytes.length + 'Total: 42'.length);
+    expect((await text(pdf.id).expect(200)).body).toEqual({
+      text: 'Total: 42',
+    });
+    await text(pdf.id, other).expect(404);
     await post(body([pdf.id], { modelId: BLIND })).expect(200);
     expect(asked(BLIND)).toMatchObject([
       {
@@ -332,6 +354,56 @@ describe.skipIf(!hasDb)('files in a chat (e2e)', () => {
     await content(unsent.id).expect(404);
     await remove(`/api/conversations/${conv}`).expect(204);
     await content(sent.id).expect(404);
+  });
+
+  it('lists the sent files of the account, newest first, page by page', async () => {
+    const [one, two] = [await added(PNG, '1'), await added(PNG, '2')];
+    const note = await added(Buffer.from('ghi chú'), 'note.txt');
+    await added(PNG, 'unsent');
+    const payload = body([one.id, two.id, note.id]);
+    await post(payload).expect(200);
+    const first = (await files('?limit=2').expect(200)).body as StoredFilePage;
+    expect(first.items.map((f) => f.name)).toEqual(['note.txt', '2']);
+    expect(first.items[0]).toEqual({
+      ...note,
+      createdAt: expect.any(String),
+      conversation: { id: conv, title: 'Có gì ở đây?' },
+      messageId: (payload as { message: { id: string } }).message.id,
+    });
+    // An upload that waits to be sent takes room as well.
+    expect(first.used).toBe(3 * PNG.length + Buffer.byteLength('ghi chú'));
+    const rest = await files(`?limit=2&cursor=${first.nextCursor}`).expect(200);
+    expect(rest.body).toMatchObject({
+      items: [{ name: '1' }],
+      nextCursor: null,
+    });
+    const none = (await files('', other).expect(200)).body;
+    expect(none).toEqual({ items: [], nextCursor: null, used: 0 });
+    await files('?cursor=x').expect(400);
+  });
+
+  it('a deleted file is gone from its message and from the AI', async () => {
+    const [bill, unsent] = [
+      await added(makePdf(['Total: 42']), 'bill.pdf'),
+      await added(PNG),
+    ];
+    await post(body([bill.id])).expect(200);
+    const remove = (id: string, cookie = mine) =>
+      request(app.getHttpServer())
+        .delete(`/api/files/${id}`)
+        .set('Cookie', cookie);
+    await remove(bill.id, other).expect(404);
+    await remove(unsent.id).expect(404);
+    await remove('no-uuid').expect(404);
+    await remove(bill.id).expect(204);
+    await remove(bill.id).expect(404);
+    await content(bill.id).expect(404);
+    const [question] = await shown();
+    expect(question!.metadata).toBeUndefined();
+    await post(body(undefined, { isNew: false })).expect(200);
+    const prompt = JSON.stringify(models[SEES]!.doStreamCalls.at(-1)!.prompt);
+    expect(prompt).not.toContain('42');
+    expect(prompt).toContain('Có gì ở đây?');
   });
 
   it('drops what was not sent for a day at the next upload', async () => {

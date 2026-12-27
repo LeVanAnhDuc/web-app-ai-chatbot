@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…43 xong; FR-27, 29 đang
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…46 xong; FR-27, 29 đang
 > **Cập nhật:** 2026-12-27 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -75,3 +75,6 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-41 | Giao diện tiếng Anh hoặc tiếng Việt | US-01 | xong |
 | FR-42 | Xem artifact ở cỡ điện thoại, máy tính bảng, máy tính hoặc cỡ tự chọn | US-09 | xong |
 | FR-43 | Sửa code của artifact thành bản mới; AI làm tiếp từ bản đó | US-09 | xong |
+| FR-44 | Danh sách file đã gửi, dung lượng đã dùng, link tới cuộc chat | US-10 | xong |
+| FR-45 | Xem lại file: ảnh, trang PDF, chữ AI đọc được; tải bản gốc | US-10 | xong |
+| FR-46 | Xoá file đã gửi, có hỏi lại | US-10 | xong |

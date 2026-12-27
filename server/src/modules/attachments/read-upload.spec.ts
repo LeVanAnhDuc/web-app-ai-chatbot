@@ -63,6 +63,7 @@ describe('readUpload', () => {
       kind: 'file',
       text: 'Page one\n\nPage three',
       cut: false,
+      mediaType: 'application/pdf',
     });
   });
 
