@@ -38,6 +38,12 @@ describe('buildSystemPrompt', () => {
     expect(buildSystemPrompt(input)).toBeUndefined();
   });
 
+  it('says how to write a page before anything else', () => {
+    const prompt = buildSystemPrompt({ ...FULL, pages: true })!;
+    expect(prompt).toMatch(/^When the user asks for a web page/);
+    expect(prompt.endsWith(buildSystemPrompt(FULL)!)).toBe(true);
+  });
+
   it('puts the four parts in the order of spec §5', () => {
     const prompt = buildSystemPrompt(FULL)!;
     const positions = PARTS.map((p) => prompt.indexOf(p));

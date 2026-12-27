@@ -19,6 +19,7 @@ import { ProjectsService } from '../../src/modules/projects/projects.service.js'
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
 import { registerUser } from '../utils/register.js';
+import { ownPrompt } from '../utils/prompt.js';
 
 const hasDb = Boolean(process.env.DATABASE_URL_TEST);
 if (!hasDb) {
@@ -119,7 +120,8 @@ describe.skipIf(!hasDb)('POST /api/chat inside a project', () => {
       .expect(200);
 
   const systemOf = (call: MockLanguageModelV4['doStreamCalls'][number]) =>
-    call.prompt.find((m) => m.role === 'system')?.content as string | undefined;
+    ownPrompt(call.prompt).find((m) => m.role === 'system')?.content as
+      string | undefined;
   /** The system prompt of the last model call. */
   const system = () => systemOf(model.doStreamCalls.at(-1)!);
   const projectOf = async (id = conv) =>

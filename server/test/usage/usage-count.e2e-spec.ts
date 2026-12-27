@@ -25,6 +25,8 @@ import { UsageService } from '../../src/modules/usage/usage.service.js';
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
 import { registerUser } from '../utils/register.js';
+import { PAGES_PROMPT } from '../../src/modules/chat/system-prompt.js';
+import { estimateTokens } from '../../src/modules/usage/estimate.js';
 
 const hasDb = Boolean(process.env.DATABASE_URL_TEST);
 if (!hasDb) {
@@ -41,9 +43,9 @@ const NOW = new Date('2025-03-05T07:30:00Z');
 const UTC_DAY = '2025-03-05';
 const PACIFIC_DAY = '2025-03-04';
 
-/** 10 code points: an input estimate of 4 tokens, there is no system prompt. */
+/** 10 code points, sent after the system prompt that every turn has. */
 const QUESTION = 'Câu hỏi 10';
-const INPUT_ESTIMATE = 4;
+const INPUT_ESTIMATE = estimateTokens(PAGES_PROMPT + QUESTION);
 
 const textStart = { type: 'text-start' as const, id: 't1' };
 const delta = (text: string) => ({

@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Response } from 'express';
 import { isPickable } from '@ai-chatbot/shared';
 import type { CompareEvent } from '@ai-chatbot/shared';
+import { REFERENCE_CHARS_DEFAULT } from '../ai/models.config.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import type { StoredAssistant } from '../conversations/conversations.service.js';
 import { UsageService } from '../usage/usage.service.js';
@@ -46,11 +47,15 @@ export class CompareService {
     // Before anything is stored (invariant 24).
     await this.usage.assertWithinQuota(userId, [a, b], startedAt);
     // Both answer the very same history, so the smaller budget counts.
-    const contextChars = Math.min(
-      first.config.contextChars,
-      second.config.contextChars,
-    );
-    await this.chat.runTurn(userId, body, contextChars, (turn) => {
+    // Both are given the same.
+    const configs = [first.config, second.config];
+    const limits = {
+      contextChars: Math.min(...configs.map((c) => c.contextChars)),
+      referenceChars: Math.min(
+        ...configs.map((c) => c.referenceChars ?? REFERENCE_CHARS_DEFAULT),
+      ),
+    };
+    await this.chat.runTurn(userId, body, limits, (turn) => {
       const { messages, instructions } = turn;
       const call = (
         modelId: string,

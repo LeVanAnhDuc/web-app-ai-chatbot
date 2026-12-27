@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { findPages, pageKey } from './artifacts';
+
+const page = (title: string, body = '') =>
+  `<!doctype html>\n<html><head><title>${title}</title></head><body>${body}</body></html>`;
+const fence = (code: string, language = 'html') => `\`\`\`${language}\n${code}\n\`\`\``;
+
+describe('findPages', () => {
+  it('finds a whole page with its title and place', () => {
+    const text = `Đây:\n\n${fence(page('Quán cà phê'))}\n\nXong.`;
+    const [found, ...rest] = findPages(text);
+    expect(rest).toEqual([]);
+    expect(found).toMatchObject({ kind: 'html', title: 'Quán cà phê', closed: true });
+    expect(found!.code).toBe(page('Quán cà phê'));
+    expect(text.slice(found!.start, found!.end)).toBe(fence(page('Quán cà phê')));
+  });
+
+  it.each([
+    ['a piece of HTML', fence('<div>hi</div>')],
+    ['other code', fence('const a = "<!doctype html>";', 'ts')],
+    ['a page shown as text', fence(page('x'), 'text')],
+    ['a page without a fence', page('x')],
+    ['inline code', '`<!doctype html>`'],
+  ])('leaves %s alone', (_, text) => {
+    expect(findPages(text)).toEqual([]);
+  });
+
+  it('accepts <html> without a doctype, a comment first, upper case and no language', () => {
+    expect(findPages(fence('<html><body></body></html>'))).toHaveLength(1);
+    expect(findPages(fence(`<!-- by AI -->\n${page('x')}`, 'HTML'))).toHaveLength(1);
+    expect(findPages(fence(page('x'), ''))).toHaveLength(1);
+  });
+
+  it('finds SVG drawings, also in an xml fence', () => {
+    const svg = '<svg viewBox="0 0 1 1"><title>Logo</title></svg>';
+    expect(findPages(fence(svg, 'svg'))[0]).toMatchObject({ kind: 'svg', title: 'Logo' });
+    expect(findPages(fence(`<?xml version="1.0"?>\n${svg}`, 'xml'))[0]!.kind).toBe('svg');
+  });
+
+  it('gives a page that is still being written as open', () => {
+    const text = '```html\n<!doctype html>\n<html><head><title>Đang';
+    expect(findPages(text)[0]).toMatchObject({ closed: false, title: '', end: text.length });
+  });
+
+  it('keeps shorter fences inside a longer one', () => {
+    const text = `~~~~html\n${page('x', '\n```\ncode\n```\n')}\n~~~~`;
+    const found = findPages(text);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.code).toContain('```\ncode\n```');
+  });
+
+  it('reads Windows line ends and several pages', () => {
+    const text = `${fence(page('A'))}\nvà\n${fence(page('B'))}`.replaceAll('\n', '\r\n');
+    const found = findPages(text);
+    expect(found.map((p) => p.title)).toEqual(['A', 'B']);
+    expect(found[0]!.code).not.toContain('\r');
+  });
+
+  it('is not slowed down by thousands of comments or titles', () => {
+    const started = performance.now();
+    expect(findPages(fence(`${'<!---->'.repeat(20_000)}x`))).toEqual([]);
+    expect(findPages(fence(`<html>${'<title>'.repeat(20_000)}`))[0]!.title).toBe('');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('decodes and tidies a title', () => {
+    expect(findPages(fence(page('  Trà &amp;\n Bánh ')))[0]!.title).toBe('Trà & Bánh');
+    expect(findPages(fence(page('&amp;lt;')))[0]!.title).toBe('&lt;');
+  });
+});
+
+describe('pageKey', () => {
+  it('is the same for versions of one page only', () => {
+    expect(pageKey({ kind: 'html', title: 'Quán' })).toBe(pageKey({ kind: 'html', title: 'QUÁN' }));
+    expect(pageKey({ kind: 'html', title: 'a' })).not.toBe(pageKey({ kind: 'svg', title: 'a' }));
+  });
+});

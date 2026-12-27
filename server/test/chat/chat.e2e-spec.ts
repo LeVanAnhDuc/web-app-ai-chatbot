@@ -21,6 +21,7 @@ import { ChatService } from '../../src/modules/chat/chat.service.js';
 import { ConversationsService } from '../../src/modules/conversations/conversations.service.js';
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
+import { ownPrompt } from '../utils/prompt.js';
 
 const hasDb = Boolean(process.env.DATABASE_URL_TEST);
 if (!hasDb) {
@@ -332,7 +333,7 @@ describe.skipIf(!hasDb)('POST /api/chat (e2e)', () => {
       expect(prompt).toContain('câu hai');
       // The error row is empty text, so nothing of it can leak; the user turn
       // that failed stays, as it was asked.
-      const roles = (echoB.doStreamCalls[0]!.prompt as { role: string }[]).map(
+      const roles = ownPrompt(echoB.doStreamCalls[0]!.prompt).map(
         (m) => m.role,
       );
       expect(roles[0]).toBe('user');

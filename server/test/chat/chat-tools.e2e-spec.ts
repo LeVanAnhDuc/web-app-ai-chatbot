@@ -28,6 +28,7 @@ import { PrismaService } from '../../src/infrastructure/database/prisma.service.
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
 import { registerUser } from '../utils/register.js';
+import { ownPrompt } from '../utils/prompt.js';
 
 const hasDb = Boolean(process.env.DATABASE_URL_TEST);
 if (!hasDb) {
@@ -273,7 +274,8 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
     // No tools any more: the conversation still goes on.
     const model = useModel(stepModel(conclude('c')));
     await send('Tiếp', { isNew: false });
-    const { prompt, tools } = model.doStreamCalls[0]!;
+    const { tools } = model.doStreamCalls[0]!;
+    const prompt = ownPrompt(model.doStreamCalls[0]!.prompt);
     expect(tools).toBeUndefined();
     expect(prompt.map((m) => m.role)).toEqual([
       'user',
@@ -339,12 +341,9 @@ describe.skipIf(!hasDb)('answers with tool steps (e2e)', () => {
     await vi.waitFor(async () => {
       await send('Tiếp', { isNew: false });
     });
-    expect(model.doStreamCalls[1]!.prompt.map((m) => m.role)).toEqual([
-      'user',
-      'assistant',
-      'tool',
-      'user',
-    ]);
+    expect(
+      ownPrompt(model.doStreamCalls[1]!.prompt).map((m) => m.role),
+    ).toEqual(['user', 'assistant', 'tool', 'user']);
   });
 
   it('regenerates into an answer with steps', async () => {

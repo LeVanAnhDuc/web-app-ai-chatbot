@@ -1,8 +1,8 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…32 xong; FR-27, 29 đang
-> **Cập nhật:** 2026-12-25 · commit —
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…33 xong; FR-27, 29 đang
+> **Cập nhật:** 2026-12-26 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
 <!-- CÁCH ĐIỀN
@@ -25,6 +25,8 @@ Bản đầu chia 3 phần, làm lần lượt: **1 · khung + đăng nhập** (
 Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 
 Ứng dụng (`docs/specs/plugins/design.md`), ba phần: **1 · chợ + công cụ đọc** (FR-26, 28, 31) → **2 · đăng nhập + duyệt** (FR-27, 29) → **3 · skill + địa chỉ riêng** (FR-30, 32).
+
+Đợt 3: FR-33 (`docs/specs/artifacts/`) → FR-34 (`model-fallback/`) → FR-35 (`web-search/`) → FR-36, 37 (`attachments/`).
 
 | ID | Chức năng | Thuộc luồng | Trạng thái |
 | --- | --- | --- | --- |
@@ -60,3 +62,4 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-30 | Skill đi kèm ứng dụng, gọi bằng `/ung-dung:ten` | US-08 | xong |
 | FR-31 | Bật tắt ứng dụng riêng cho một cuộc chat | US-08 | xong |
 | FR-32 | Thêm ứng dụng bằng địa chỉ MCP riêng | US-08 | xong |
+| FR-33 | Artifact: xem trang HTML, hình SVG AI viết chạy thật, theo phiên bản | US-09 | xong |

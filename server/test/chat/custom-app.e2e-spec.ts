@@ -26,6 +26,7 @@ import type { ChatWithApps } from '../utils/chat-apps.js';
 import { startFakeMcp } from '../utils/fake-mcp.js';
 import type { FakeTool } from '../utils/fake-mcp.js';
 import { publicHosts } from '../utils/public-hosts.js';
+import { ownPrompt } from '../utils/prompt.js';
 
 vi.mock('guarded-fetch', async (importActual) =>
   (await import('../utils/public-hosts.js')).withPublicHosts(
@@ -234,7 +235,7 @@ describe.skipIf(!hasDb)('an app added by its address, in a chat (e2e)', () => {
     await chat.ask().expect(200);
     expect(offered(model)).toBeUndefined();
     // The request of a user without apps.
-    expect(promptOf(model, 0).map((m) => m.role)).toEqual(['user']);
+    expect(ownPrompt(promptOf(model, 0)).map((m) => m.role)).toEqual(['user']);
   });
 
   it('is off only in the conversation that switched it off', async () => {

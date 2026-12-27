@@ -1,4 +1,5 @@
 import type { ModelMessage, ToolResultPart, UIMessage } from 'ai';
+import { findPages, pageKey } from '@ai-chatbot/shared';
 import { cutWithNote } from '../../common/text/storable.js';
 import {
   hasTools,
@@ -67,6 +68,50 @@ function fitAnswer(message: UIMessage, room: number): UIMessage | undefined {
 }
 
 /**
+ * Pages in the answers (artifacts design): the newest version of each stays as it is,
+ * and those that fit `referenceChars` together, from the newest on, are `free`: a page
+ * would push the talk about it out of the context. Older versions become a note.
+ */
+function sparePages(
+  history: UIMessage[],
+  referenceChars: number,
+): { history: UIMessage[]; free: Map<string, number> } {
+  const free = new Map<string, number>();
+  const seen = new Set<string>();
+  let room = referenceChars;
+  const spared = history
+    .toReversed()
+    .map((message) => {
+      if (message.role !== 'assistant') return message;
+      let changed = false;
+      const parts = message.parts
+        .toReversed()
+        .map((part) => {
+          if (part.type !== 'text') return part;
+          let { text } = part;
+          for (const page of findPages(text).toReversed()) {
+            const key = pageKey(page);
+            const size = page.end - page.start;
+            if (seen.has(key)) {
+              changed = true;
+              const note = `[an older version of the page ${JSON.stringify(page.title)}, left out]`;
+              text = text.slice(0, page.start) + note + text.slice(page.end);
+            } else if (size <= room) {
+              room -= size;
+              free.set(message.id, (free.get(message.id) ?? 0) + size);
+            }
+            seen.add(key);
+          }
+          return changed ? { ...part, text } : part;
+        })
+        .toReversed();
+      return changed ? { ...message, parts } : message;
+    })
+    .toReversed();
+  return { history: spared, free };
+}
+
+/**
  * The history sent to the model (spec 5.3). Error and empty messages are not
  * context, unless tools ran in them: the model has to know what was done. Tool
  * results are cut first, and further to leave room for the question before their
@@ -75,14 +120,22 @@ function fitAnswer(message: UIMessage, room: number): UIMessage | undefined {
  * dropped until the rest fits the budget, but the last message always stays, so one
  * oversized prompt is still answered. The context never starts with an assistant
  * turn (providers such as Gemini reject that), so a leading one left by the trim is
- * dropped too.
+ * dropped too. Pages come on top of the budget, up to `referenceChars` (`sparePages`).
  */
 export function buildContext(
-  history: UIMessage[],
+  stored: UIMessage[],
   budgetChars: number,
+  referenceChars = 0,
 ): UIMessage[] {
+  const { history, free } = sparePages(
+    stored.filter((m) => hasTools(m.parts) || !isErrored(m)),
+    referenceChars,
+  );
+  const freeOf = ({ id }: UIMessage) => free.get(id) ?? 0;
+  const costOf = (message: UIMessage, resultMax?: number) =>
+    sizeOf(message, resultMax) - freeOf(message);
   const usable = history
-    .filter((m) => hasTools(m.parts) || (!isErrored(m) && sizeOf(m) > 0))
+    .filter((m) => hasTools(m.parts) || sizeOf(m) > 0)
     .map((m) =>
       hasTools(m.parts)
         ? {
@@ -94,7 +147,7 @@ export function buildContext(
   /** What the messages before each index cost with their results left out. */
   const olderThan = [0];
   for (const message of usable) {
-    olderThan.push(olderThan.at(-1)! + sizeOf(message, LEFT_OUT.length));
+    olderThan.push(olderThan.at(-1)! + costOf(message, LEFT_OUT.length));
   }
   let total = 0;
   const kept: UIMessage[] = [];
@@ -104,18 +157,18 @@ export function buildContext(
       // Without its question an answer would lead the context and be dropped.
       const before = usable[i - 1];
       const asked = before?.role === 'user';
-      const room = budgetChars - total - (asked ? sizeOf(before) : 0);
+      const room = budgetChars - total - (asked ? costOf(before) : 0);
       const older = Math.min(olderThan[asked ? i - 1 : i]!, budgetChars / 2);
       // Older messages take the place of results, never of calls or text.
-      const shortest = Math.min(room, sizeOf(message, LEFT_OUT.length));
+      const shortest = Math.min(room, costOf(message, LEFT_OUT.length));
       const fitted = fitAnswer(
         message,
-        Math.max(Math.floor(room - older), shortest),
+        Math.max(Math.floor(room - older), shortest) + freeOf(message),
       );
       if (!fitted) continue;
       message = fitted;
     }
-    total += sizeOf(message);
+    total += costOf(message);
     if (kept.length > 0 && total > budgetChars) break;
     kept.push(message);
   }

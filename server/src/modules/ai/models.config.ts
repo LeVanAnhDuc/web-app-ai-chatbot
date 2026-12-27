@@ -6,7 +6,14 @@ export interface ModelConfig extends ModelInfo {
   providerModelId: string;
   /** Max characters of history sent with a request (trimmed by Task 4). */
   contextChars: number;
+  /**
+   * Max characters of pages an answer made, on top of `contextChars`;
+   * REFERENCE_CHARS_DEFAULT when left out.
+   */
+  referenceChars?: number;
 }
+
+export const REFERENCE_CHARS_DEFAULT = 40_000;
 
 /** Groq allows 8,000 tokens a minute for each model, the answer included. */
 const GROQ_CONTEXT_CHARS = 12_000;
@@ -119,6 +126,7 @@ export const MODELS: ModelConfig[] = [
     descriptionKey: 'models.groq-gpt-oss-120b.description',
     providerModelId: 'openai/gpt-oss-120b',
     contextChars: GROQ_CONTEXT_CHARS,
+    referenceChars: 0,
     chatOnly: true,
   },
   {
@@ -128,6 +136,7 @@ export const MODELS: ModelConfig[] = [
     descriptionKey: 'models.groq-qwen-3-8-27b.description',
     providerModelId: 'qwen/qwen3.8-27b',
     contextChars: GROQ_CONTEXT_CHARS,
+    referenceChars: 0,
     chatOnly: true,
   },
 ];

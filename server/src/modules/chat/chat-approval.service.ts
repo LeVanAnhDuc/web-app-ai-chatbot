@@ -98,12 +98,11 @@ export class ChatApprovalService {
       const answer = await this.waitingAnswer(body);
       if (answer.modelId !== modelId) throw approvalGone();
       const decided = decide(answer.parts, body.decisions);
-      const given = await this.chat.gather(
-        userId,
-        conversationId,
-        config.contextChars,
-        { without: body.messageId, sent: false, apps },
-      );
+      const given = await this.chat.gather(userId, conversationId, config, {
+        without: body.messageId,
+        sent: false,
+        apps,
+      });
       const claimed = await this.conversations.claimWaiting(
         conversationId,
         body.messageId,

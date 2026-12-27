@@ -10,6 +10,7 @@ import { PrismaService } from '../../src/infrastructure/database/prisma.service.
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
 import { registerUser } from '../utils/register.js';
+import { ownPrompt } from '../utils/prompt.js';
 
 const hasDb = Boolean(process.env.DATABASE_URL_TEST);
 if (!hasDb) {
@@ -113,7 +114,7 @@ describe.skipIf(!hasDb)('POST /api/chat with instructions and skills', () => {
 
   /** The system prompt of the last model call; undefined when there was none. */
   const system = (): string | undefined => {
-    const prompt = model.doStreamCalls.at(-1)!.prompt;
+    const prompt = ownPrompt(model.doStreamCalls.at(-1)!.prompt);
     const found = prompt.filter((m) => m.role === 'system');
     expect(found.length).toBeLessThanOrEqual(1);
     return found[0]?.content as string | undefined;

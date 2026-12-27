@@ -468,3 +468,60 @@ describe('fitResults', () => {
     expect(fitResults(messages, 1)).toBe(messages);
   });
 });
+
+describe('buildContext with pages', () => {
+  const page = (title: string, body: string) =>
+    `\`\`\`html\n<!doctype html><title>${title}</title>${body}\n\`\`\``;
+  const text = (id: string, role: 'user' | 'assistant', value: string) => ({
+    id,
+    role,
+    parts: [{ type: 'text' as const, text: value }],
+  });
+  const textOf = ({
+    parts: [part],
+  }: ReturnType<typeof buildContext>[number]) =>
+    part?.type === 'text' ? part.text : '';
+  const history = [
+    text('1', 'user', 'make a page'),
+    text('2', 'assistant', `one\n${page('Shop', 'OLD')}\nend`),
+    text('3', 'user', 'make it red'),
+    text('4', 'assistant', `two\n${page('shop', 'x'.repeat(5_000))}\nend`),
+    text('5', 'user', 'now blue'),
+  ];
+
+  it('keeps the newest version whole, beside the budget, and notes older ones', () => {
+    const context = buildContext(history, 500, 10_000);
+    expect(context.map((m) => m.id)).toEqual(['1', '2', '3', '4', '5']);
+    expect(textOf(context[1]!)).toBe(
+      'one\n[an older version of the page "Shop", left out]\nend',
+    );
+    expect(textOf(context[3]!)).toContain('x'.repeat(5_000));
+  });
+
+  it('counts a page that does not fit the reference room like any text', () => {
+    expect(buildContext(history, 500, 4_000).map((m) => m.id)).toEqual(['5']);
+    expect(buildContext(history, 500).map((m) => m.id)).toEqual(['5']);
+  });
+
+  it('keeps pages with different titles', () => {
+    const two = [
+      text('1', 'user', 'q'),
+      text('2', 'assistant', page('A', 'AAA')),
+      text('3', 'user', 'q'),
+      text('4', 'assistant', page('B', 'BBB')),
+      text('5', 'user', 'q'),
+    ];
+    const all = buildContext(two, 500, 1_000).map(textOf).join();
+    expect(all).toContain('AAA');
+    expect(all).toContain('BBB');
+  });
+
+  it('does not take the page of a failed answer for the newest', () => {
+    const failed = {
+      ...text('6', 'assistant', page('Shop', 'BROKEN')),
+      metadata: { status: 'error' },
+    };
+    const context = buildContext([...history, failed], 500, 10_000);
+    expect(textOf(context.at(-2)!)).toContain('x'.repeat(5_000));
+  });
+});

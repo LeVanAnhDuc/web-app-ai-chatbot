@@ -1,4 +1,6 @@
 export interface SystemPromptInput {
+  /** Tell the model how to write a page that the app can show (artifacts design). */
+  pages?: boolean;
   /** Left out when the project does not want them. */
   accountInstructions?: string;
   /** The project of the conversation, if any (FR-18, FR-19). */
@@ -11,6 +13,9 @@ export interface SystemPromptInput {
   /** The names of the apps whose tools this turn may use. */
   apps?: string[];
 }
+
+/** The hosts are those of PAGE_HOSTS in the client, which lets a page load nothing else. */
+export const PAGES_PROMPT = `When the user asks for a web page, an interface, a small app, a game or a visual, write one complete HTML document in a single \`\`\`html code block, starting with <!doctype html> and with a short <title>: the app shows it to the user running. For a single drawing use a \`\`\`svg block. When asked to change it, write the whole document again with the same <title>. Put all CSS and JavaScript inside; libraries and fonts may only come from cdn.tailwindcss.com, cdn.jsdelivr.net, cdnjs.cloudflare.com, unpkg.com and Google Fonts. Images from other sites and network requests are blocked: use inline SVG, CSS or emoji. For anything else answer as usual.`;
 
 /** An opening or closing tag of ours, however it is spaced; `<documents>` or `<div>` is not. */
 const OWN_TAG =
@@ -31,6 +36,8 @@ export function buildSystemPrompt(
   input: SystemPromptInput,
 ): string | undefined {
   const parts: string[] = [];
+
+  if (input.pages) parts.push(PAGES_PROMPT);
 
   const account = input.accountInstructions?.trim();
   if (account) {

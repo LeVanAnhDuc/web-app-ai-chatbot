@@ -19,6 +19,7 @@ import { PrismaService } from '../../src/infrastructure/database/prisma.service.
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
 import { registerUser } from '../utils/register.js';
+import { ownPrompt } from '../utils/prompt.js';
 
 const hasDb = Boolean(process.env.DATABASE_URL_TEST);
 if (!hasDb) {
@@ -97,8 +98,9 @@ describe.skipIf(!hasDb)('POST /api/chat/compare inside a project', () => {
   const systems = () =>
     models.map(
       (m) =>
-        m.doStreamCalls.at(-1)!.prompt.find((p) => p.role === 'system')
-          ?.content as string | undefined,
+        ownPrompt(m.doStreamCalls.at(-1)!.prompt).find(
+          (p) => p.role === 'system',
+        )?.content as string | undefined,
     );
   const listed = async (query = '') =>
     ((await api('get', `/conversations${query}`).expect(200)).body.items ??
