@@ -1,5 +1,6 @@
 import { PlusIcon, RotateCwIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { usePackageText } from '@/hooks/usePackageText';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { CallableSkill } from '@/hooks/useSkills';
 import { cn } from '@/libs/utils';
@@ -39,6 +40,7 @@ export function SkillMenu({
   onPick(option: SkillMenuOption): void;
 }) {
   const t = useTranslations('skills');
+  const say = usePackageText();
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
@@ -50,7 +52,7 @@ export function SkillMenu({
         <span className="min-w-0">
           <span className="block truncate font-semibold">/{option.skill.name}</span>{' '}
           <small className="text-muted-foreground block truncate text-xs">
-            {option.skill.description}
+            {say(option.skill.description)}
           </small>
         </span>
       );

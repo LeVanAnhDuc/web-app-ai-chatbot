@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { usePackageText } from '@/hooks/usePackageText';
 import { toast } from 'sonner';
 import type { PluginToolInfo, ToolRule } from '@ai-chatbot/shared';
 import { usePluginActions } from '@/hooks/usePlugins';
@@ -19,6 +20,7 @@ export function ToolRuleSelect({
   rule: ToolRule;
 }) {
   const t = useTranslations('plugins');
+  const say = usePackageText();
   const tAll = useTranslations();
   const { setToolRule } = usePluginActions();
 
@@ -32,7 +34,7 @@ export function ToolRuleSelect({
 
   return (
     <select
-      aria-label={t('ruleOf', { tool: tool.label })}
+      aria-label={t('ruleOf', { tool: say(tool.label) })}
       value={rule}
       onChange={(e) => void change(e.target.value as ToolRule)}
       className="border-input bg-surface text-foreground focus-visible:outline-ring h-11 w-[132px] shrink-0 cursor-pointer rounded-md border px-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2"

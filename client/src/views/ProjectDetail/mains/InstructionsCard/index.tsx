@@ -14,11 +14,11 @@ import {
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { apiErrorKey } from '@/libs/errorMessage';
-import { formatCount } from '@/libs/formatCount';
 import { useInstructions } from '@/hooks/useInstructions';
 import { useProjectActions } from '@/hooks/useProjects';
 import { Card } from '../../components/Card';
 import { FormDialog, TextField } from '@/components/FormDialog';
+import { useFormats } from '@/hooks/useFormats';
 import { useDialog } from '@/hooks/useDialog';
 
 const linkClass =
@@ -122,6 +122,7 @@ function AccountInstructions({ project }: { project: ProjectDetail }) {
 
 function InstructionsDialog({ project, onClose }: { project: ProjectDetail; onClose(): void }) {
   const t = useTranslations('projects');
+  const { formatCount } = useFormats();
   const { save } = useProjectActions();
   const [value, setValue] = useState(project.instructions);
   const clean = cleanText(value);

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Be_Vietnam_Pro, JetBrains_Mono } from 'next/font/google';
 import { cookies } from 'next/headers';
 import { NextIntlClientProvider } from 'next-intl';
-import { getMessages, getTranslations } from 'next-intl/server';
+import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 import { THEME_COOKIE, asTheme } from '@/libs/theme';
 import './globals.css';
 
@@ -46,14 +46,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const messages = await getMessages();
   return (
     <html
-      lang="vi"
+      lang={await getLocale()}
       data-theme={await readTheme()}
       className={`${beVietnamPro.variable} ${jetBrainsMono.variable}`}
     >
       <body className="min-h-dvh">
-        <NextIntlClientProvider locale="vi" messages={messages}>
-          {children}
-        </NextIntlClientProvider>
+        <NextIntlClientProvider messages={messages}>{children}</NextIntlClientProvider>
       </body>
     </html>
   );

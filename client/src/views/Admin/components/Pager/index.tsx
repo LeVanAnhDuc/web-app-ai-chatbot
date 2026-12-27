@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useFormats } from '@/hooks/useFormats';
 import type { ReactNode } from 'react';
 import { USER_PAGE_SIZES } from '@ai-chatbot/shared';
-import { formatCount } from '@/libs/formatCount';
 import { cn } from '@/libs/utils';
 
 /** Up to this many pages are all named. */
@@ -41,6 +41,7 @@ export function Pager({
   onSize(size: number): void;
 }) {
   const t = useTranslations('admin');
+  const { formatCount } = useFormats();
 
   // aria-disabled, not disabled: the arrow that reaches the end must keep the focus.
   const arrow = (to: number, label: string, icon: ReactNode) => {

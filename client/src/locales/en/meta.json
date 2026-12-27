@@ -1,0 +1,13 @@
+{
+  "title": "AI Chatbot",
+  "titleTemplate": "%s · AI Chatbot",
+  "login": "Log in",
+  "register": "Create account",
+  "newChat": "New chat",
+  "projects": "Projects",
+  "plugins": "Apps",
+  "settings": "Settings",
+  "chat": "Chat",
+  "description": "Chat with several free AI models (Gemini, Groq, OpenRouter, Cloudflare, Vaaya), with your history saved to your account.",
+  "admin": "Admin"
+}

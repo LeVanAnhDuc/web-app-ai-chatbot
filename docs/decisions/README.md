@@ -36,6 +36,7 @@
 | [ADR-0026](0026-web-search-exa.md) | Tìm web qua server MCP của Exa, chỉ đọc địa chỉ đã biết | 2026-12-26 | accepted |
 | [ADR-0027](0027-attachments-in-postgres.md) | File gửi kèm: lưu trong PostgreSQL, tải lên bằng body thô, server lấy chữ | 2026-12-26 | accepted |
 | [ADR-0028](0028-dark-mode-light-dark.md) | Chế độ tối bằng `light-dark()`, lựa chọn nằm trong cookie | 2026-12-27 | accepted |
+| [ADR-0029](0029-locale-in-a-cookie.md) | Ngôn ngữ giao diện nằm trong cookie, không nằm trong địa chỉ | 2026-12-27 | accepted |
 <!-- END:auto -->
 
 Trạng thái: `accepted` · `superseded by ADR-00xx` · `deprecated`

@@ -1,0 +1,32 @@
+{
+  "title": "One chat box, many AI models",
+  "description": "Switch between Gemini, Groq, OpenRouter, Cloudflare and Vaaya in the middle of a conversation. Every chat is saved, so you can pick it up again any time.",
+  "messages": [
+    {
+      "role": "user",
+      "text": "Give me the 3 main points of this article"
+    },
+    {
+      "role": "assistant",
+      "provider": "gemini",
+      "model": "Gemini 2.5 Flash · Gemini",
+      "text": "The article is about how getting enough sleep helps you remember better, above all right after learning something new."
+    },
+    {
+      "role": "user",
+      "text": "Make it shorter and more fun"
+    },
+    {
+      "role": "assistant",
+      "provider": "groq",
+      "model": "Llama 3.3 70B · Groq",
+      "text": "Sleep well, remember longer. Napping after class is the laziest revision there is, and the best."
+    },
+    {
+      "role": "assistant",
+      "provider": "openrouter",
+      "model": "DeepSeek V3 · OpenRouter",
+      "text": "Or try another angle: sleep is when your brain “saves the file” of what you learned today."
+    }
+  ]
+}

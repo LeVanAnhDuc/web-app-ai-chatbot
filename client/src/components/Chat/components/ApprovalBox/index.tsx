@@ -3,6 +3,7 @@
 import type { DynamicToolUIPart } from 'ai';
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { usePackageText } from '@/hooks/usePackageText';
 import { useId, useState } from 'react';
 import { PluginTile } from '@/components/PluginTile';
 import { Tag } from '@/components/Tag';
@@ -36,6 +37,7 @@ export interface ApprovalBoxProps {
  */
 export function ApprovalBox({ call, several, choice, onChoose }: ApprovalBoxProps) {
   const t = useTranslations('chat');
+  const say = usePackageText();
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const allId = useId();
@@ -64,7 +66,7 @@ export function ApprovalBox({ call, several, choice, onChoose }: ApprovalBoxProp
       <div className="flex items-center gap-3">
         <PluginTile name={plugin ?? t('step.app')} size="sm" />
         <p id={titleId} className="min-w-0 font-medium wrap-anywhere">
-          {callTitle(t, call)}
+          {callTitle(t, say, call)}
         </p>
         {custom && (
           <span className="ml-auto shrink-0">

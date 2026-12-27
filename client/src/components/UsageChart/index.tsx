@@ -4,10 +4,10 @@ import { useTranslations } from 'next-intl';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { UsageDay, UsageHistory } from '@ai-chatbot/shared';
 import { modelColors } from '@/components/ProviderDot';
-import { formatCount } from '@/libs/formatCount';
-import { formatTime, shortDay } from '@/libs/formatTime';
+import { formatTime } from '@/libs/formatTime';
 import { cn } from '@/libs/utils';
 import { ModelDot } from '@/components/ModelDot';
+import { useFormats } from '@/hooks/useFormats';
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 const tokensOf = (day: UsageDay) => sum(day.models.map((m) => m.tokens));
@@ -25,6 +25,7 @@ export function UsageChart({
   emptyText?: string;
 }) {
   const t = useTranslations('usage');
+  const { formatCount, shortDay } = useFormats();
   // The day itself, not its position: the window moves when the date changes.
   const [chosen, setChosen] = useState<string | null>(null);
   const pressed = useRef(false);

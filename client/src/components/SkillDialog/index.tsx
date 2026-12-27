@@ -17,9 +17,9 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useFormats } from '@/hooks/useFormats';
 import { ApiError } from '@/libs/api';
 import { apiErrorKey, errorKey } from '@/libs/errorMessage';
-import { formatCount } from '@/libs/formatCount';
 import { useSaveSkill } from '@/hooks/useSkills';
 import type { SkillDraft } from '@/requests/skills';
 
@@ -93,6 +93,7 @@ function SkillForm({
   onSaved(skill: Skill): void;
 }) {
   const t = useTranslations('skills');
+  const { formatCount } = useFormats();
   const tAll = useTranslations();
   const save = useSaveSkill();
   const formId = useId();

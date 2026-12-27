@@ -10,13 +10,13 @@ import { LoadState } from '@/components/LoadState';
 import { Input } from '@/components/ui/input';
 import { isAccessLost, useAdminUsers } from '@/hooks/useAdmin';
 import type { UsersQuery } from '@/requests/admin';
-import { formatCount } from '@/libs/formatCount';
 import { opensElsewhere } from '@/libs/opensElsewhere';
 import { pushUrl, replaceUrl } from '@/hooks/useLeaveGuard';
 import { cn } from '@/libs/utils';
 import { AccessLost } from '../../components/AccessLost';
 import { Pager } from '../../components/Pager';
 import { Tag } from '@/components/Tag';
+import { useFormats } from '@/hooks/useFormats';
 
 const DEBOUNCE_MS = 300;
 const DEFAULT_SIZE = USER_PAGE_SIZES[0];
@@ -74,6 +74,7 @@ function useSearchText(q: string, write: (q: string) => void) {
 /** Every account, by email. The URL holds the search, the page and its size. */
 export function UsersTable() {
   const t = useTranslations('admin');
+  const { formatCount } = useFormats();
   const asked = readQuery(useSearchParams());
   const { q, page, size } = asked;
   const query = useAdminUsers(asked);
@@ -189,6 +190,7 @@ function Table({
   onNavigate(): void;
 }) {
   const t = useTranslations('admin');
+  const { formatCount } = useFormats();
 
   /** The whole row opens the account, through its one link. */
   function openRow(e: MouseEvent<HTMLTableRowElement>) {

@@ -1,0 +1,35 @@
+{
+  "gemini-flash-lite": {
+    "description": "Fast and light, good for everyday questions."
+  },
+  "nemotron-lightning": {
+    "description": "Free model through OpenRouter, answers quickly."
+  },
+  "gemma-4-26b": {
+    "description": "Google's open model, running on Cloudflare."
+  },
+  "gemini-3-1-flash-lite": {
+    "description": "The previous Gemini Flash-Lite, still fast and light."
+  },
+  "nemotron-super-vl": {
+    "description": "Larger than Nemotron Lightning, a little slower."
+  },
+  "cloudflare-gpt-oss-120b": {
+    "description": "OpenAI's open model, running on Cloudflare."
+  },
+  "vaaya-deepseek-v4-1-flash": {
+    "description": "Fast, writes natural Vietnamese."
+  },
+  "vaaya-gpt-oss-120b": {
+    "description": "OpenAI's open model, reasons before it answers."
+  },
+  "vaaya-gemma-4-26b": {
+    "description": "Google's open model, gives short answers."
+  },
+  "groq-gpt-oss-120b": {
+    "description": "OpenAI's open model, answers very quickly."
+  },
+  "groq-qwen-3-8-27b": {
+    "description": "The fastest answers, good for short questions."
+  }
+}

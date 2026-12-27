@@ -7,8 +7,8 @@ import type { ProviderQuota, QuotaMetric } from '@ai-chatbot/shared';
 import { ProviderDot } from '@/components/ProviderDot';
 import { LoadState } from '@/components/LoadState';
 import { Button } from '@/components/ui/button';
+import { useFormats } from '@/hooks/useFormats';
 import { isAccessLost, useProviderQuotas } from '@/hooks/useAdmin';
-import { formatCount } from '@/libs/formatCount';
 import { formatTime } from '@/libs/formatTime';
 import { cn } from '@/libs/utils';
 import { AccessLost } from '../../components/AccessLost';
@@ -159,6 +159,7 @@ function Metric({
   onEdit(modelId: string, button: HTMLElement): void;
 }) {
   const t = useTranslations('admin');
+  const { formatCount } = useFormats();
   const tUsage = useTranslations('usage');
   // A limit of 0 is full; without a limit there is nothing to fill.
   const share = limit === null ? 0 : limit === 0 ? 1 : Math.min(1, used / limit);

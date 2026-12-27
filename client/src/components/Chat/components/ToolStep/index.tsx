@@ -13,6 +13,7 @@ import {
   LoaderCircleIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { usePackageText } from '@/hooks/usePackageText';
 import { useId, useState } from 'react';
 import { cn } from '@/libs/utils';
 import { isWaiting, mayHaveWritten, stepInfo } from '../../libs/answerState';
@@ -51,6 +52,7 @@ const NOT_SENT: ReadonlySet<StepState> = new Set(['waiting', 'denied', 'blocked'
  */
 export function ToolStep({ part, streaming }: { part: DynamicToolUIPart; streaming: boolean }) {
   const t = useTranslations('chat');
+  const say = usePackageText();
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const state = stepState(part, streaming);
@@ -58,7 +60,10 @@ export function ToolStep({ part, streaming }: { part: DynamicToolUIPart; streami
   const notSent = NOT_SENT.has(state);
   // Why it failed is only told to the model: it may never have been sent.
   const failed = state === 'failed';
-  const words = [info.label, state === 'done' ? null : t(`step.${state}`)].filter(Boolean);
+  const words = [
+    info.label && say(info.label),
+    state === 'done' ? null : t(`step.${state}`),
+  ].filter(Boolean);
   const sent = sentValues(part.input).map(({ name, value }) =>
     name ? `${name}: ${value}` : value,
   );
@@ -82,7 +87,7 @@ export function ToolStep({ part, streaming }: { part: DynamicToolUIPart; streami
           )}
         />
         <span className="min-w-0 wrap-anywhere">
-          <span className="text-foreground font-medium">{info.plugin ?? t('step.app')}</span>
+          <span className="text-foreground font-medium">{say(info.plugin ?? t('step.app'))}</span>
           {words.map((word) => ` · ${word}`)}
         </span>
         <Chevron aria-hidden="true" className="ml-auto size-4 shrink-0" />
