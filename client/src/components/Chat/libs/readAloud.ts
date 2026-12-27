@@ -22,6 +22,8 @@ const SILENCE =
 
 let reading: Reading | null = null;
 let stopNow: (() => void) | null = null;
+/** A recording is under way: what is read out would end up in it. */
+let held = false;
 const listeners = new Set<() => void>();
 
 function set(next: Reading | null) {
@@ -33,6 +35,13 @@ export const getReading = () => reading;
 export function onReading(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export const isReadingHeld = () => held;
+export function holdReading(on: boolean): void {
+  if (on) stopReading();
+  held = on;
+  for (const listener of listeners) listener();
 }
 
 export function stopReading(): void {
@@ -125,6 +134,8 @@ function speakOnDevice(
       utterance.lang = voice.lang;
       utterance.onstart = onSound;
       utterance.onerror = () => {
+        // Chrome tells of the end of a stopped one only once the next is in the queue.
+        if (signal.aborted) return;
         reject(new Error('speech'));
         synth.cancel();
       };

@@ -5,6 +5,7 @@ CREATE TABLE "Share" (
     "userId" UUID NOT NULL,
     "conversationId" UUID NOT NULL,
     "pageKey" VARCHAR(1000) NOT NULL DEFAULT '',
+    "pageMark" VARCHAR(40) NOT NULL DEFAULT '',
     "title" VARCHAR(200) NOT NULL,
     "files" BOOLEAN NOT NULL DEFAULT false,
     "content" JSONB NOT NULL,

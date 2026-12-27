@@ -19,6 +19,7 @@ const share = (id: string, over: Partial<ShareInfo> = {}): ShareInfo => ({
   token: `token-${id}`,
   conversationId: 'c1',
   pageKey: null,
+  pageMark: null,
   title: `Chat ${id}`,
   files: false,
   sharedAt: '2026-12-27T03:00:00.000Z',

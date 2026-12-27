@@ -13,7 +13,8 @@ Gửi một cuộc chat, hoặc chỉ một trang AI viết, cho người không
 - Nút **Chia sẻ** ở đầu cuộc chat, và ở khung xem trang. Hai loại link độc lập.
 - Chưa bấm "Tạo link" thì chưa có gì được chia sẻ.
 - Link chỉ có nội dung **đến lúc tạo**. Muốn thêm phần mới thì bấm "Cập nhật nội dung", địa chỉ giữ nguyên.
-- Link của trang chỉ có đúng bản đang xem, không có cuộc chat.
+- Link của trang chỉ có một bản, không có cuộc chat. Nếu link đang hiện bản khác với bản đang mở, hộp thoại nói rõ và mời cập nhật. Phần sửa chưa lưu không được chia sẻ.
+- Cập nhật chỉ áp dụng cho link còn mở. Link đã tắt ở nơi khác thì không tự mở lại, phải bấm "Tạo link".
 - Ảnh và file ẩn sẵn, người xem chỉ thấy số lượng. Có công tắc để kèm theo.
 - "Tắt link" làm địa chỉ hỏng ngay và vĩnh viễn. Tạo lại thì có địa chỉ mới. Xoá cuộc chat cũng tắt link.
 - Cài đặt → **Link đã chia sẻ** liệt kê mọi link đang bật.

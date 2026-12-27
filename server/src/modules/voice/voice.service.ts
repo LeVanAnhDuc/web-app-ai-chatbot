@@ -25,12 +25,13 @@ const LANGUAGE_NAMES: Record<string, VoiceLanguage> = {
 
 /**
  * What Whisper writes for a room without speech: closing lines of the videos it learned
- * from. It is as sure of them as of real words, so only the words tell. Tried 2026-12-27.
+ * from. It is as sure of them as of real words, so only the words tell. Whole lines only: a
+ * made-up line in the box can be deleted, a real question that vanished cannot be got back.
  */
 const PHANTOMS = [
-  /^(hãy|các bạn hãy|đừng quên)?\s*(subscribe|đăng ký)( cho)? kênh.{0,80}$/iu,
-  /^(cảm ơn|cám ơn) (các bạn|quý vị) đã (theo dõi|xem|lắng nghe).{0,60}$/iu,
-  /^thanks? (you )?(so much )?for watching.{0,20}$/iu,
+  /^(các bạn )?hãy (subscribe|đăng ký) cho kênh [^?,]{0,30}( để không bỏ lỡ [^?,]{0,40})?$/iu,
+  /^(cảm ơn|cám ơn) (các bạn|quý vị) đã (theo dõi|xem|lắng nghe)( video| kênh)?( (và )?hẹn gặp lại.{0,40})?[.!]*$/iu,
+  /^(thanks|thank you)( so much)? for watching[.!]*$/iu,
 ];
 
 interface Transcript {

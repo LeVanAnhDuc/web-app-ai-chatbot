@@ -477,7 +477,7 @@ export function Composer({
             <MicIcon aria-hidden="true" className="size-5" />
           </button>
         )}
-        {showAction && !recording && (
+        {showAction && (!recording || streaming) && (
           <Button
             type="button"
             size="icon"

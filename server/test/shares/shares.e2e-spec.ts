@@ -16,7 +16,7 @@ import { createTestApp } from '../utils/test-app.js';
 const CONV = '11111111-1111-4111-8111-111111111111';
 const PAGE =
   '<!doctype html><html><head><title>Lịch</title></head><body>1</body></html>';
-const NEWER = PAGE.replace('>1<', '>2<');
+const NEWER = PAGE.replace('>1<', '>2<').replace('Lịch', 'Lịch mới');
 const KEY = 'html:lịch';
 type Chat = Extract<SharedContent, { kind: 'chat' }>;
 
@@ -134,7 +134,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)('shares (e2e)', () => {
     expect(before.title).toBe('Kế hoạch');
     expect(before.messages.map((m) => m.id)).toEqual(['u1', 'a1']);
 
-    const again = await make();
+    const again = await make({ files: false, renew: first.id });
     expect(again).toMatchObject({ id: first.id, token: first.token });
     expect((await chat(first.token)).messages.at(-1)?.id).toBe('u2');
   });
@@ -185,6 +185,12 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)('shares (e2e)', () => {
       sharedAt: expect.any(String),
       page: { kind: 'html', code: PAGE },
     });
+    // The first version still goes by its own title, whatever came later.
+    expect(
+      (await make({ files: false, page: { key: KEY, code: PAGE } })).title,
+    ).toBe('Lịch');
+    // A browser that has only the end of the chat knows the page by its later name.
+    await make({ files: false, page: { key: 'html:lịch mới', code: NEWER } });
     await make({ files: false, page: { key: KEY, code: NEWER } });
     expect((await open(page.token)).body.page.code).toBe(NEWER);
     // The chat's own link did not follow.
@@ -206,6 +212,10 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)('shares (e2e)', () => {
       .set('Cookie', owner)
       .expect(204);
     await open(first.token).expect(404);
+
+    // Another tab that still shows it must not switch it on again.
+    await share({ files: false, renew: first.id }).expect(404);
+    expect(await prisma.share.count()).toBe(0);
 
     const second = await make();
     expect(second.token).not.toBe(first.token);

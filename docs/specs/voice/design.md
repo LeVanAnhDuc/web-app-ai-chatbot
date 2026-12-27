@@ -37,7 +37,7 @@ Nói một câu thành chữ trong ô nhập để xem lại rồi mới gửi, 
 | Việc | Đã chọn | Phương án khác |
 | --- | --- | --- |
 | Ngôn ngữ khi nói | Để Whisper tự nhận; ra thứ tiếng thứ ba thì nghe lại theo ngôn ngữ giao diện | Luôn ép theo giao diện: nói tiếng Anh trên giao diện tiếng Việt sẽ sai |
-| Nhận biết im lặng | Đo âm lượng ở trình duyệt, cộng danh sách câu Whisper hay bịa ở server | Tin điểm tin cậy của Whisper: thử thật thì luôn báo là có tiếng nói |
+| Nhận biết im lặng | Đo âm lượng ở trình duyệt, cộng danh sách **nguyên câu** Whisper hay bịa ở server. Thà để lọt một câu bịa còn hơn mất câu người dùng nói thật | Tin điểm tin cậy của Whisper: thử thật thì luôn báo là có tiếng nói |
 | Ngôn ngữ khi đọc | Đoán theo dấu tiếng Việt, một ngôn ngữ cho cả câu trả lời | Đổi giọng theo từng câu |
 | Giới hạn | 60 lần nói và 120 đoạn đọc mỗi giờ cho một tài khoản | Không giới hạn: một người dùng hết lượt miễn phí của mọi người |
 | Token | Không tính vào hạn mức token hằng ngày | Tính như một câu trả lời |

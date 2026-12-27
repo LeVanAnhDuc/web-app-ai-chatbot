@@ -24,7 +24,15 @@ export function useShareActions() {
   const qc = useQueryClient();
   return {
     async share(conversationId: string, body: ShareRequest): Promise<ShareInfo> {
-      const made = await postShare(conversationId, body);
+      let made: ShareInfo;
+      try {
+        made = await postShare(conversationId, body);
+      } catch (err) {
+        // Turned off elsewhere: what is shown here is out of date.
+        if (err instanceof ApiError && err.status === 404)
+          void qc.invalidateQueries({ queryKey: sharesKey });
+        throw err;
+      }
       await qc.cancelQueries({ queryKey: sharesKey });
       qc.setQueryData<ShareInfo[]>(chatSharesKey(conversationId), (old = []) => [
         made,

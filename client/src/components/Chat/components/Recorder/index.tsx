@@ -2,6 +2,7 @@
 
 import { CheckIcon, LoaderCircleIcon, XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useEffect, useRef } from 'react';
 import { VOICE_SECONDS_MAX } from '@ai-chatbot/shared';
 import { Button } from '@/components/ui/button';
 import type { Recorder } from '../../hooks/useRecorder';
@@ -14,6 +15,11 @@ export function RecorderBar({ recorder }: { recorder: Recorder }) {
   const t = useTranslations('chat.voice');
   const { state, seconds, level } = recorder;
   const listening = state === 'listening';
+  const cancel = useRef<HTMLButtonElement>(null);
+  // "Xong", which had the focus, is gone: Escape must still get here.
+  useEffect(() => {
+    if (!listening) cancel.current?.focus();
+  }, [listening]);
   return (
     <div
       role="group"
@@ -48,6 +54,7 @@ export function RecorderBar({ recorder }: { recorder: Recorder }) {
       )}
       <span className="flex-1" />
       <Button
+        ref={cancel}
         type="button"
         size="icon"
         variant="ghost"

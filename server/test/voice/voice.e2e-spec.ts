@@ -97,6 +97,15 @@ describe.skipIf(!hasDb)('/api/voice (e2e)', () => {
     expect((await listen().expect(200)).body).toEqual({ text: '' });
   });
 
+  it.each([
+    'Đăng ký kênh bán hàng trên Shopee như thế nào?',
+    'Đăng ký kênh YouTube cần những giấy tờ gì',
+    'Cảm ơn quý vị đã lắng nghe, dịch câu này sang tiếng Anh',
+  ])('keeps what only sounds like the end of a video: %s', async (text) => {
+    provider.mockResolvedValue(json({ text, language: 'Vietnamese' }));
+    expect((await listen().expect(200)).body).toEqual({ text });
+  });
+
   it('refuses what is no recording, without asking the provider', async () => {
     const field = async (body: Buffer) =>
       ((await listen(body).expect(400)).body as { fields: { file: string } })

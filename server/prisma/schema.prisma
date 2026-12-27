@@ -375,6 +375,8 @@ model Share {
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   // PageGroup.key; '' for the chat itself, because NULLs are never equal in an index.
   pageKey        String       @default("") @db.VarChar(1000)
+  // codeMark of the version of the page; '' for the chat.
+  pageMark       String       @default("") @db.VarChar(40)
   title          String       @db.VarChar(200)
   files          Boolean      @default(false)
   // SharedContent without title and time: a copy, so nothing written later gets out.

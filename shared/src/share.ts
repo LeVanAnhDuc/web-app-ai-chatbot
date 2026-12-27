@@ -9,6 +9,8 @@ export const SHARE_MESSAGES_MAX = 500;
 export interface ShareRequest {
   /** Also the pictures and files the user attached. Not for a page. */
   files: boolean;
+  /** `ShareInfo.id` of the link to renew: one that was turned off meanwhile stays off. */
+  renew?: string;
   /** One version of one page instead of the chat. */
   page?: { key: string; code: string };
 }
@@ -21,6 +23,8 @@ export interface ShareInfo {
   conversationId: string;
   /** `PageGroup.key`; null for the chat itself. */
   pageKey: string | null;
+  /** `codeMark` of the version it shows; null for a chat. */
+  pageMark: string | null;
   title: string;
   files: boolean;
   /** When its content was taken; what came later is not in it. */
@@ -65,3 +69,15 @@ export type SharedContent =
       sharedAt: string;
       page: { kind: PageBlock['kind']; code: string };
     };
+
+/** Tells versions of a page apart without sending their code. Not for security. */
+export function codeMark(code: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < code.length; i++) {
+    const c = code.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return `${code.length}-${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}

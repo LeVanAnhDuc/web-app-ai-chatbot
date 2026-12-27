@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ShareInfo, ShareRequest } from '@ai-chatbot/shared';
+import { codeMark, type ShareInfo, type ShareRequest } from '@ai-chatbot/shared';
 import messages from '@/locales/vi';
 
 const apiFetch = vi.hoisted(() => vi.fn());
@@ -36,6 +36,7 @@ beforeEach(() => {
         token: old?.token ?? `token-${pageKey}`,
         conversationId: 'c1',
         pageKey,
+        pageMark: body.page ? codeMark(body.page.code) : null,
         title: 'Lịch',
         files: body.files,
         sharedAt: '2026-12-27T03:00:00.000Z',
@@ -80,7 +81,7 @@ describe('ShareButton', () => {
     expect(screen.getByText(t.filesChanged)).toBeInTheDocument();
     expect(sent).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: t.renew }));
-    await waitFor(() => expect(sent.at(-1)).toEqual({ files: true }));
+    await waitFor(() => expect(sent.at(-1)).toEqual({ files: true, renew: 's-null' }));
     await waitFor(() => expect(screen.queryByText(t.filesChanged)).toBeNull());
   });
 
@@ -99,6 +100,7 @@ describe('ShareButton', () => {
         token: 'chat',
         conversationId: 'c1',
         pageKey: null,
+        pageMark: null,
         title: 'Chat',
         files: true,
         sharedAt: '2026-12-27T03:00:00.000Z',
@@ -110,5 +112,26 @@ describe('ShareButton', () => {
     await user.click(await screen.findByRole('button', { name: t.create }));
     expect((await address()).value).toMatch(/\/s\/token-html:lịch$/);
     expect(sent).toEqual([{ files: false, page }]);
+  });
+
+  it('says when the link shows another version, and switches it', async () => {
+    const page = { key: 'html:lịch', code: '<html>2</html>' };
+    shares = [
+      {
+        id: 's-page',
+        token: 'page',
+        conversationId: 'c1',
+        pageKey: page.key,
+        pageMark: codeMark('<html>1</html>'),
+        title: 'Lịch',
+        files: false,
+        sharedAt: '2026-12-27T03:00:00.000Z',
+      },
+    ];
+    const user = await open(page);
+    expect(await screen.findByText(t.otherVersion)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: t.renew }));
+    await waitFor(() => expect(screen.queryByText(t.otherVersion)).toBeNull());
+    expect(sent).toEqual([{ files: false, renew: 's-page', page }]);
   });
 });

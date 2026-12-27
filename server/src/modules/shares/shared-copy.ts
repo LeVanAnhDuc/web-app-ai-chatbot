@@ -1,4 +1,4 @@
-import { groupPages, partsText } from '@ai-chatbot/shared';
+import { groupPages, pageTitle, partsText } from '@ai-chatbot/shared';
 import type {
   AttachmentInfo,
   ModelInfo,
@@ -79,16 +79,19 @@ export function pageCopy(
   edits: PageEdit[],
   { key, code }: { key: string; code: string },
 ): { title: string; content: Omit<Page, 'title' | 'sharedAt'> } | null {
-  const group = groupPages(
+  // By its code: the key depends on how much of a long chat the browser has loaded.
+  const groups = groupPages(
     source.map(({ id, role, parts }) => ({
       id,
       texts: role === 'assistant' ? textRuns(parts) : [],
     })),
     edits,
-  ).find((g) => g.key === key);
-  if (!group?.versions.some((v) => v.code === code)) return null;
+  ).filter((g) => g.versions.some((v) => v.code === code));
+  const group = groups.find((g) => g.key === key) ?? groups[0];
+  if (!group) return null;
   return {
-    title: group.title,
+    // Of this version: a later one may be called something else.
+    title: pageTitle(code),
     content: { kind: 'page', page: { kind: group.kind, code } },
   };
 }

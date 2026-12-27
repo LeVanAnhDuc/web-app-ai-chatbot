@@ -4,7 +4,7 @@ import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
-import type { ShareInfo } from '@ai-chatbot/shared';
+import { codeMark, type ShareInfo } from '@ai-chatbot/shared';
 import { LoadState } from '@/components/LoadState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,11 +19,13 @@ export interface ShareTarget {
   conversationId: string;
   /** One version of a page instead of the chat. */
   page?: { key: string; code: string };
+  /** The page on screen has changes that are not saved. */
+  unsaved?: boolean;
 }
 
 export function ShareForm(props: ShareTarget & { onClose(): void }) {
   const t = useTranslations('share');
-  const { conversationId, page } = props;
+  const { conversationId, page, unsaved } = props;
   const query = useShares(conversationId);
   const on = query.data?.find((s) => s.pageKey === (page?.key ?? null)) ?? null;
   return (
@@ -31,6 +33,7 @@ export function ShareForm(props: ShareTarget & { onClose(): void }) {
       <p className="text-muted-foreground text-sm">
         {t('lead')} {t(page ? 'pageOnly' : 'untilNow')}
       </p>
+      {unsaved && <p className="mt-2 text-sm">{t('unsaved')}</p>}
       {query.data ? (
         // Starts again when the link is made or turned off.
         <Controls key={on?.id ?? 'none'} {...props} on={on} />
@@ -72,7 +75,13 @@ function Controls({
       setBusy(false);
     }
   }
-  const make = () => share(conversationId, { files: !page && files, ...(page && { page }) });
+  const make = () =>
+    share(conversationId, {
+      files: !page && files,
+      ...(on && { renew: on.id }),
+      ...(page && { page }),
+    });
+  const other = page !== undefined && on !== null && on.pageMark !== codeMark(page.code);
   const url = on && shareUrl(on.token);
   const CopyStateIcon = copied ? CheckIcon : CopyIcon;
 
@@ -88,7 +97,12 @@ function Controls({
               onFocus={(e) => e.target.select()}
               className="h-11 min-w-0 flex-1 px-3 text-sm"
             />
-            <Button type="button" onClick={() => copy(url)} autoFocus>
+            <Button
+              type="button"
+              variant={other ? 'outline' : 'default'}
+              onClick={() => copy(url)}
+              autoFocus={!other}
+            >
               <CopyStateIcon aria-hidden="true" />
               {t(copied ? 'copied' : 'copy')}
             </Button>
@@ -96,6 +110,11 @@ function Controls({
           <p className="text-muted-foreground mt-2 text-xs">
             {t('until', { time: formatDateTime(on.sharedAt) })}
           </p>
+          {other && (
+            <p role="status" className="mt-2 text-sm font-medium">
+              {t('otherVersion')}
+            </p>
+          )}
         </>
       )}
       {!page && (
@@ -123,7 +142,7 @@ function Controls({
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant={other ? 'default' : 'outline'}
               disabled={busy}
               onClick={() => void run(make, t('renewed'))}
             >

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { SHARE_MESSAGES_MAX } from '@ai-chatbot/shared';
+import { codeMark, SHARE_MESSAGES_MAX } from '@ai-chatbot/shared';
 import type {
   ShareInfo,
   SharedContent,
@@ -19,6 +19,7 @@ const INFO = {
   token: true,
   conversationId: true,
   pageKey: true,
+  pageMark: true,
   title: true,
   files: true,
   sharedAt: true,
@@ -29,6 +30,7 @@ const toShareInfo = (
 ): ShareInfo => ({
   ...row,
   pageKey: row.pageKey === '' ? null : row.pageKey,
+  pageMark: row.pageMark === '' ? null : row.pageMark,
   sharedAt: row.sharedAt.toISOString(),
 });
 
@@ -46,12 +48,13 @@ export class SharesService {
 
   /**
    * Copies the chat, or one page of it, as it is now. A link that is on keeps its address
-   * and shows the new copy. Null when the user has no such conversation or page.
+   * and shows the new copy. Null when the user has no such conversation or page, or the
+   * link to `renew` is off.
    */
   async share(
     userId: string,
     conversationId: string,
-    { files, page }: ShareRequest,
+    { files, page, renew }: ShareRequest,
   ): Promise<ShareInfo | null> {
     const conversation = await this.prisma.conversation.findFirst({
       where: { id: conversationId, userId },
@@ -103,10 +106,19 @@ export class SharesService {
     const pageKey = page?.key ?? '';
     const shown = {
       title,
+      pageMark: page ? codeMark(page.code) : '',
       files: page ? false : files,
       content: content as unknown as Prisma.InputJsonValue,
       sharedAt: new Date(),
     };
+    if (renew !== undefined) {
+      const [row] = await this.prisma.share.updateManyAndReturn({
+        where: { id: renew, userId, conversationId, pageKey },
+        data: shown,
+        select: INFO,
+      });
+      return row ? toShareInfo(row) : null;
+    }
     const row = await this.prisma.share.upsert({
       where: { conversationId_pageKey: { conversationId, pageKey } },
       create: {
