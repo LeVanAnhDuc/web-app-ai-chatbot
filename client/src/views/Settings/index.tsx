@@ -28,7 +28,7 @@ export function SettingsView() {
   if (tab === 'instructions' && !opened) setOpened(true);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-[1120px] px-4 pt-5 pb-12 min-[700px]:px-6 min-[700px]:pt-7">
+      <div className="mx-auto max-w-[1120px] px-4 pt-5 pb-6 min-[700px]:px-6 min-[700px]:pt-7">
         <h1 className="mb-5 text-lg font-semibold">{t(LABELS[tab])}</h1>
         {tab === 'appearance' && <Appearance />}
         {opened && (

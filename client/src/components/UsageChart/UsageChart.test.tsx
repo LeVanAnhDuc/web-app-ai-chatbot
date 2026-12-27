@@ -30,6 +30,22 @@ describe('UsageChart', () => {
     expect(columns(container)[0].children).toHaveLength(0);
   });
 
+  it('tells models of one provider apart, the same way in the columns and the legend', () => {
+    const data = history();
+    data.models = ['a', 'b', 'c'].map((modelId) => ({
+      modelId,
+      label: modelId,
+      provider: 'gemini',
+    }));
+    data.days[29].models = data.models.map(({ modelId }) => ({ modelId, tokens: 10, turns: 1 }));
+    const { container } = renderIntl(<UsageChart history={data} />);
+    const shades = (nodes: Iterable<Element>) =>
+      [...nodes].map((n) => /shade-\w+/.exec(n.className)?.[0]);
+    const expected = [undefined, 'shade-light', 'shade-dark'];
+    expect(shades(columns(container)[29].children)).toEqual(expected);
+    expect(shades(screen.getAllByRole('listitem').map((li) => li.children[0]))).toEqual(expected);
+  });
+
   it('starts on today; arrows, Home and End move the chosen day', async () => {
     renderIntl(<UsageChart history={history()} />);
     const user = userEvent.setup();
