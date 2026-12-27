@@ -141,10 +141,26 @@ model Message {
   picked    Boolean?
 
   attachments Attachment[]
+  pageEdits   PageEdit[]
 
   @@id([conversationId, id])
   @@index([conversationId, seq])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+// A version of a page in an answer that the user wrote (ADR-0030). `after` is the last
+// message there was then: only an order, so it may name one that is gone.
+model PageEdit {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @db.Uuid
+  messageId      String
+  message        Message  @relation(fields: [conversationId, messageId], references: [conversationId, id], onDelete: Cascade)
+  after          String
+  key            String
+  code           String
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([conversationId, messageId])
 }
 
 // name is stored without the leading slash the user types.

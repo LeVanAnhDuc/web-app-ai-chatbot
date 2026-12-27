@@ -2,6 +2,7 @@ import type { Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import type { ModelCatalog } from '../ai/model-catalog.service.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
+import type { PageEditsService } from '../conversations/page-edits.service.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
 import type { PluginsService } from '../plugins/plugins.service.js';
 import type { PluginToolsService } from '../plugins/plugin-tools.service.js';
@@ -32,6 +33,7 @@ function serviceWhereSaveFails(code: string): ChatService {
   return new ChatService(
     catalog,
     conversations,
+    {} as PageEditsService,
     {} as UsersService,
     {} as SkillsService,
     {} as ProjectsService,

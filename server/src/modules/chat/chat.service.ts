@@ -16,6 +16,7 @@ import type { ModelConfig } from '../ai/models.config.js';
 import { ModelCatalog } from '../ai/model-catalog.service.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
+import { PageEditsService } from '../conversations/page-edits.service.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import type {
   NewUserMessage,
@@ -39,7 +40,7 @@ import { pickStandIns } from './stand-ins.js';
 import { messageText } from './dto/chat-request.dto.js';
 import type { ChatRequestDto, TurnRequestDto } from './dto/chat-request.dto.js';
 import { ConversationLock } from './conversation-lock.js';
-import { buildContext, fileText } from './context.js';
+import { buildContext, fileText, withPageEdits } from './context.js';
 import { buildSystemPrompt } from './system-prompt.js';
 
 /** What `runTurn` reads: a plain question, plus what only `POST /chat` may ask for. */
@@ -102,6 +103,7 @@ export class ChatService {
   constructor(
     private readonly catalog: ModelCatalog,
     private readonly conversations: ConversationsService,
+    private readonly pageEdits: PageEditsService,
     private readonly users: UsersService,
     private readonly skills: SkillsService,
     private readonly projects: ProjectsService,
@@ -425,8 +427,12 @@ export class ChatService {
     const stored = await this.conversations.loadContext(conversationId);
     // At least the question was there: the conversation was just deleted.
     if (stored.length === 0) throw new ApiException(404, { code: 'NOT_FOUND' });
+    const history = withPageEdits(
+      stored.filter((m) => m.id !== without),
+      await this.pageEdits.list(conversationId),
+    );
     const context = buildContext(
-      await this.attachments.withTexts(stored.filter((m) => m.id !== without)),
+      await this.attachments.withTexts(history),
       limits.contextChars,
       limits.referenceChars ?? REFERENCE_CHARS_DEFAULT,
     );

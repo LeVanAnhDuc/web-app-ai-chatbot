@@ -209,7 +209,9 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 1. Nhờ AI làm trang; trên máy tính khung xem mở bên cạnh và code hiện dần.
 2. AI viết xong thì trang chạy trong khung; trên điện thoại bấm thẻ trong câu trả lời để mở toàn màn hình.
 3. Nhờ AI sửa; có bản mới, bản cũ vẫn xem lại được.
-4. Sao chép code hoặc tải file về.
+4. Xem trang ở cỡ điện thoại, máy tính bảng, máy tính hoặc cỡ tự chọn.
+5. Tự sửa code rồi lưu thành bản mới; lần nhờ sau AI làm tiếp từ bản đó.
+6. Sao chép code hoặc tải file về.
 
 **Kết quả mong đợi:** Thấy đúng trang AI viết, và trang đó không đọc được tài khoản hay cuộc chat.
 
@@ -218,4 +220,4 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Trang cần ảnh hay dữ liệu từ web → không hiện, vì bị chặn.
 - AI chỉ đưa một đoạn HTML → vẫn là khối code bình thường.
 
-**Chức năng liên quan:** FR-33
+**Chức năng liên quan:** FR-33 · FR-42 · FR-43

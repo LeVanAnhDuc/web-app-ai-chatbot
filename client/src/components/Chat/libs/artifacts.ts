@@ -1,39 +1,23 @@
-import { findPages, pageKey, type PageBlock } from '@ai-chatbot/shared';
+import { groupPages, type PageBlock, type PageEdit, type PageGroup } from '@ai-chatbot/shared';
 import type { ChatMessage } from '@/libs/chatTransport';
 import { answerBlocks } from './messageText';
 
-export interface ArtifactVersion {
-  code: string;
-  /** False while it is being written, and when the answer was cut off in it. */
-  closed: boolean;
-}
-
 /** All versions of one page in a conversation, oldest first. */
-export interface Artifact {
-  key: string;
-  kind: PageBlock['kind'];
-  title: string;
-  versions: ArtifactVersion[];
-}
+export type Artifact = PageGroup;
 
-/** The pages in the answers; writing the same page again word for word adds no version. */
-export function collectArtifacts(messages: ChatMessage[]): Artifact[] {
-  const byKey = new Map<string, Artifact>();
-  for (const message of messages) {
-    if (message.role !== 'assistant') continue;
-    for (const block of answerBlocks(message)) {
-      if (block.kind !== 'text') continue;
-      for (const page of findPages(block.text)) {
-        const key = pageKey(page);
-        const { kind, title, code, closed } = page;
-        const known = byKey.get(key);
-        if (!known) byKey.set(key, { key, kind, title, versions: [{ code, closed }] });
-        else if (!known.versions.some((v) => v.code === code))
-          known.versions.push({ code, closed });
-      }
-    }
-  }
-  return [...byKey.values()];
+/** The pages in the answers, and what the user made of them. */
+export function collectArtifacts(messages: ChatMessage[], edits?: PageEdit[]): Artifact[] {
+  return groupPages(
+    // Every message has its place in the order; only answers have pages.
+    messages.map((message) => ({
+      id: message.id,
+      texts:
+        message.role === 'assistant'
+          ? answerBlocks(message).flatMap((b) => (b.kind === 'text' ? [b.text] : []))
+          : [],
+    })),
+    edits,
+  );
 }
 
 /** The page a code block shows: which artifact, and the place of its version. */
@@ -47,6 +31,13 @@ export function locateArtifact(
     if (version !== -1) return { artifact, version };
   }
   return null;
+}
+
+/** The newest version the user made of this one, or the place of the version itself. */
+export function newestEdit({ versions }: Artifact, version: number): number {
+  const { messageId } = versions[version]!;
+  const at = versions.findLastIndex((v) => v.editId !== undefined && v.messageId === messageId);
+  return Math.max(at, version);
 }
 
 /** Where a page may load scripts, styles and fonts from. The system prompt names the same hosts. */

@@ -47,7 +47,14 @@ function Fence({
   const cards = useContext(ArtifactCardsContext);
   const found = cards?.locate(code);
   if (cards && found) {
-    return <ArtifactCard {...found} writing={cards.isWriting(code)} onShow={cards.show} />;
+    return (
+      <ArtifactCard
+        {...found}
+        writing={cards.isWriting(code)}
+        isUnsaved={cards.isUnsaved}
+        onShow={cards.show}
+      />
+    );
   }
   return (
     <CodeBlock language={language} code={code}>
