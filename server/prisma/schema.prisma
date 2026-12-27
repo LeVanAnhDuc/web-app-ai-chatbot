@@ -71,6 +71,7 @@ model Conversation {
 
   messages   Message[]
   pluginsOff ConversationPluginOff[]
+  attachments    Attachment[]
 
   @@index([userId, projectId, lastMessageAt(sort: Desc), id(sort: Desc)])
   // For the cascade, which looks conversations up by project alone.
@@ -88,11 +89,19 @@ enum AttachmentKind {
 }
 
 // A file the user uploaded for a message (ADR-0027). Without a message it was not sent yet.
+enum FileAuthor {
+  user
+  ai
+}
+
 model Attachment {
   id             String         @id @db.Uuid
   userId         String         @db.Uuid
   user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Set once it was sent or the AI made it; until then it can be dropped.
   conversationId String?        @db.Uuid
+  conversation   Conversation?  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  // None for a file the AI made.
   messageId      String?
   message        Message?       @relation(fields: [conversationId, messageId], references: [conversationId, id], onDelete: Cascade)
   name           String         @db.VarChar(200)
@@ -107,8 +116,16 @@ model Attachment {
   // Files only: what the AI is given; `cut` when the file has more.
   text           String?
   cut            Boolean        @default(false)
+  // Changed Word and Excel files (ADR-0033): each version is a row of its own that
+  // belongs to the first one and nothing else.
+  rootId         String?        @db.Uuid
+  root           Attachment?    @relation("versions", fields: [rootId], references: [id], onDelete: Cascade)
+  versions       Attachment[]   @relation("versions")
+  version        Int            @default(1)
+  author         FileAuthor     @default(user)
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
 
+  @@unique([rootId, version])
   @@index([userId, messageId])
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([conversationId, messageId])

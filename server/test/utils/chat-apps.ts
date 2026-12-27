@@ -116,6 +116,7 @@ export async function startChatWithApps() {
     prisma,
     fake,
     userId,
+    cookie,
     otherCookie,
     conv: '',
     pluginId: '',

@@ -1,0 +1,80 @@
+.word-editor .ProseMirror {
+  box-sizing: border-box;
+  max-width: 860px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  font-size: 16px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  outline: none;
+}
+.word-editor .ProseMirror:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+.word-editor :is(p, h1, h2, h3, h4, h5, h6) {
+  min-height: 1.6em;
+  margin: 0 0 6px;
+}
+.word-editor :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.word-editor h1 {
+  font-size: 24px;
+}
+.word-editor h2 {
+  font-size: 20px;
+}
+.word-editor h3 {
+  font-size: 18px;
+}
+.word-editor [data-label] {
+  position: relative;
+  margin-left: calc((var(--depth) + 1) * 32px);
+}
+.word-editor [data-label]::before {
+  position: absolute;
+  right: calc(100% + 8px);
+  content: attr(data-label);
+  white-space: nowrap;
+}
+.word-editor table {
+  width: 100%;
+  margin: 8px 0 14px;
+  border-collapse: collapse;
+}
+.word-editor td {
+  min-width: 48px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  vertical-align: top;
+}
+/* The lower part of a cell that is joined with the one above it. */
+.word-editor td[data-joined] {
+  border-top-style: dashed;
+}
+.word-editor td > :last-child {
+  margin-bottom: 0;
+}
+.word-editor [data-object] {
+  margin: 0 2px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-muted-foreground);
+  font-size: 13px;
+  font-weight: 400;
+  font-style: normal;
+}
+.word-editor .ProseMirror-selectednode {
+  outline: 2px solid var(--color-ring);
+}
+.word-editor .ProseMirror-separator {
+  display: inline !important;
+  width: 0 !important;
+  height: 0 !important;
+}

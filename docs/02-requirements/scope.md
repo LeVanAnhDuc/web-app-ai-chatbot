@@ -1,7 +1,7 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…48 xong; FR-27, 29 đang
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…51 xong; FR-27, 29 đang
 > **Cập nhật:** 2026-12-27 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
@@ -80,3 +80,6 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-46 | Xoá file đã gửi, có hỏi lại | US-10 | xong |
 | FR-47 | Gửi file Word (.docx) và Excel (.xlsx) kèm câu hỏi, dùng với mọi model | US-02 | xong |
 | FR-48 | Xem file Word và Excel ngay trong app | US-10 | xong |
+| FR-49 | Nhờ AI sửa hoặc tạo file Word, Excel trong cuộc chat | US-11 | xong |
+| FR-50 | Tự sửa file Word, Excel ngay trong app | US-11 | xong |
+| FR-51 | Xem, tải và dùng lại các phiên bản của file | US-11 | xong |

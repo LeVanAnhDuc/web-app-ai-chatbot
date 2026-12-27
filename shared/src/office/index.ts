@@ -2,3 +2,7 @@
 export * from './excel';
 export * from './package';
 export * from './word';
+export * from './word-write';
+export * from './word-edit';
+export * from './excel-edit';
+export { shiftSpan } from './formula';

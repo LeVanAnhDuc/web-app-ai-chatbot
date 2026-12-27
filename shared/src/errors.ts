@@ -25,6 +25,7 @@ export const ERROR_CODES = [
   'PLUGIN_TOOLS_LIMIT',
   'APPROVAL_GONE',
   'ANSWER_HAS_WRITES',
+  'FILE_CHANGED',
   'INTERNAL',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

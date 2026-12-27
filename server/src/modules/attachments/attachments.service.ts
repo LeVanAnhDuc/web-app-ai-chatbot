@@ -8,14 +8,27 @@ import {
 import type {
   AttachmentInfo,
   FileFormat,
+  FileVersion,
+  FileVersions,
   StoredFilePage,
   UserMetadata,
 } from '@ai-chatbot/shared';
-import { ApiException } from '../../common/exceptions/api-exception.js';
-import { cut } from '../../common/text/storable.js';
+import type { OfficeFormat } from '@ai-chatbot/shared/office';
+import {
+  ApiException,
+  notFound,
+} from '../../common/exceptions/api-exception.js';
+import { cut, storable } from '../../common/text/storable.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
 import { decodeCursor, encodeCursor } from '../conversations/cursor.js';
-import { MEDIA_TYPES, readUpload, refused } from './read-upload.js';
+import type { WrittenFile } from './file-jobs.js';
+import {
+  MEDIA_TYPES,
+  readUpload,
+  refused,
+  textColumns,
+} from './read-upload.js';
 
 const NAME_MAX = 200;
 /** An upload that no message took by then is dropped. */
@@ -70,11 +83,70 @@ export const filesOf = (message: UIMessage): AttachmentInfo[] =>
     ? ((message.metadata as UserMetadata | undefined)?.attachments ?? [])
     : [];
 
+/** Uploaded, but in no message yet. Not a later version, which belongs to its file. */
+const UNSENT = { conversationId: null, rootId: null };
+/** Files in a conversation: sent ones and those the AI made there. */
+const IN_CHAT = { conversationId: { not: null }, rootId: null };
+const NEWEST = { orderBy: { version: 'desc' as const }, take: 1 };
+
+/** A Word or Excel file of a conversation, as it is now. */
+export interface OfficeFile {
+  id: string;
+  name: string;
+  format: OfficeFormat;
+  newest: { id: string; version: number };
+}
+
+const newName = (name: string) =>
+  // One line, and no more than a name.
+  cut(name.replace(/\p{Cc}+/gu, ' ').trim(), NAME_MAX) || 'file';
+
 /** A file in the messages for a model, before it becomes text (`fileText`). */
 export interface FilePart {
   type: 'data-file';
-  data: { name: string; text: string };
+  data: {
+    name: string;
+    text: string;
+    /** The AI made it in this chat. */
+    made?: true;
+    /** Who made the newest version, when there is more than one. */
+    changed?: { by: 'user' | 'ai'; version: number };
+  };
 }
+
+const VERSION = {
+  id: true,
+  version: true,
+  author: true,
+  size: true,
+  createdAt: true,
+} as const;
+
+const toVersion = (row: {
+  id: string;
+  version: number;
+  author: 'user' | 'ai';
+  size: number;
+  createdAt: Date;
+}): FileVersion => ({
+  id: row.id,
+  version: row.version,
+  author: row.author,
+  size: row.size,
+  createdAt: row.createdAt.toISOString(),
+});
+
+const fileColumns = (
+  bytes: Uint8Array,
+  { text, cut: isCut }: { text: string; cut: boolean },
+) => ({
+  kind: 'file' as const,
+  size: bytes.length,
+  content: new Uint8Array(bytes),
+  ...textColumns(storable(text).trim(), isCut),
+});
+
+type OwnColumns = 'id' | 'userId' | 'stored';
 
 /** The files of messages. Every method that starts from a request takes `userId`. */
 @Injectable()
@@ -89,19 +161,37 @@ export class AttachmentsService {
     signal?: AbortSignal,
   ): Promise<AttachmentInfo> {
     const read = await readUpload(bytes, signal);
-    const stored =
-      (read.mediaType ? bytes.length : 0) +
-      (read.kind === 'file' ? Buffer.byteLength(read.text) : 0);
+    const row = await this.store(userId, () => ({
+      name: newName(name),
+      size: bytes.length,
+      ...read,
+      ...(read.mediaType && { content: new Uint8Array(bytes) }),
+    }));
+    return toInfo(row);
+  }
+
+  /** Stores a file unless the account has no room. `columns` runs once nobody else can write. */
+  private async store(
+    userId: string,
+    columns: (
+      tx: Prisma.TransactionClient,
+    ) =>
+      | Promise<Omit<Prisma.AttachmentUncheckedCreateInput, OwnColumns>>
+      | Omit<Prisma.AttachmentUncheckedCreateInput, OwnColumns>,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       // One at a time per account: uploads that run together count each other.
       await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR NO KEY UPDATE`;
       await tx.attachment.deleteMany({
         where: {
           userId,
-          messageId: null,
+          ...UNSENT,
           createdAt: { lt: new Date(Date.now() - UNSENT_MS) },
         },
       });
+      const data = await columns(tx);
+      const stored =
+        (data.content?.byteLength ?? 0) + Buffer.byteLength(data.text ?? '');
       const { _sum } = await tx.attachment.aggregate({
         where: { userId },
         _sum: { stored: true },
@@ -109,21 +199,141 @@ export class AttachmentsService {
       if ((_sum.stored ?? 0) + stored > ATTACHMENTS_BYTES_PER_USER) {
         throw refused('STORAGE_FULL');
       }
-      const row = await tx.attachment.create({
-        data: {
-          id: randomUUID(),
-          userId,
-          // One line, and no more than a name.
-          name: cut(name.replace(/\p{Cc}+/gu, ' ').trim(), NAME_MAX) || 'file',
-          size: bytes.length,
-          stored,
-          ...read,
-          ...(read.mediaType && { content: new Uint8Array(bytes) }),
-        },
-        select: ATTACHMENT_INFO.select,
+      return tx.attachment.create({
+        data: { ...data, id: randomUUID(), userId, stored },
+        select: { ...ATTACHMENT_INFO.select, ...VERSION },
       });
-      return toInfo(row);
     });
+  }
+
+  /** The versions of a file of the user, by the id of any of them. */
+  async versions(userId: string, id: string): Promise<FileVersions | null> {
+    const row = await this.prisma.attachment.findFirst({
+      where: { id, userId },
+      select: { id: true, rootId: true, name: true, mediaType: true },
+    });
+    const format = FORMATS.get(row?.mediaType ?? '');
+    if (!row || !format) return null;
+    const root = row.rootId ?? row.id;
+    const rows = await this.prisma.attachment.findMany({
+      where: { userId, OR: [{ id: root }, { rootId: root }] },
+      orderBy: { version: 'asc' },
+      select: VERSION,
+    });
+    return { name: row.name, format, items: rows.map(toVersion) };
+  }
+
+  /** What the user made of the version `baseId` in the app, as the next one. */
+  async saveEdited(
+    userId: string,
+    baseId: string,
+    bytes: Buffer,
+    signal?: AbortSignal,
+  ): Promise<FileVersion> {
+    const base = await this.prisma.attachment.findFirst({
+      where: { id: baseId, userId },
+      select: { mediaType: true },
+    });
+    const format = FORMATS.get(base?.mediaType ?? '');
+    if (format !== 'docx' && format !== 'xlsx') throw notFound();
+    const read = await readUpload(bytes, signal);
+    if (read.kind !== 'file' || read.mediaType !== MEDIA_TYPES[format]) {
+      throw refused('OFFICE_UNREADABLE');
+    }
+    return this.addVersion(userId, baseId, 'user', bytes, read);
+  }
+
+  /** 409 when `baseId` is not the newest version any more: nobody's work gets lost. */
+  async addVersion(
+    userId: string,
+    baseId: string,
+    author: 'user' | 'ai',
+    bytes: Uint8Array,
+    read: { text: string; cut: boolean },
+  ): Promise<FileVersion> {
+    const row = await this.store(userId, async (tx) => {
+      const base = await tx.attachment.findFirst({
+        where: { id: baseId, userId },
+        select: { id: true, rootId: true },
+      });
+      const root =
+        base &&
+        (await tx.attachment.findFirst({
+          where: { id: base.rootId ?? base.id, ...IN_CHAT },
+          select: {
+            id: true,
+            name: true,
+            mediaType: true,
+            version: true,
+            versions: { ...NEWEST, select: { id: true, version: true } },
+          },
+        }));
+      if (!root) throw notFound();
+      const newest = root.versions[0] ?? root;
+      if (newest.id !== baseId) {
+        throw new ApiException(409, { code: 'FILE_CHANGED' });
+      }
+      return {
+        rootId: root.id,
+        version: newest.version + 1,
+        author,
+        name: root.name,
+        mediaType: root.mediaType,
+        ...fileColumns(bytes, read),
+      };
+    });
+    return toVersion(row);
+  }
+
+  /** A file the AI made in a conversation; the caller has proven whose that is. */
+  async addMade(
+    userId: string,
+    conversationId: string,
+    name: string,
+    format: OfficeFormat,
+    file: WrittenFile,
+  ): Promise<AttachmentInfo> {
+    const row = await this.store(userId, () => ({
+      conversationId,
+      author: 'ai',
+      name: `${newName(name.replace(/\.(docx?|xlsx?)$/i, '')).slice(0, NAME_MAX - 5)}.${format}`,
+      mediaType: MEDIA_TYPES[format],
+      ...fileColumns(file.bytes, file),
+    }));
+    return toInfo(row);
+  }
+
+  /**
+   * The Word and Excel files of a conversation of the user, newest first, and those of
+   * `ids` that are about to be sent.
+   */
+  async officeFiles(
+    userId: string,
+    conversationId: string,
+    ids: string[] = [],
+  ): Promise<OfficeFile[]> {
+    const rows = await this.prisma.attachment.findMany({
+      where: {
+        userId,
+        rootId: null,
+        mediaType: { in: [MEDIA_TYPES.docx, MEDIA_TYPES.xlsx] },
+        OR: [{ conversationId }, { id: { in: ids }, ...UNSENT }],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        name: true,
+        mediaType: true,
+        version: true,
+        versions: { ...NEWEST, select: { id: true, version: true } },
+      },
+    });
+    return rows.map(({ id, name, mediaType, version, versions }) => ({
+      id,
+      name,
+      format: FORMATS.get(mediaType!) as OfficeFormat,
+      newest: versions[0] ?? { id, version },
+    }));
   }
 
   /** The original of a file of the user, when it was kept. */
@@ -149,7 +359,7 @@ export class AttachmentsService {
     return row && (row.text ?? '');
   }
 
-  /** The sent files of the user, newest first. */
+  /** The files in the conversations of the user, newest first. */
   async list(
     userId: string,
     { cursor, limit }: { cursor?: string; limit: number },
@@ -159,7 +369,7 @@ export class AttachmentsService {
       this.prisma.attachment.findMany({
         where: {
           userId,
-          messageId: { not: null },
+          ...IN_CHAT,
           ...(after && {
             OR: [
               { createdAt: { lt: after.lastMessageAt } },
@@ -173,9 +383,7 @@ export class AttachmentsService {
           ...ATTACHMENT_INFO.select,
           createdAt: true,
           messageId: true,
-          message: {
-            select: { conversation: { select: { id: true, title: true } } },
-          },
+          conversation: { select: { id: true, title: true } },
         },
       }),
       this.prisma.attachment.aggregate({
@@ -189,8 +397,8 @@ export class AttachmentsService {
       items: page.map((row) => ({
         ...toInfo(row),
         createdAt: row.createdAt.toISOString(),
-        messageId: row.messageId!,
-        conversation: row.message!.conversation,
+        messageId: row.messageId,
+        conversation: row.conversation!,
       })),
       nextCursor:
         rows.length > limit && last
@@ -200,10 +408,10 @@ export class AttachmentsService {
     };
   }
 
-  /** Deletes a sent file for good: its message stays, without it. */
+  /** Deletes a file for good, with its versions: its message stays, without it. */
   async removeSent(userId: string, id: string): Promise<boolean> {
     const { count } = await this.prisma.attachment.deleteMany({
-      where: { id, userId, messageId: { not: null } },
+      where: { id, userId, ...IN_CHAT },
     });
     return count > 0;
   }
@@ -211,7 +419,7 @@ export class AttachmentsService {
   /** Drops an upload that was not sent; one in a message goes with the message. */
   async removeUnsent(userId: string, id: string): Promise<void> {
     await this.prisma.attachment.deleteMany({
-      where: { id, userId, messageId: null },
+      where: { id, userId, ...UNSENT },
     });
   }
 
@@ -231,10 +439,7 @@ export class AttachmentsService {
       where: {
         id: { in: ids },
         userId,
-        OR: [
-          { messageId: null },
-          { conversationId, messageId: { in: messages } },
-        ],
+        OR: [UNSENT, { conversationId, messageId: { in: messages } }],
       },
       select: { kind: true },
     });
@@ -259,29 +464,58 @@ export class AttachmentsService {
     return (last?.attachments.length ?? 0) > 0;
   }
 
-  /** The messages with the text of their files, in front of what the user wrote. */
-  async withTexts(messages: UIMessage[]): Promise<UIMessage[]> {
+  /**
+   * The messages with the text of their files as they are now, in front of what the user
+   * wrote. Files the AI made in the conversation stand in the last question.
+   */
+  async withTexts(
+    messages: UIMessage[],
+    conversationId: string,
+  ): Promise<UIMessage[]> {
+    const made = await this.prisma.attachment.findMany({
+      where: { conversationId, messageId: null, rootId: null },
+      orderBy: { createdAt: 'desc' },
+      take: FILES_MAX,
+      select: { id: true, name: true },
+    });
     const ids = messages
       .flatMap(filesOf)
       .filter((file) => file.kind === 'file')
       .map((file) => file.id)
+      .concat(made.map((file) => file.id).reverse())
       .slice(-FILES_MAX);
     if (ids.length === 0) return messages;
+    const select = { text: true, cut: true, version: true, author: true };
     const rows = await this.prisma.attachment.findMany({
       where: { id: { in: ids } },
-      select: { id: true, text: true, cut: true },
+      select: { id: true, ...select, versions: { ...NEWEST, select } },
     });
-    const byId = new Map(rows.map((row) => [row.id, row]));
+    const byId = new Map(
+      rows.map(({ id, versions, ...first }) => [id, versions[0] ?? first]),
+    );
+    const partOf = ({ id, name }: { id: string; name: string }): FilePart => {
+      const row = byId.get(id);
+      const text = row?.cut
+        ? `${row.text}\n[cut: the file is longer]`
+        : (row?.text ?? FILE_LEFT_OUT);
+      const changed = row &&
+        row.version > 1 && { by: row.author, version: row.version };
+      return {
+        type: 'data-file',
+        data: { name, text, ...(changed && { changed }) },
+      };
+    };
+    const question = messages.findLast((m) => m.role === 'user');
     return messages.map((message) => {
       const files = filesOf(message)
         .filter((file) => file.kind === 'file')
-        .map(({ id, name }): FilePart => {
-          const row = byId.get(id);
-          const text = row?.cut
-            ? `${row.text}\n[cut: the file is longer]`
-            : (row?.text ?? FILE_LEFT_OUT);
-          return { type: 'data-file', data: { name, text } };
-        });
+        .map(partOf);
+      if (message === question) {
+        for (const file of made) {
+          const part = partOf(file);
+          files.unshift({ ...part, data: { ...part.data, made: true } });
+        }
+      }
       return files.length > 0
         ? { ...message, parts: [...files, ...message.parts] }
         : message;

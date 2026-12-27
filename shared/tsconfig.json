@@ -9,7 +9,7 @@
     "skipLibCheck": true,
     "declaration": true,
     "noEmit": true,
-    "lib": ["ES2022"]
+    "lib": ["ES2023"]
   },
   "include": ["src"]
 }

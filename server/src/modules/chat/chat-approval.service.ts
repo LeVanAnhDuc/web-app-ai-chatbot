@@ -93,6 +93,7 @@ export class ChatApprovalService {
     );
 
     const web = await this.chat.webFor(userId, conversationId);
+    const office = await this.chat.office.forTurn(userId, conversationId);
 
     const release = this.lock(conversationId);
     try {
@@ -105,6 +106,7 @@ export class ChatApprovalService {
         sent: false,
         apps,
         web,
+        office,
       });
       const claimed = await this.conversations.claimWaiting(
         conversationId,

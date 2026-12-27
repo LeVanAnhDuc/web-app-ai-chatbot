@@ -242,3 +242,24 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 - Hết 200 MB → tải lên bị từ chối kèm lý do; xoá bớt file rồi gửi tiếp.
 
 **Chức năng liên quan:** FR-44 · FR-45 · FR-46
+
+---
+
+## US-11 · Sửa file Word, Excel cùng AI
+
+**Bối cảnh:** Người dùng có một hợp đồng hoặc bảng tính, muốn AI sửa giúp rồi tự chỉnh nốt mà không phải mở Word, Excel.
+
+**Các bước:**
+1. Gửi file kèm yêu cầu, ví dụ "thêm một dòng cho cà phê"; hoặc nhờ AI tạo file mới.
+2. Bấm thẻ file dưới câu trả lời để xem bản AI vừa sửa.
+3. Bấm "Sửa", chỉnh chữ hoặc ô, bấm "Lưu" để thành bản mới.
+4. Tải về, hoặc nhờ AI sửa tiếp từ bản vừa lưu.
+
+**Kết quả mong đợi:** Có file dùng được trong Word, Excel, và mọi bản trước vẫn còn.
+
+**Điều gì có thể sai:**
+- AI sửa sai → chọn bản cũ, "Dùng lại bản này".
+- Bản mới sẽ thiếu ghi chú, dấu theo dõi chỉnh sửa → app hỏi trước khi lưu.
+- AI lưu bản mới trong lúc đang sửa tay → không ghi đè, tải được bản của mình về.
+
+**Chức năng liên quan:** FR-49 · FR-50 · FR-51

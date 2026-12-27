@@ -73,6 +73,13 @@ describe('FileList', () => {
     expect(within(list).getAllByText(/2 KB · 24\/12\/2026/)).toHaveLength(2);
   });
 
+  it('links a file the AI made, which no message sent, to its chat', async () => {
+    stored = [file('a', { messageId: null })];
+    setup();
+    const list = await screen.findByRole('list', { name: t.title });
+    expect(within(list).getByRole('link')).toHaveAttribute('href', '/c/c1');
+  });
+
   it('opens a file and gives the focus back', async () => {
     const user = setup();
     const open = await screen.findByRole('button', { name: 'Xem a.txt' });

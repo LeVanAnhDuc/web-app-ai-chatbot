@@ -837,7 +837,11 @@ export class ConversationsService {
         ...(msg.attachments?.length
           ? {
               attachments: {
-                connect: msg.attachments.map((id) => ({ id, messageId: null })),
+                connect: msg.attachments.map((id) => ({
+                  id,
+                  conversationId: null,
+                  rootId: null,
+                })),
               },
             }
           : {}),
