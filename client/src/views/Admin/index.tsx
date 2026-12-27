@@ -43,7 +43,7 @@ export function AdminView() {
       <div
         className={cn(
           'mx-auto max-w-[1280px] px-4 pt-5 min-[700px]:px-6 min-[700px]:pt-7',
-          fill ? `flex h-full flex-col pb-3 ${SHORT.page}` : 'pb-12',
+          fill ? `flex h-full flex-col pb-3 ${SHORT.page}` : 'pb-6',
         )}
       >
         <h1 className={cn('mb-5 text-lg font-semibold', fill && SHORT.title)}>{t(label)}</h1>

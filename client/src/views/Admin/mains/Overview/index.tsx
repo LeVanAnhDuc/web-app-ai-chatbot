@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import type { AdminStats } from '@ai-chatbot/shared';
 import { LoadState } from '@/components/LoadState';
-import { providerColor } from '@/components/ProviderDot';
+import { modelColors } from '@/components/ProviderDot';
 import { UsageChart } from '@/components/UsageChart';
 import { useFormats } from '@/hooks/useFormats';
 import { isAccessLost, useAdminStats } from '@/hooks/useAdmin';
@@ -39,6 +39,7 @@ function Stats({ stats }: { stats: AdminStats }) {
   const today = history.days.at(-1)!;
   const turnsText = (turns: number) => t('turns', { count: formatCount(turns) });
 
+  const colorOf = modelColors(history.models);
   const byModel = history.models
     .map((model) => {
       const own = history.days.flatMap((d) => d.models.filter((m) => m.modelId === model.modelId));
@@ -93,7 +94,7 @@ function Stats({ stats }: { stats: AdminStats }) {
             value: m.tokens,
             text: formatCount(m.tokens),
             note: turnsText(m.turns),
-            color: providerColor(m.provider),
+            color: colorOf(m.modelId),
           }))}
         />
         <DayBars
