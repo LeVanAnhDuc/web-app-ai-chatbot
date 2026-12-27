@@ -196,8 +196,13 @@ Placement: opens **directly below** its ⋯ trigger, left edge aligned with the 
 ### Account menu
 The sidebar footer is one 52px row (avatar with two initials, email, up-down chevron) that opens a menu upward over its own width: email in `--text-xs` muted, "Cài đặt", divider, "Đăng xuất". Failure to log out shows a destructive-tint note above the row.
 
+### Console (admin and settings)
+- Own shell: a 240px sidebar in `--color-background` with "Về trang chat" (arrow left) first, the area's name in `--text-lg` 600, its sections as 44px sidebar rows with an icon, the account menu at the bottom. Below 1024px the sidebar is a drawer; the top bar has the menu button, `Quản trị / Tổng quan` and the way back at the right.
+- Content: h1 is the section. Admin max 1280px, settings 1120px; two columns from 1100px.
+- **Overview:** four tiles (label `--text-xs` muted, number `--text-xl` 600, one muted line), then cards: the usage chart, bars by model in the provider colours, columns of active users a day, the five accounts that used most. Bars 6px, full radius; columns 4px rounded at the top. One hue where there is one series.
+
 ### Settings
-Column max 760px. Tabs 44px tall with a 2px primary underline on the active one. Lists are rows split by borders, with icon buttons at the right. Forms open in a dialog (max 560px) that a click outside does not close.
+Lists are rows split by borders, with icon buttons at the right. Forms open in a dialog (max 560px) that a click outside does not close.
 
 ### Switch
 36×20 track, full radius, 16px white thumb, inside a 44×44 hit area. Off: `--color-input-border`; on: `--color-primary`. The label sits at the left of its row and names the switch.

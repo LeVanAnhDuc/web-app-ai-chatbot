@@ -8,8 +8,16 @@ import {
 } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import type { AdminUserDetail, UserRole } from '@ai-chatbot/shared';
-import { accountKey, adminKey, limitsKey, providersKey, usersKey } from '@/constants/queryKeys';
 import {
+  accountKey,
+  adminKey,
+  limitsKey,
+  providersKey,
+  statsKey,
+  usersKey,
+} from '@/constants/queryKeys';
+import {
+  getAdminStats,
   getAdminLimits,
   getAdminUser,
   getAdminUsers,
@@ -36,6 +44,17 @@ export function isAccessLost(error: unknown): boolean {
 export function limitErrorKey(error: unknown): `errors.${string}` {
   const field = error instanceof ApiError && Object.values(error.body?.fields ?? {})[0];
   return field ? errorKey(field) : apiErrorKey(error);
+}
+
+export function useAdminStats() {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: statsKey,
+    queryFn: getAdminStats,
+    enabled: !isSigningOut(qc),
+    // Every answer changes these numbers.
+    refetchOnMount: 'always',
+  });
 }
 
 export function useProviderQuotas() {

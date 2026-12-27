@@ -51,6 +51,23 @@ export interface ProviderQuota {
   metrics: QuotaMetric[];
 }
 
+/** Accounts named by the overview of the admin area. */
+export const TOP_USERS = 5;
+
+/** The whole app in the days of the history: numbers only, never what was written. */
+export interface AdminStats {
+  /** Of all accounts together. */
+  history: UsageHistory;
+  /** Accounts that asked something, by day of the history. */
+  activeUsers: number[];
+  /** `joined`: in the days of the history. */
+  users: { total: number; joined: number };
+  /** Attached files of every account. */
+  files: { count: number; bytes: number };
+  /** Most tokens in the days of the history first. */
+  topUsers: { id: string; email: string; tokens: number; turns: number }[];
+}
+
 export interface ModelLimitRow {
   modelId: string;
   label: string;

@@ -76,7 +76,7 @@ describe('UserView', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('binh@example.com');
     // The day in the browser's time zone.
     expect(screen.getByText('Tham gia 02/12/2026')).toBeInTheDocument();
-    expect(screen.getByText(t.roleUser)).toBeInTheDocument();
+    expect(screen.getAllByText(t.roleUser)).toHaveLength(2); // the way back, and the role
     expect(screen.getByRole('meter', { name: 'Flash' })).toBeInTheDocument();
     expect(screen.getByRole('slider', { name: messages.usage.chartLabel })).toBeInTheDocument();
     expect(apiFetch).toHaveBeenCalledWith('/admin/users/u1');

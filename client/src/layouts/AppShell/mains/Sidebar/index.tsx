@@ -4,12 +4,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRef, useState } from 'react';
 import type { PublicUser } from '@ai-chatbot/shared';
+import { AccountMenu } from '@/components/AccountMenu';
 import { BrandMark } from '@/components/BrandMark';
 import { startNewChatOnClick } from '@/hooks/useNewChat';
 import { useOpenProject } from '@/hooks/useOpenProject';
 import { opensElsewhere } from '@/libs/opensElsewhere';
 import { cn } from '@/libs/utils';
-import { AccountMenu } from '../../components/AccountMenu';
 import { ConversationList } from '../../components/ConversationList';
 import { SearchDialog } from '../SearchDialog';
 

@@ -5,15 +5,9 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { UsageDay, UsageHistory } from '@ai-chatbot/shared';
 import { providerColor } from '@/components/ProviderDot';
 import { formatCount } from '@/libs/formatCount';
-import { formatTime } from '@/libs/formatTime';
+import { formatTime, shortDay } from '@/libs/formatTime';
 import { cn } from '@/libs/utils';
 import { ModelDot } from '@/components/ModelDot';
-
-/** "2026-12-24" -> "24/12". From the text: a Date would shift the UTC day in some time zones. */
-function shortDay(day: string): string {
-  const [, month, date] = day.split('-');
-  return `${date}/${month}`;
-}
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 const tokensOf = (day: UsageDay) => sum(day.models.map((m) => m.tokens));

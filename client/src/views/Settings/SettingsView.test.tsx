@@ -18,10 +18,12 @@ vi.mock('@/libs/api', async (orig) => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
+  usePathname: () => '/settings',
   useSearchParams: () => new URLSearchParams(params.value),
 }));
 
 import { ApiError } from '@/libs/api';
+import { ConsoleShell } from '@/layouts/ConsoleShell';
 import { SettingsView } from './index';
 
 const t = messages.settings;
@@ -60,7 +62,9 @@ function setup() {
   const page = () => (
     <NextIntlClientProvider locale="vi" messages={messages}>
       <QueryClientProvider client={qc}>
-        <SettingsView />
+        <ConsoleShell area="settings" user={{ id: '1', email: 'a@b.co', role: 'user' }}>
+          <SettingsView />
+        </ConsoleShell>
       </QueryClientProvider>
     </NextIntlClientProvider>
   );
@@ -75,21 +79,21 @@ const writes = () => apiFetch.mock.calls.filter(([, init]) => init?.method);
 describe('SettingsView tabs', () => {
   it('starts on the instructions; ?tab=skills opens the skills', async () => {
     const { unmount } = setup();
-    expect(screen.getByRole('tab', { name: t.tabInstructions })).toHaveAttribute(
-      'aria-selected',
-      'true',
+    expect(screen.getByRole('link', { name: t.tabInstructions })).toHaveAttribute(
+      'aria-current',
+      'page',
     );
     await box();
     unmount();
     params.value = 'tab=skills';
     setup();
-    expect(screen.getByRole('tab', { name: t.tabSkills })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('link', { name: t.tabSkills })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByText('/dich')).toBeInTheDocument();
   });
 
   it('puts the chosen tab in the URL', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('tab', { name: t.tabSkills }));
+    await user.click(screen.getByRole('link', { name: t.tabSkills }));
     expect(window.location.search).toBe('?tab=skills');
   });
 });
@@ -97,15 +101,15 @@ describe('SettingsView tabs', () => {
 describe('the usage tab', () => {
   it('is opened by ?tab=usage and put in the URL when chosen', async () => {
     const { user, unmount } = setup();
-    await user.click(screen.getByRole('tab', { name: messages.usage.title }));
+    await user.click(screen.getByRole('link', { name: messages.usage.title }));
     expect(window.location.search).toBe('?tab=usage');
     unmount();
     params.value = 'tab=usage';
     apiFetch.mockRejectedValue(new ApiError(0, null));
     setup();
-    expect(screen.getByRole('tab', { name: messages.usage.title })).toHaveAttribute(
-      'aria-selected',
-      'true',
+    expect(screen.getByRole('link', { name: messages.usage.title })).toHaveAttribute(
+      'aria-current',
+      'page',
     );
     expect(await screen.findByText(messages.usage.loadTodayFailed)).toBeInTheDocument();
   });

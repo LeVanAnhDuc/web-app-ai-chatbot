@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { USAGE_DAYS } from '@ai-chatbot/shared';
+import { TOP_USERS, USAGE_DAYS } from '@ai-chatbot/shared';
 import type {
+  AdminStats,
   AdminUserDetail,
   ModelLimitRow,
   UsageDay,
@@ -83,6 +84,50 @@ function inOrder(changes: LimitChange[]): LimitChange[] {
   return changes.toSorted((a, b) => (a.modelId < b.modelId ? -1 : 1));
 }
 
+/** The USAGE_DAYS UTC days that end with the one of `now`, oldest first. */
+const historyDays = (now: Date): string[] =>
+  Array.from({ length: USAGE_DAYS }, (_, i) =>
+    utcDay(new Date(now.getTime() - (USAGE_DAYS - 1 - i) * DAY_MS)),
+  );
+
+const historyRange = (now: Date) => ({
+  gte: new Date(historyDays(now)[0]!),
+  lte: new Date(utcDay(now)),
+});
+
+/** One row for each day and model that was used, by model id. */
+function toHistory(
+  rows: {
+    day: Date;
+    modelId: string;
+    inputTokens: bigint;
+    outputTokens: bigint;
+    turns: number;
+  }[],
+  now: Date,
+): UsageHistory {
+  const days = historyDays(now);
+  const byDay = new Map<string, UsageDay['models']>(
+    days.map((day) => [day, []]),
+  );
+  for (const row of rows) {
+    byDay.get(utcDay(row.day))!.push({
+      modelId: row.modelId,
+      tokens: Number(row.inputTokens + row.outputTokens),
+      turns: row.turns,
+    });
+  }
+  const used = new Set(rows.map((r) => r.modelId));
+  const modelIds = new Set([
+    ...MODEL_IDS.filter((id) => used.has(id)),
+    ...used,
+  ]);
+  return {
+    days: days.map((day) => ({ day, models: byDay.get(day)! })),
+    models: [...modelIds].map(labelled),
+  };
+}
+
 /** Counts per day, never per call (ADR-0012). */
 @Injectable()
 export class UsageService {
@@ -129,34 +174,67 @@ export class UsageService {
    * the models used in them: those of the config in its order, then the others.
    */
   async history(userId: string, now: Date): Promise<UsageHistory> {
-    const days = Array.from({ length: USAGE_DAYS }, (_, i) =>
-      utcDay(new Date(now.getTime() - (USAGE_DAYS - 1 - i) * DAY_MS)),
-    );
     const rows = await this.prisma.usageDaily.findMany({
-      where: {
-        userId,
-        day: { gte: new Date(days[0]!), lte: new Date(utcDay(now)) },
-      },
+      where: { userId, day: historyRange(now) },
       orderBy: { modelId: 'asc' },
     });
-    const byDay = new Map<string, UsageDay['models']>(
-      days.map((day) => [day, []]),
-    );
-    for (const row of rows) {
-      byDay.get(utcDay(row.day))!.push({
-        modelId: row.modelId,
-        tokens: Number(row.inputTokens + row.outputTokens),
-        turns: row.turns,
-      });
-    }
-    const used = new Set(rows.map((r) => r.modelId));
-    const modelIds = new Set([
-      ...MODEL_IDS.filter((id) => used.has(id)),
-      ...used,
+    return toHistory(rows, now);
+  }
+
+  /** Every account together, for admins. */
+  async stats(now: Date): Promise<AdminStats> {
+    const day = historyRange(now);
+    const [byModel, active, total, joined, files, top] = await Promise.all([
+      this.prisma.usageDaily.groupBy({
+        by: ['day', 'modelId'],
+        where: { day },
+        _sum: { inputTokens: true, outputTokens: true, turns: true },
+        orderBy: { modelId: 'asc' },
+      }),
+      this.prisma.$queryRaw<{ day: string; users: number }[]>`
+        SELECT day::text AS day, count(DISTINCT "userId")::int AS users
+        FROM "UsageDaily"
+        WHERE day >= ${utcDay(day.gte)}::date AND day <= ${utcDay(day.lte)}::date
+        GROUP BY day`,
+      this.prisma.user.count(),
+      this.prisma.user.count({ where: { createdAt: { gte: day.gte } } }),
+      this.prisma.attachment.aggregate({
+        _count: true,
+        _sum: { stored: true },
+      }),
+      this.prisma.$queryRaw<
+        { id: string; email: string; tokens: bigint; turns: number }[]
+      >`
+        SELECT u.id, u.email, t.tokens, t.turns
+        FROM (
+          SELECT "userId",
+                 sum("inputTokens" + "outputTokens")::bigint AS tokens,
+                 sum(turns)::int AS turns
+          FROM "UsageDaily"
+          WHERE day >= ${utcDay(day.gte)}::date AND day <= ${utcDay(day.lte)}::date
+          GROUP BY "userId"
+          ORDER BY tokens DESC, "userId"
+          LIMIT ${TOP_USERS}
+        ) t JOIN "User" u ON u.id = t."userId"
+        ORDER BY t.tokens DESC, u.id`,
     ]);
+    const history = toHistory(
+      byModel.map(({ day, modelId, _sum }) => ({
+        day,
+        modelId,
+        inputTokens: _sum.inputTokens ?? 0n,
+        outputTokens: _sum.outputTokens ?? 0n,
+        turns: _sum.turns ?? 0,
+      })),
+      now,
+    );
+    const usersOf = new Map(active.map((row) => [row.day, row.users]));
     return {
-      days: days.map((day) => ({ day, models: byDay.get(day)! })),
-      models: [...modelIds].map(labelled),
+      history,
+      activeUsers: history.days.map((d) => usersOf.get(d.day) ?? 0),
+      users: { total, joined },
+      files: { count: files._count, bytes: files._sum.stored ?? 0 },
+      topUsers: top.map((row) => ({ ...row, tokens: Number(row.tokens) })),
     };
   }
 

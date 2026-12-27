@@ -78,7 +78,7 @@ API key của nhà cung cấp chỉ nằm ở `server/`. Trình duyệt không b
 | --- | --- | --- |
 | `app/` | Route: `(auth)/` đăng nhập, đăng ký · `(app)/` khung app cần đăng nhập · `(app)/admin` quản trị | mọi tầng dưới |
 | `views/` | Một thư mục mỗi màn hình (mức dùng của mình nằm trong `Settings`) | `layouts` trở xuống, **không** view khác |
-| `layouts/` | `AppShell` (sidebar, tìm kiếm), `AuthShell`, `SessionGate` | `components` trở xuống |
+| `layouts/` | `SignedIn` (dữ liệu đã tải), `AppShell` (sidebar chat, tìm kiếm), `ConsoleShell` (quản trị, cài đặt), `AuthShell`, `SessionGate` | `components` trở xuống |
 | `components/` | Dùng chung; `Chat/` là màn chat cho ba nơi, `ui/` là shadcn | `contexts` trở xuống |
 | `contexts/`, `hooks/` | React Query và trạng thái dùng chung | `requests` trở xuống |
 | `requests/` | Gọi server, một file mỗi tính năng; `server.ts` cho server component | `libs`, `constants` |
