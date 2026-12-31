@@ -8,7 +8,7 @@ import type {
   UsageHistory,
   UsageToday,
 } from '@ai-chatbot/shared';
-import { ModelCatalog } from '../ai/model-catalog.service.js';
+import { ModelSwitchesService } from '../ai/model-switches.service.js';
 import { MODELS } from '../ai/models.config.js';
 import {
   ApiException,
@@ -135,7 +135,7 @@ export class UsageService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly catalog: ModelCatalog,
+    private readonly models: ModelSwitchesService,
   ) {}
 
   /**
@@ -143,7 +143,8 @@ export class UsageService {
    * are not available any more.
    */
   async today(userId: string, now: Date): Promise<UsageToday> {
-    const [limits, rows] = await Promise.all([
+    const [available, limits, rows] = await Promise.all([
+      this.models.available(),
       this.limitsFor(userId),
       this.prisma.usageDaily.findMany({
         where: { userId, day: new Date(utcDay(now)) },
@@ -152,7 +153,7 @@ export class UsageService {
     ]);
     const byModel = new Map(rows.map((r) => [r.modelId, r]));
     const modelIds = new Set([
-      ...this.catalog.available().map((m) => m.id),
+      ...available.map((m) => m.id),
       ...byModel.keys(),
     ]);
     return {

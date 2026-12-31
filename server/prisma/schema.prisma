@@ -238,6 +238,12 @@ model ModelLimit {
   dailyTokens Int
 }
 
+// A model an admin switched off for everyone. No row means it is on.
+model DisabledModel {
+  modelId   String   @id
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
 // One user's own limit. No row means the default applies.
 model UserModelLimit {
   userId      String @db.Uuid

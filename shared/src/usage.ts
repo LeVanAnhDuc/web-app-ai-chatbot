@@ -75,6 +75,16 @@ export interface ModelLimitRow {
   dailyTokens: number | null;
 }
 
+/** A model as an admin switches it on and off for everyone (FR-49). */
+export interface ModelSwitch {
+  modelId: string;
+  label: string;
+  provider: ProviderId;
+  enabled: boolean;
+  /** Without the key of its provider nobody can use it, whatever `enabled` says. */
+  hasKey: boolean;
+}
+
 export interface AdminUserRow {
   id: string;
   email: string;

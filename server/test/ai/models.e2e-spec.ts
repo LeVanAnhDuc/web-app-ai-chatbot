@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../../src/infrastructure/database/prisma.service.js';
+import { MODELS } from '../../src/modules/ai/models.config.js';
 import { createTestApp } from '../utils/test-app.js';
 import { resetDb } from '../utils/db.js';
 
@@ -76,6 +77,7 @@ describe.skipIf(!hasDb)('GET /api/models (e2e)', () => {
       .get('/api/models')
       .set('Cookie', cookie)
       .expect(200);
-    expect(res.body).toEqual({ models: [] });
+    expect(res.body.models).toEqual([]);
+    expect(res.body.off).toHaveLength(MODELS.length);
   });
 });

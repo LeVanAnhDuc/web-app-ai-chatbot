@@ -6,12 +6,18 @@ import type { ModelInfo, ProviderId } from '@ai-chatbot/shared';
 import { ENV } from '../../config/env.token.js';
 import type { Env } from '../../config/env.js';
 import { createGroq, createVaaya } from './compatible-providers.js';
-import { MODELS } from './models.config.js';
+import { MODELS, toInfo } from './models.config.js';
 import type { ModelConfig } from './models.config.js';
 import { createWorkersAi } from './workers-ai.js';
 
+export interface ResolvedModel {
+  config: ModelConfig;
+  model: LanguageModel;
+}
+
 type Factory = (providerModelId: string) => LanguageModel;
 
+/** The models whose provider key is set. Who picks one for a turn asks ModelSwitchesService. */
 @Injectable()
 export class ModelCatalog {
   private readonly factories: Partial<Record<ProviderId, Factory>> = {};
@@ -41,22 +47,11 @@ export class ModelCatalog {
 
   /** Models whose provider key is set, in config order. No provider ids or limits. */
   available(): ModelInfo[] {
-    return MODELS.filter((m) => this.factories[m.provider]).map(
-      ({ id, provider, label, descriptionKey, chatOnly, images }) => ({
-        id,
-        provider,
-        label,
-        descriptionKey,
-        ...(chatOnly && { chatOnly }),
-        ...(images && { images }),
-      }),
-    );
+    return MODELS.filter((m) => this.factories[m.provider]).map(toInfo);
   }
 
   /** null when the model is unknown or its provider key is not set. */
-  resolve(
-    modelId: string,
-  ): { config: ModelConfig; model: LanguageModel } | null {
+  resolve(modelId: string): ResolvedModel | null {
     const config = MODELS.find((m) => m.id === modelId);
     const factory = config && this.factories[config.provider];
     if (!config || !factory) return null;

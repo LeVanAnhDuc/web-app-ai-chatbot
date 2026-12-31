@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AiModule } from '../ai/ai.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { QuotaModule } from '../quota/quota.module.js';
 import { UsageModule } from '../usage/usage.module.js';
@@ -8,7 +9,7 @@ import { AdminController } from './admin.controller.js';
 import { AdminGuard } from './admin.guard.js';
 
 @Module({
-  imports: [AuthModule, QuotaModule, UsageModule, UsersModule],
+  imports: [AiModule, AuthModule, QuotaModule, UsageModule, UsersModule],
   controllers: [AdminController],
   providers: [AdminGuard, AdminUsersService],
 })

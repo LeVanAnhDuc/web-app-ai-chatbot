@@ -12,7 +12,7 @@ import type {
   ProjectRef,
   ProjectSummary,
 } from '@ai-chatbot/shared';
-import { ModelCatalog } from '../ai/model-catalog.service.js';
+import { ModelSwitchesService } from '../ai/model-switches.service.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/database/prisma.service.js';
@@ -109,7 +109,7 @@ export interface ProjectPrompt {
 export class ProjectsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly catalog: ModelCatalog,
+    private readonly models: ModelSwitchesService,
   ) {}
 
   /** One page, newest update first; the counts come with the same queries. */
@@ -198,7 +198,7 @@ export class ProjectsService {
     const { name, defaultModelId } = changes;
     if (
       typeof defaultModelId === 'string' &&
-      !this.catalog.resolve(defaultModelId)
+      !(await this.models.resolve(defaultModelId))
     ) {
       throw new ApiException(400, {
         code: 'VALIDATION_FAILED',
