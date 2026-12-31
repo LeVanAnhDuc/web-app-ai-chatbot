@@ -1,8 +1,8 @@
 # Danh mục chức năng
 
 > **Trả lời:** Hệ thống có những chức năng nào, mỗi cái đang ở trạng thái gì?
-> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…48 xong; FR-27, 29 đang
-> **Cập nhật:** 2026-12-27 · commit —
+> **Trạng thái:** 🟡 một phần — FR-01…26, 28, 30…49 xong; FR-27, 29 đang
+> **Cập nhật:** 2026-12-31 · commit —
 > **Cập nhật khi:** brainstorm ra chức năng mới (cấp FR mới) · một FR chuyển trạng thái
 
 <!-- CÁCH ĐIỀN
@@ -27,6 +27,8 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 Ứng dụng (`docs/specs/plugins/design.md`), ba phần: **1 · chợ + công cụ đọc** (FR-26, 28, 31) → **2 · đăng nhập + duyệt** (FR-27, 29) → **3 · skill + địa chỉ riêng** (FR-30, 32).
 
 Đợt 3: FR-33 (`docs/specs/artifacts/`) → FR-34 (`model-fallback/`) → FR-35 (`web-search/`) → FR-36, 37 (`attachments/`).
+
+Ngoài đợt: FR-49 (`docs/specs/model-switches/`).
 
 Đợt 4, chín phần: FR-38, 39 (`docs/specs/console/`) → chế độ tối → Anh/Việt → artifact theo thiết bị và sửa code → file của tôi → đọc Word, Excel → sửa Word, Excel → giọng nói → chia sẻ.
 
@@ -80,3 +82,4 @@ Mức dùng và quản trị (`docs/specs/usage/design.md`): FR-21…25.
 | FR-46 | Xoá file đã gửi, có hỏi lại | US-10 | xong |
 | FR-47 | Gửi file Word (.docx) và Excel (.xlsx) kèm câu hỏi, dùng với mọi model | US-02 | xong |
 | FR-48 | Xem file Word và Excel ngay trong app | US-10 | xong |
+| FR-49 | Admin bật tắt từng model cho mọi tài khoản | US-07 | xong |

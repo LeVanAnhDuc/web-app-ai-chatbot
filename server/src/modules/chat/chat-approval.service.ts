@@ -80,7 +80,7 @@ export class ChatApprovalService {
     }
     const seen = await this.waitingAnswer(body);
     const { modelId } = seen;
-    const { config, model } = this.chat.resolveModel(modelId, 'modelId');
+    const { config, model } = await this.chat.resolveModel(modelId, 'modelId');
     await this.usage.assertWithinQuota(userId, [modelId], startedAt);
     const apps = await this.pluginTools.forTurn(
       userId,

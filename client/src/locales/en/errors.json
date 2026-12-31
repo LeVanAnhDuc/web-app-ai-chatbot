@@ -24,6 +24,7 @@
   "CONVERSATION_CHANGED": "This chat has changed elsewhere. Try again to see the latest version.",
   "COMPARE_PENDING": "This chat is waiting for you to choose an answer.",
   "QUOTA_EXCEEDED": "You've used up today's limit for {model}",
+  "LAST_MODEL": "At least one model has to stay on.",
   "OWN_ROLE": "You can't change your own role.",
   "PLUGIN_UNREACHABLE": "Couldn't connect to the app. Check the address if you added it yourself, or try again in a few minutes.",
   "PLUGIN_NOT_MCP": "Couldn't read any tools from this address. Get the MCP address (Streamable HTTP) from the app's documentation.",

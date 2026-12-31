@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 import type { ProjectDetail } from '@ai-chatbot/shared';
 import { ModelPicker } from '@/components/ModelPicker';
 import { Button } from '@/components/ui/button';
-import { apiErrorKey } from '@/libs/errorMessage';
+import { ApiError } from '@/libs/api';
+import { apiErrorKey, errorKey } from '@/libs/errorMessage';
 import { useModels } from '@/hooks/useModels';
 import { useProjectActions } from '@/hooks/useProjects';
 import { Card } from '../../components/Card';
@@ -23,7 +24,10 @@ export function DefaultModelCard({ project }: { project: ProjectDetail }) {
     try {
       await save(project.id, { defaultModelId: id });
     } catch (err) {
-      toast.error(tAll(apiErrorKey(err)));
+      const refused = err instanceof ApiError && err.body?.fields?.defaultModelId;
+      toast.error(tAll(refused ? errorKey(refused) : apiErrorKey(err)));
+      // It was switched off since the list was read (FR-49).
+      if (refused) retry();
     }
   }
 

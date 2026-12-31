@@ -2,6 +2,7 @@
 export const adminKey = ['admin'] as const;
 export const statsKey = [...adminKey, 'stats'] as const;
 export const providersKey = [...adminKey, 'providers'] as const;
+export const modelSwitchesKey = [...adminKey, 'models'] as const;
 export const limitsKey = [...adminKey, 'limits'] as const;
 export const usersKey = [...adminKey, 'users'] as const;
 /** An id may come from the URL in capitals. */

@@ -124,7 +124,7 @@ export function ChatView({
   const format = useFormatter();
   const qc = useQueryClient();
   const topBarSlot = useContext(TopBarSlotContext);
-  const { models, status: modelsStatus, retry: retryModels } = useModels();
+  const { models, named, status: modelsStatus, retry: retryModels } = useModels();
   const usage = useUsageToday().data?.models;
   const [globalModel, selectGlobalModel] = useSelectedModel(models);
   // A pick inside a project is for this chat only and leaves the remembered choice alone.
@@ -272,6 +272,8 @@ export function ChatView({
         const asked = live.askedModelId;
         const usedUp = usedUpModelIds(e, [asked]);
         setFailedModelId(usedUp[0] ?? asked);
+        // An admin switched it off (FR-49): the picker must not offer it again.
+        if (chatErrorCode(e) === 'MODEL_UNAVAILABLE') retryModels();
         // The model is flagged so the picker can warn about it for a minute (FR-05).
         if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(asked);
         if (live.edit) {
@@ -820,9 +822,7 @@ export function ChatView({
   }
 
   function toastUsedUp(modelIds: string[]) {
-    const labels = modelIds.map(
-      (modelId) => models.find((m) => m.id === modelId)?.label ?? modelId,
-    );
+    const labels = modelIds.map((modelId) => named.find((m) => m.id === modelId)?.label ?? modelId);
     toast.error(tErrors('QUOTA_EXCEEDED', { model: format.list(labels) }), {
       description: t('quotaResets', { time: quotaResetTime() }),
     });
@@ -1059,7 +1059,7 @@ export function ChatView({
   const gone = reloadFailed ? reloadFailure.gone : !targetGone && chatErrorStatus(error) === 404;
   if (gone || goneElsewhere) return <ConversationGone />;
 
-  const failedModel = models.find((m) => m.id === (failedModelId ?? selected?.id));
+  const failedModel = named.find((m) => m.id === (failedModelId ?? selected?.id));
   const failure =
     error && !reloading && !cannotUse && !notSent && !requests.settling
       ? {
@@ -1156,9 +1156,9 @@ export function ChatView({
               id={id}
               messages={all}
               older={olderPages}
-              models={models}
+              models={named}
               selected={selected}
-              asked={models.find((m) => m.id === askedModelId) ?? selected}
+              asked={named.find((m) => m.id === askedModelId) ?? selected}
               // Still busy with the last request: what is stored is being read.
               status={requests.settling ? 'submitted' : status}
               stopped={stopped}

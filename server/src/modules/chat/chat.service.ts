@@ -13,7 +13,7 @@ import { AttachmentsService } from '../attachments/attachments.service.js';
 import type { FilePart } from '../attachments/attachments.service.js';
 import { REFERENCE_CHARS_DEFAULT } from '../ai/models.config.js';
 import type { ModelConfig } from '../ai/models.config.js';
-import { ModelCatalog } from '../ai/model-catalog.service.js';
+import { ModelSwitchesService } from '../ai/model-switches.service.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import { isUuid } from '../../common/validation/uuid.js';
 import { PageEditsService } from '../conversations/page-edits.service.js';
@@ -101,7 +101,7 @@ export class ChatService {
   private readonly lock = new ConversationLock();
 
   constructor(
-    private readonly catalog: ModelCatalog,
+    private readonly models: ModelSwitchesService,
     private readonly conversations: ConversationsService,
     private readonly pageEdits: PageEditsService,
     private readonly users: UsersService,
@@ -138,7 +138,7 @@ export class ChatService {
   ): Promise<void> {
     const startedAt = new Date();
     const { modelId } = body;
-    const { config, model } = this.resolveModel(modelId, 'modelId');
+    const { config, model } = await this.resolveModel(modelId, 'modelId');
     // Before anything is stored, edited or deleted (invariant 24).
     await this.usage.assertWithinQuota(userId, [modelId], startedAt);
     const hasImage = await this.checkFiles(userId, body, [config]);
@@ -241,14 +241,10 @@ export class ChatService {
     needs: { tools: boolean; images: boolean },
     now: Date,
   ) {
-    const able = this.catalog.available().flatMap(({ id }) => {
-      const found = this.catalog.resolve(id);
-      if (!found) return [];
-      const { chatOnly, images } = found.config;
-      return (needs.tools && chatOnly) || (needs.images && !images)
-        ? []
-        : [found];
-    });
+    const able = (await this.models.resolveAll()).filter(
+      ({ config: { chatOnly, images } }) =>
+        !(needs.tools && chatOnly) && !(needs.images && !images),
+    );
     const usedUp = await this.usage.usedUp(
       userId,
       able.map((m) => m.config.id),
@@ -263,8 +259,8 @@ export class ChatService {
   }
 
   /** The model behind an id, or 400 on the request `field` that named it. */
-  resolveModel(modelId: string, field: 'modelId' | 'modelIds') {
-    const resolved = this.catalog.resolve(modelId);
+  async resolveModel(modelId: string, field: 'modelId' | 'modelIds') {
+    const resolved = await this.models.resolve(modelId);
     if (!resolved) {
       throw new ApiException(400, {
         code: 'VALIDATION_FAILED',

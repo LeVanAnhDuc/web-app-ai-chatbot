@@ -22,12 +22,18 @@ function writeStored(id: string): void {
   }
 }
 
-export function useModels(): {
+interface Loaded {
+  /** Those a turn may use. */
   models: ModelInfo[];
+  /** These and all others of the app: only to name the answers they gave. */
+  named: ModelInfo[];
+}
+
+export function useModels(): Loaded & {
   status: 'loading' | 'ready' | 'error';
   retry: () => void;
 } {
-  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [loaded, setLoaded] = useState<Loaded>({ models: [], named: [] });
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
 
@@ -36,7 +42,7 @@ export function useModels(): {
     getModels()
       .then((res) => {
         if (cancelled) return;
-        setModels(res.models);
+        setLoaded({ models: res.models, named: [...res.models, ...res.off] });
         setStatus('ready');
       })
       .catch(() => {
@@ -52,7 +58,7 @@ export function useModels(): {
     setAttempt((n) => n + 1);
   }, []);
 
-  return { models, status, retry };
+  return { ...loaded, status, retry };
 }
 
 /**

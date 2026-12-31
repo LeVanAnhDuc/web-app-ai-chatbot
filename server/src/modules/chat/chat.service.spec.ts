@@ -1,6 +1,6 @@
 import type { Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
-import type { ModelCatalog } from '../ai/model-catalog.service.js';
+import type { ModelSwitchesService } from '../ai/model-switches.service.js';
 import { ApiException } from '../../common/exceptions/api-exception.js';
 import type { PageEditsService } from '../conversations/page-edits.service.js';
 import type { ConversationsService } from '../conversations/conversations.service.js';
@@ -18,9 +18,9 @@ import type { ChatRequestDto } from './dto/chat-request.dto.js';
 import { ChatService } from './chat.service.js';
 
 function serviceWhereSaveFails(code: string): ChatService {
-  const catalog = {
-    resolve: () => ({ model: {}, config: { contextChars: 1000 } }),
-  } as unknown as ModelCatalog;
+  const models = {
+    resolve: async () => ({ model: {}, config: { contextChars: 1000 } }),
+  } as unknown as ModelSwitchesService;
   const conversations = {
     webSearchOf: vi.fn().mockResolvedValue(false),
     findOwned: vi.fn().mockResolvedValue({ id: 'c' }),
@@ -31,7 +31,7 @@ function serviceWhereSaveFails(code: string): ChatService {
       .mockRejectedValue(Object.assign(new Error('db'), { code })),
   } as unknown as ConversationsService;
   return new ChatService(
-    catalog,
+    models,
     conversations,
     {} as PageEditsService,
     {} as UsersService,

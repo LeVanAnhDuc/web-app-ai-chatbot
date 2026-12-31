@@ -10,6 +10,7 @@ import {
   MessageSquareText,
   Palette,
   SlashSquare,
+  ToggleRight,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -43,6 +44,7 @@ const AREAS = {
     sections: [
       { tab: 'overview', label: 'admin.tabOverview', Icon: ChartColumn },
       { tab: 'providers', label: 'admin.tabProviders', Icon: Boxes },
+      { tab: 'models', label: 'admin.tabModels', Icon: ToggleRight },
       { tab: 'limits', label: 'admin.tabLimits', Icon: Gauge },
       { tab: 'users', label: 'admin.tabUsers', Icon: Users },
     ],

@@ -2,7 +2,7 @@
 
 > **Trả lời:** Người dùng đi qua những luồng nào từ đầu đến cuối?
 > **Trạng thái:** 🟢 đủ cho bản đầu
-> **Cập nhật:** 2026-12-26 · commit —
+> **Cập nhật:** 2026-12-31 · commit —
 > **Cập nhật khi:** có luồng người dùng mới · một luồng cũ đổi bản chất
 
 <!-- CÁCH ĐIỀN
@@ -158,13 +158,16 @@ KHÔNG chứa: chi tiết bố cục UI, danh mục chức năng (-> 02-requirem
 
 **Các bước:**
 1. Mở Quản trị từ menu tài khoản, xem tổng quan 30 ngày rồi xem key còn bao nhiêu ở từng nhà cung cấp.
-2. Đặt trần mặc định cho từng model.
-3. Tìm một tài khoản, xem mức dùng, đặt trần riêng hoặc cấp quyền admin.
+2. Tắt model không muốn ai dùng nữa, bật lại khi cần.
+3. Đặt trần mặc định cho từng model.
+4. Tìm một tài khoản, xem mức dùng, đặt trần riêng hoặc cấp quyền admin.
 
 **Kết quả mong đợi:** Trần mới có hiệu lực từ lượt hỏi kế tiếp; mỗi con số ghi rõ từ đâu và lúc nào.
 
 **Điều gì có thể sai:**
 - Một nhà cung cấp không trả lời → chỉ thẻ của nó báo lỗi.
+- Muốn tắt model cuối cùng còn dùng được → không được, phải bật một model khác trước.
+- Người dùng đang mở sẵn trang chat với model vừa bị tắt → gửi thì được báo chọn model khác, chữ đã gõ không mất.
 - Bị gỡ quyền khi đang mở trang → thao tác kế tiếp bị từ chối.
 - Muốn gỡ quyền của chính mình → không được, phải nhờ admin khác.
 

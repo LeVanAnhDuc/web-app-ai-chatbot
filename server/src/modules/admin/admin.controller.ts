@@ -13,10 +13,12 @@ import type {
   AdminUserDetail,
   AdminUserPage,
   ModelLimitRow,
+  ModelSwitch,
   ProviderQuota,
   PublicUser,
 } from '@ai-chatbot/shared';
 import { USER_PAGE_SIZES } from '@ai-chatbot/shared';
+import { ModelSwitchesService } from '../ai/model-switches.service.js';
 import { AccessGuard } from '../auth/access.guard.js';
 import { CurrentUserId } from '../auth/current-user.decorator.js';
 import { ProviderQuotaService } from '../quota/provider-quota.service.js';
@@ -24,12 +26,14 @@ import { UsageService } from '../usage/usage.service.js';
 import { AdminUsersService } from './admin-users.service.js';
 import { AdminGuard } from './admin.guard.js';
 import { LimitsDto, ProviderLimitDto } from './dto/limits.dto.js';
+import { ModelSwitchDto } from './dto/models.dto.js';
 import { RoleDto, UsersQueryDto } from './dto/users.dto.js';
 
 @Controller('admin')
 @UseGuards(AccessGuard, AdminGuard)
 export class AdminController {
   constructor(
+    private readonly models: ModelSwitchesService,
     private readonly quotas: ProviderQuotaService,
     private readonly usage: UsageService,
     private readonly users: AdminUsersService,
@@ -55,6 +59,20 @@ export class AdminController {
       requestsPerDay,
       tokensPerDay,
     });
+  }
+
+  @Get('models')
+  async listModels(): Promise<{ models: ModelSwitch[] }> {
+    return { models: await this.models.switches() };
+  }
+
+  @Put('models/:modelId')
+  @HttpCode(204)
+  switchModel(
+    @Param('modelId') modelId: string,
+    @Body() { enabled }: ModelSwitchDto,
+  ): Promise<void> {
+    return this.models.set(modelId, enabled);
   }
 
   @Get('limits')

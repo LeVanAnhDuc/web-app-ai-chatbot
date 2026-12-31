@@ -320,6 +320,16 @@ describe.skipIf(!hasDb)('POST /chat/approvals (e2e)', () => {
       await expectUntouched(row);
     });
 
+    it('when an admin switched the model off, until it is on again', async () => {
+      const { row } = await waiting([['c1', 'save']]);
+      await chat.prisma.disabledModel.create({ data: { modelId: MODEL } });
+      const res = await chat.approve(row, { c1: true }).expect(400);
+      expect(res.body.fields).toEqual({ modelId: 'MODEL_UNAVAILABLE' });
+      await expectUntouched(row);
+      await chat.prisma.disabledModel.deleteMany();
+      await chat.approve(row, { c1: true }).expect(200);
+    });
+
     it('when the decisions do not name every call once', async () => {
       const { row } = await waiting([
         ['c1', 'save'],

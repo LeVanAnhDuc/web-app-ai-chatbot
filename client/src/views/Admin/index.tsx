@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { cn } from '@/libs/utils';
 import { LimitsForm } from './mains/LimitsForm';
+import { ModelSwitches } from './mains/ModelSwitches';
 import { Overview } from './mains/Overview';
 import { ProviderCards } from './mains/ProviderCards';
 import { UsersTable } from './mains/UsersTable';
@@ -13,6 +14,7 @@ import { UsersTable } from './mains/UsersTable';
 const SECTIONS = [
   { id: 'overview', label: 'tabOverview', Panel: Overview },
   { id: 'providers', label: 'tabProviders', Panel: ProviderCards },
+  { id: 'models', label: 'tabModels', Panel: ModelSwitches },
   { id: 'limits', label: 'tabLimits', Panel: LimitsForm },
   { id: 'users', label: 'tabUsers', Panel: UsersTable },
 ] as const;
@@ -26,7 +28,7 @@ const SHORT = {
   title: '[@media(max-height:500px)]:sr-only',
 };
 
-/** `/admin`: the overview; `?tab=` the providers' quotas, the default limits, the accounts. */
+/** `/admin`: the overview; `?tab=` the providers' quotas, the models, the default limits, the accounts. */
 export function AdminView() {
   const t = useTranslations('admin');
   const param = useSearchParams().get('tab');

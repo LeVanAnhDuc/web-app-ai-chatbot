@@ -40,8 +40,8 @@ export class CompareService {
   ): Promise<void> {
     const startedAt = new Date();
     const [a, b] = body.modelIds;
-    const first = this.chat.resolveModel(a, 'modelIds');
-    const second = this.chat.resolveModel(b, 'modelIds');
+    const first = await this.chat.resolveModel(a, 'modelIds');
+    const second = await this.chat.resolveModel(b, 'modelIds');
     // The skills of apps come with the apps, and a comparison has none (design 6).
     if (body.skillId?.includes(':')) throw skillNotFound();
     await this.chat.checkFiles(userId, body, [first.config, second.config]);

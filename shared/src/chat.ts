@@ -15,6 +15,13 @@ export interface ModelInfo {
   images?: true;
 }
 
+export interface ModelList {
+  /** What a turn may use. */
+  models: ModelInfo[];
+  /** The others of the app: only to name the answers they gave. */
+  off: ModelInfo[];
+}
+
 export interface AssistantMetadata {
   modelId: string;
   /** `waiting`: a tool call of the answer waits for the user to allow it. */

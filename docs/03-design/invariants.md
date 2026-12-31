@@ -2,7 +2,7 @@
 
 > **Trả lời:** Sửa gì thì hệ thống sai **âm thầm** — test vẫn xanh mà kết quả vẫn sai?
 > **Trạng thái:** 🟡 mặc định đề xuất, chưa rà theo dự án
-> **Cập nhật:** 2026-12-26 · commit —
+> **Cập nhật:** 2026-12-31 · commit —
 > **Cập nhật khi:** phát hiện một bất biến mới — thường là ngay sau khi ai đó vừa phá nó
 
 <!-- CÁCH ĐIỀN
@@ -61,3 +61,4 @@ KHÔNG chứa: quy ước format/naming (-> lint config), kiến trúc (-> archi
 | 37 | `id` file do client gửi chỉ được dùng sau `assertUsable` (đúng chủ, và chưa gửi hoặc thuộc đúng tin đang gửi lại hay đang sửa); chữ của file vào ngữ cảnh luôn qua `fileText` (ADR-0027) | Đọc được file của người khác qua câu trả lời của AI, hoặc file chèn được mệnh lệnh; AI vẫn trả lời hợp lý nên không ai thấy lỗi |
 | 38 | Mọi nơi đọc trang của một cuộc chat dùng `groupPages` **kèm bản người dùng sửa** (`PageEdit`), và ngữ cảnh đi qua `withPageEdits` trước `buildContext` (ADR-0030) | AI viết tiếp từ bản cũ và xoá mất phần người dùng đã sửa; câu trả lời vẫn hợp lý nên không ai thấy lỗi |
 | 39 | Khung xem Word có `allow-same-origin` thì **không bao giờ** kèm `allow-scripts`, và giữ CSP `default-src 'none'` (ADR-0032) | File của người lạ chạy được script với phiên của người dùng; trang vẫn hiện y như cũ |
+| 40 | Chọn model cho một lượt (hoặc cho người dùng chọn) luôn qua `ModelSwitchesService`, không gọi thẳng `ModelCatalog` (ADR-0033) | Model admin đã tắt vẫn dùng được qua đường mới; câu trả lời vẫn đúng nên không ai thấy lỗi |

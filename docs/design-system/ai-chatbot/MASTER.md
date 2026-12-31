@@ -242,6 +242,8 @@ The sidebar footer is one 52px row (avatar with two initials, email, up-down che
 - Content: h1 is the section. Admin max 1280px, settings 1120px; two columns from 1100px.
 - **Overview:** four tiles (label `--text-xs` muted, number `--text-xl` 600, one muted line), then cards: the usage chart, bars by model in the colours of the chart, columns of active users a day, the five accounts that used most. Bars 6px, full radius; columns 4px rounded at the top. One hue where there is one series.
 
+- **Model:** a card of rows for each provider, two columns from 1100px. A row, 64px min: 10px provider dot, name 14/500 over its state in words (`--text-xs` muted), switch at the right. The switch is locked at 40% opacity when the provider has no key, and for the last model that can be used; the state says why.
+
 ### Choice cards
 A native radio in a card: 72px min, `--radius-md`, 1px border, label 14/500, hint `--text-xs` muted, icon at the right. Chosen: `--color-primary` border on `--color-primary-tint`. Three in a row from 560px. Takes effect at once.
 

@@ -24,6 +24,7 @@ chat, and conversation history — are done.
 - Long conversations open on the newest messages and load older ones as you scroll up; a link can open one at a given message.
 - Edit a sent message and ask again: everything after it is replaced by the new answer.
 - Daily token limits per model: everyone sees their own usage; admins set limits, manage roles and watch what is left of the provider keys.
+- Admins switch any model off for everyone, and back on, without a restart.
 - Admin overview: questions, tokens, active users and storage of the last 30 days as charts, in a layout of its own that settings share.
 - Light, dark or device colours, remembered by each browser.
 - Interface in Vietnamese or English, switchable in the settings and on the login page.

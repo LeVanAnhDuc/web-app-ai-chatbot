@@ -18,7 +18,12 @@ const SEES = model('sees', true);
 const BLIND = model('blind');
 let chosen: ModelInfo = SEES;
 vi.mock('@/hooks/useModels', () => ({
-  useModels: () => ({ models: [SEES, BLIND], status: 'ready', retry: vi.fn() }),
+  useModels: () => ({
+    models: [SEES, BLIND],
+    named: [SEES, BLIND],
+    status: 'ready',
+    retry: vi.fn(),
+  }),
   useSelectedModel: () => [chosen, vi.fn()],
 }));
 const shrinkImage = vi.hoisted(() => vi.fn());

@@ -45,6 +45,12 @@ describe('ErrorPanel', () => {
     },
   );
 
+  it('offers another model when this one was switched off', async () => {
+    const { onSwitchModel, user } = setup('MODEL_UNAVAILABLE');
+    await user.click(screen.getByRole('button', { name: messages.chat.switchModel }));
+    expect(onSwitchModel).toHaveBeenCalledTimes(1);
+  });
+
   it('does not offer a model switch for a non-provider error', () => {
     setup('NETWORK');
     expect(screen.getByRole('alert')).toHaveTextContent(messages.errors.NETWORK);

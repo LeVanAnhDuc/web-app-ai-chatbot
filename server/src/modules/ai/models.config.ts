@@ -13,6 +13,23 @@ export interface ModelConfig extends ModelInfo {
   referenceChars?: number;
 }
 
+/** What a client may know of a model: no provider ids or limits. */
+export const toInfo = ({
+  id,
+  provider,
+  label,
+  descriptionKey,
+  chatOnly,
+  images,
+}: ModelConfig): ModelInfo => ({
+  id,
+  provider,
+  label,
+  descriptionKey,
+  ...(chatOnly && { chatOnly }),
+  ...(images && { images }),
+});
+
 export const REFERENCE_CHARS_DEFAULT = 40_000;
 
 /** Groq allows 8,000 tokens a minute for each model, the answer included. */
