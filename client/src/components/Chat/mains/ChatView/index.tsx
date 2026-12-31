@@ -272,6 +272,8 @@ export function ChatView({
         const asked = live.askedModelId;
         const usedUp = usedUpModelIds(e, [asked]);
         setFailedModelId(usedUp[0] ?? asked);
+        // An admin switched it off (FR-49): the picker must not offer it again.
+        if (chatErrorCode(e) === 'MODEL_UNAVAILABLE') retryModels();
         // The model is flagged so the picker can warn about it for a minute (FR-05).
         if (chatErrorCode(e) === 'PROVIDER_RATE_LIMITED') markRateLimited(asked);
         if (live.edit) {

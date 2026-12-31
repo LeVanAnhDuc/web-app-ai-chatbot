@@ -164,6 +164,29 @@ async function turnOnCompare(u: U) {
   await u.click(await screen.findByRole('menuitem', { name: new RegExp(t.compare) }));
 }
 
+describe('ChatView: the model was switched off meanwhile (FR-49)', () => {
+  it('reads the models again and sends the same question with one that is left', async () => {
+    const gone = { code: 'VALIDATION_FAILED', fields: { modelId: 'MODEL_UNAVAILABLE' } };
+    answers = [() => json(gone, 400), () => answer('đáp mới')];
+    modelsState.retry.mockImplementation(() => {
+      modelsState.models = [B];
+    });
+    const u = setup();
+    await u.type(box(), 'hỏi gì{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent(messages.errors.MODEL_UNAVAILABLE);
+    expect(modelsState.retry).toHaveBeenCalledTimes(1);
+
+    await u.click(button(t.switchModel));
+    expect(screen.queryByRole('menuitemradio', { name: /Model A/ })).toBeNull();
+    // The only one left is already selected: choosing it still sends.
+    await choose(u, /Model B/);
+    expect(await screen.findByText('đáp mới')).toBeInTheDocument();
+    const [first, second] = bodies();
+    expect(second).toEqual({ ...first, modelId: B.id });
+    expect(screen.getAllByText('hỏi gì')).toHaveLength(1);
+  });
+});
+
 describe('ChatView: daily quota used up (FR-22)', () => {
   it('names the model and the reset time, then sends the same message with another model', async () => {
     answers = [() => refused(A.id), () => answer('đáp mới')];

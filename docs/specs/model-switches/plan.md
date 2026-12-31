@@ -30,9 +30,9 @@
 
 **Produces:** `ModelSwitch { modelId, label, provider, enabled, hasKey }`; `ModelList { models: ModelInfo[]; off: ModelInfo[] }`; error code `LAST_MODEL`; `ModelSwitchesService.available(): Promise<ModelInfo[]>`, `.resolve(id)` (as the catalog, async), `.list(): Promise<ModelList>`, `.switches(): Promise<ModelSwitch[]>`, `.set(id, enabled): Promise<void>`
 
-- [ ] Failing e2e tests: guards, list, off and on, unknown / keyless / bad body 400, last model 409, two at once
-- [ ] Migration, service, routes; tests pass
-- [ ] Commit
+- [x] Failing e2e tests: guards, list, off and on, unknown / keyless / bad body 400, last model 409, two at once
+- [x] Migration, service, routes; tests pass
+- [x] Commit
 
 ### Task 2: Every turn asks the switches
 
@@ -40,9 +40,9 @@
 
 **Consumes:** `available()`, `resolve(id)`
 
-- [ ] Failing e2e tests: chat and compare refused with nothing stored, no stand-in, approval left waiting, project default refused, usage hides it
-- [ ] Swap `ModelCatalog` for `ModelSwitchesService` there; tests pass
-- [ ] Commit
+- [x] Failing e2e tests: chat and compare refused with nothing stored, no stand-in, approval left waiting, project default refused, usage hides it
+- [x] Swap `ModelCatalog` for `ModelSwitchesService` there; tests pass
+- [x] Commit
 
 ### Task 3: Names of models that are off
 
@@ -50,18 +50,18 @@
 
 **Produces:** `useModels()` also returns `named: ModelInfo[]`: `models`, then `off`. For labels only.
 
-- [ ] Failing tests: hook, and an old answer of an off model shows its label
-- [ ] Implement; tests pass; commit
+- [x] Failing tests: hook, and an old answer of an off model shows its label
+- [x] Implement; tests pass; commit
 
 ### Task 4: The "Model" section
 
 **Files:** `client/src/views/Admin/mains/ModelSwitches/{index,ModelSwitches.test}.tsx`, `client/src/views/Admin/index.tsx`, `client/src/layouts/ConsoleShell/index.tsx`, `client/src/hooks/useAdmin.ts`, `client/src/requests/admin.ts`, `client/src/constants/queryKeys.ts`, `client/src/locales/{vi,en}/{admin,errors}.json`
 
-- [ ] Failing tests: groups and states, switching, failure keeps the switch and says so, last one locked, keyless locked, 404 shows "no longer an admin"
-- [ ] Implement as the approved mockup; tests pass; commit
+- [x] Failing tests: groups and states, switching, failure keeps the switch and says so, last one locked, keyless locked, 404 shows "no longer an admin"
+- [x] Implement as the approved mockup; tests pass; commit
 
 ### Task 5: Docs and the running app
 
-- [ ] ADR-0033, scope FR-49, US-07, glossary, architecture, invariant 40, MASTER, backlog, README
-- [ ] Look at 375 / 768 / 1024 / 1440, light and dark, keyboard
-- [ ] Lint, type-check, all tests; review of the branch
+- [x] ADR-0033, scope FR-49, US-07, glossary, architecture, invariant 40, MASTER, backlog, README
+- [x] Look at 375 / 768 / 1024 / 1440, light and dark, keyboard
+- [x] Lint, type-check, all tests; review of the branch
