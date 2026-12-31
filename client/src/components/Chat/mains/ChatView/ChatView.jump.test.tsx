@@ -15,7 +15,7 @@ const MODEL: ModelInfo = {
   descriptionKey: 'models.gemini-flash-lite.description',
 };
 vi.mock('@/hooks/useModels', () => ({
-  useModels: () => ({ models: [MODEL], status: 'ready', retry: vi.fn() }),
+  useModels: () => ({ models: [MODEL], named: [MODEL], status: 'ready', retry: vi.fn() }),
   useSelectedModel: () => [MODEL, vi.fn()],
 }));
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));

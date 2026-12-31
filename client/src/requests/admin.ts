@@ -3,6 +3,7 @@ import type {
   AdminUserDetail,
   AdminUserPage,
   ModelLimitRow,
+  ModelSwitch,
   ProviderQuota,
   UserRole,
 } from '@ai-chatbot/shared';
@@ -38,6 +39,12 @@ export const getProviderQuotas = (): Promise<ProviderQuota[]> =>
 
 export const putProviderLimit = (modelId: string, limit: KeyLimit) =>
   put(`/admin/provider-limits/${encodeURIComponent(modelId)}`, limit);
+
+export const getAdminModels = (): Promise<ModelSwitch[]> =>
+  apiFetch<{ models: ModelSwitch[] }>('/admin/models').then((res) => res.models);
+
+export const putModelSwitch = (modelId: string, enabled: boolean) =>
+  put(`/admin/models/${encodeURIComponent(modelId)}`, { enabled });
 
 export const getAdminLimits = () => apiFetch<AdminLimits>('/admin/limits');
 

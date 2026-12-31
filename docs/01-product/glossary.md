@@ -2,7 +2,7 @@
 
 > **Trả lời:** Khái niệm này gọi là gì trong code, và hiện ra sao trên UI?
 > **Trạng thái:** 🟡 một phần — có `User`, `Conversation`, `Message`, `Provider`, `Model` (phần 2), danh sách lịch sử chat (phần 3), tìm kiếm, chỉ dẫn riêng, skill, project, tài liệu và so sánh (đợt 2), mức dùng, trần, admin và hạn mức nhà cung cấp, ứng dụng (kết nối, quyền, duyệt, skill của gói, ứng dụng tự thêm)
-> **Cập nhật:** 2026-12-25 · commit —
+> **Cập nhật:** 2026-12-31 · commit —
 > **Cập nhật khi:** xuất hiện một khái niệm nghiệp vụ mới trong code hoặc UI
 
 <!-- CÁCH ĐIỀN
@@ -31,6 +31,7 @@ KHÔNG chứa: giải thích nghiệp vụ dài (-> overview.md).
 | Tài liệu | Chữ thuần thuộc một project, gửi toàn bộ cho AI ở mọi lượt trong project đó (ADR-0009) | `ProjectDocument` (bảng Prisma) · `ProjectDocumentInfo` (không có nội dung) | Tài liệu | — (chưa có bản EN) |
 | So sánh | Một câu hỏi được hai model trả lời cạnh nhau; người dùng chọn một câu, cuộc chat đi tiếp từ câu đó | `compare` · `Message.compareId` (chung cho hai câu), `Message.picked` (`null` = chưa chọn) · `CompareEvent` trong `@ai-chatbot/shared` · `CompareService` · `useCompare`, `ComparePair` | So sánh 2 model (nút "Chọn câu này") | — (chưa có bản EN) |
 | Mức dùng | Số token và lượt hỏi của một tài khoản theo từng model, theo ngày UTC | `UsageDaily` (bảng) · `UsageToday`, `UsageHistory` trong `@ai-chatbot/shared` · `/usage/*` | Mức dùng | — (chưa có bản EN) |
+| Model đã tắt | Model admin không cho ai dùng nữa; không có hàng là đang bật (ADR-0033) | `DisabledModel` (bảng) · `ModelSwitch` trong `@ai-chatbot/shared` · `ModelSwitchesService` | Đã tắt (Quản trị / Model) | Off |
 | Trần (hạn mức) | Số token tối đa một tài khoản được dùng mỗi ngày cho một model; không có hàng là không giới hạn | `ModelLimit.dailyTokens` · mã lỗi `QUOTA_EXCEEDED` | Trần (trang quản trị) · hạn mức (trong chat) | — (chưa có bản EN) |
 | Trần riêng | Trần của một tài khoản cho một model, thay trần mặc định | `UserModelLimit` | Trần riêng | — (chưa có bản EN) |
 | Admin | Tài khoản xem và đặt được trần, xem mức dùng của mọi người, cấp / gỡ quyền (ADR-0013) | `User.role` (`UserRole`: `user`, `admin`) · module `admin` · `/admin/*` | Admin (vai trò) · Quản trị (trang) | — (chưa có bản EN) |

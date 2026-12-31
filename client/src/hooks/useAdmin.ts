@@ -7,11 +7,12 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import type { AdminUserDetail, UserRole } from '@ai-chatbot/shared';
+import type { AdminUserDetail, ModelSwitch, UserRole } from '@ai-chatbot/shared';
 import {
   accountKey,
   adminKey,
   limitsKey,
+  modelSwitchesKey,
   providersKey,
   statsKey,
   usersKey,
@@ -19,10 +20,12 @@ import {
 import {
   getAdminStats,
   getAdminLimits,
+  getAdminModels,
   getAdminUser,
   getAdminUsers,
   getProviderQuotas,
   putAdminLimits,
+  putModelSwitch,
   putProviderLimit,
   putUserLimits,
   putUserRole,
@@ -66,6 +69,15 @@ export function useProviderQuotas() {
   });
 }
 
+export function useAdminModels() {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: modelSwitchesKey,
+    queryFn: getAdminModels,
+    enabled: !isSigningOut(qc),
+  });
+}
+
 export function useAdminLimits() {
   const qc = useQueryClient();
   return useQuery({
@@ -86,6 +98,28 @@ async function adminPut(qc: QueryClient, put: () => Promise<unknown>): Promise<v
     if (isAccessLost(err)) await qc.invalidateQueries({ queryKey: adminKey });
     throw err;
   }
+}
+
+/** Switches a model on or off for everyone. Throws `ApiError`, and then reads the list again. */
+export function useSwitchModel(): (modelId: string, enabled: boolean) => Promise<void> {
+  const qc = useQueryClient();
+  return useCallback(
+    async (modelId, enabled) => {
+      try {
+        await adminPut(qc, () => putModelSwitch(modelId, enabled));
+      } catch (err) {
+        // Another admin may have changed it.
+        void qc.invalidateQueries({ queryKey: modelSwitchesKey });
+        throw err;
+      }
+      // A list requested before the change must not land on top of it.
+      await qc.cancelQueries({ queryKey: modelSwitchesKey });
+      qc.setQueryData<ModelSwitch[]>(modelSwitchesKey, (old) =>
+        old?.map((m) => (m.modelId === modelId ? { ...m, enabled } : m)),
+      );
+    },
+    [qc],
+  );
 }
 
 /** Sets the limit of a provider's key for one model, then reads the numbers again. */

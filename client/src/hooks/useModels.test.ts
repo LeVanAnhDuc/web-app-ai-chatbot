@@ -28,17 +28,18 @@ afterEach(cleanup);
 
 describe('useModels', () => {
   it('loads once and becomes ready', async () => {
-    apiFetch.mockResolvedValue({ models: [A, B] });
+    apiFetch.mockResolvedValue({ models: [A], off: [B] });
     const { result } = renderHook(() => useModels());
     expect(result.current.status).toBe('loading');
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(result.current.models).toEqual([A, B]);
+    expect(result.current.models).toEqual([A]);
+    expect(result.current.named).toEqual([A, B]);
     expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(apiFetch).toHaveBeenCalledWith('/models');
   });
 
   it('reports error and retry reloads', async () => {
-    apiFetch.mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce({ models: [A] });
+    apiFetch.mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce({ models: [A], off: [] });
     const { result } = renderHook(() => useModels());
     await waitFor(() => expect(result.current.status).toBe('error'));
     act(() => result.current.retry());

@@ -17,7 +17,7 @@ const model = (id: string): ModelInfo => ({
 const MODELS = [model('m1'), model('m2')];
 let chosen = MODELS[0];
 vi.mock('@/hooks/useModels', () => ({
-  useModels: () => ({ models: MODELS, status: 'ready', retry: vi.fn() }),
+  useModels: () => ({ models: MODELS, named: MODELS, status: 'ready', retry: vi.fn() }),
   useSelectedModel: () => [chosen, vi.fn()],
 }));
 

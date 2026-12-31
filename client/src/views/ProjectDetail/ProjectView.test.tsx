@@ -51,7 +51,7 @@ beforeEach(() => {
   apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     if (init?.method) return onWrite(path, init);
     if (path.startsWith('/conversations')) return { items: [], nextCursor: null };
-    if (path === '/models') return { models: MODELS };
+    if (path === '/models') return { models: MODELS, off: [] };
     if (path === '/settings/instructions') return { instructions: account };
     if (path === '/skills') return { skills: [] };
     return { project };

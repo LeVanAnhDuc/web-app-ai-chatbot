@@ -19,7 +19,7 @@ const MODELS = [model('m1'), model('m2')];
 vi.mock('@/hooks/useModels', async () => {
   const { useState } = await import('react');
   return {
-    useModels: () => ({ models: MODELS, status: 'ready', retry: vi.fn() }),
+    useModels: () => ({ models: MODELS, named: MODELS, status: 'ready', retry: vi.fn() }),
     useSelectedModel: () => {
       const [id, setId] = useState('m1');
       return [MODELS.find((m) => m.id === id), setId];

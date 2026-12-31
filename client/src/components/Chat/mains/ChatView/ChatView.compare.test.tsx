@@ -28,7 +28,7 @@ const modelsState = vi.hoisted(() => ({
 vi.mock('@/hooks/useModels', async () => {
   const { useState } = await import('react');
   return {
-    useModels: () => modelsState,
+    useModels: () => ({ named: modelsState.models, ...modelsState }),
     useSelectedModel: (models: ModelInfo[]) => {
       const [id, setId] = useState<string | null>(null);
       return [models.find((m) => m.id === id) ?? models[0] ?? null, setId];

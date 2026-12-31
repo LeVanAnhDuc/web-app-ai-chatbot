@@ -31,6 +31,7 @@ export interface MessageListProps {
   /** Everything loaded, older pages included, oldest first. */
   messages: ChatMessage[];
   older: Pick<ReturnType<typeof useOlderMessages>, 'hasMore' | 'status' | 'loadMore' | 'retry'>;
+  /** To name the answers: also those that cannot be chosen any more. */
   models: ModelInfo[];
   /** The model the next question goes to. */
   selected: ModelInfo | null;

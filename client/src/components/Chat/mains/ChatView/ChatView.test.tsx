@@ -28,6 +28,8 @@ const MODEL_B: ModelInfo = {
 
 const modelsState = vi.hoisted(() => ({
   models: [] as ModelInfo[],
+  /** Null: the same as `models`. */
+  named: null as ModelInfo[] | null,
   status: 'ready' as 'loading' | 'ready' | 'error',
   retry: vi.fn(),
 }));
@@ -35,7 +37,7 @@ const modelsState = vi.hoisted(() => ({
 vi.mock('@/hooks/useModels', async () => {
   const { useState } = await import('react');
   return {
-    useModels: () => modelsState,
+    useModels: () => ({ ...modelsState, named: modelsState.named ?? modelsState.models }),
     // Same contract as the real hook: the picked id wins, else the first model.
     useSelectedModel: (models: ModelInfo[]) => {
       const [id, setId] = useState<string | null>(null);
@@ -67,6 +69,7 @@ function streamResponse(text: string): Response {
 
 beforeEach(() => {
   modelsState.models = [MODEL, MODEL_B];
+  modelsState.named = null;
   modelsState.status = 'ready';
   modelsState.retry.mockReset();
   fetchMock.mockReset();
@@ -116,6 +119,29 @@ async function sendText(user: ReturnType<typeof userEvent.setup>, text: string) 
 function bodyOf(call: number) {
   return JSON.parse((fetchMock.mock.calls[call][1] as RequestInit).body as string);
 }
+
+describe('ChatView: a model an admin switched off (FR-49)', () => {
+  it('still names the answers it gave, and is not offered', async () => {
+    const OFF: ModelInfo = { ...MODEL_B, id: 'm-off', label: 'Model đã tắt' };
+    modelsState.named = [MODEL, MODEL_B, OFF];
+    const { user } = setup({
+      isNew: false,
+      initialMessages: [
+        { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hỏi' }] },
+        {
+          id: 'a1',
+          role: 'assistant',
+          parts: [{ type: 'text', text: 'Đáp' }],
+          metadata: { modelId: OFF.id, status: 'complete' },
+        },
+      ],
+    });
+    expect(screen.getByText(`${OFF.label} · Groq`)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: new RegExp(MODEL.label) }));
+    expect(await screen.findByText(MODEL_B.label)).toBeInTheDocument();
+    expect(screen.queryByText(OFF.label)).toBeNull();
+  });
+});
 
 describe('ChatView: another model stands in (FR-34)', () => {
   const streamOf = (metadata: object[], text: string | null) =>

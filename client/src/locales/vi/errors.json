@@ -24,6 +24,7 @@
   "CONVERSATION_CHANGED": "Cuộc chat này đã thay đổi ở nơi khác. Thử lại để xem bản mới nhất.",
   "COMPARE_PENDING": "Cuộc chat này đang chờ bạn chọn một câu trả lời.",
   "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức hôm nay của {model}",
+  "LAST_MODEL": "Cần ít nhất một model đang bật.",
   "OWN_ROLE": "Bạn không thể đổi quyền của chính mình.",
   "PLUGIN_UNREACHABLE": "Chưa kết nối được tới ứng dụng. Kiểm tra lại địa chỉ nếu bạn tự thêm, hoặc thử lại sau ít phút.",
   "PLUGIN_NOT_MCP": "Không đọc được công cụ nào từ địa chỉ này. Hãy lấy đúng địa chỉ MCP (loại Streamable HTTP) trong hướng dẫn của ứng dụng.",
