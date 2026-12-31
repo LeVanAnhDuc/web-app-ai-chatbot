@@ -2,7 +2,7 @@
 
 > **Trả lời:** Đang làm gì, tiếp theo làm gì, và đang nợ những gì?
 > **Trạng thái:** 🟡 một phần
-> **Cập nhật:** 2026-12-27 · commit —
+> **Cập nhật:** 2026-12-31 · commit —
 > **Cập nhật khi:** bắt đầu/kết thúc một việc · brainstorm ra việc mới · cố ý đi đường tắt
 
 <!-- CÁCH ĐIỀN
@@ -70,7 +70,6 @@ Khi lên bản mới: `server/.env` phải có `CREDENTIALS_KEY`, và chạy mig
 | Client — dừng sát lúc server lưu xong (stop-race) | Có thể hiện câu trả lời cũ cho tới khi tải lại trang | Cửa sổ hẹp, tải lại là đúng; khoá thật cần giao thức xác nhận dừng | Khi có người gặp, hoặc khi thêm hàng đợi/resume stream |
 | `POST /chat`, `POST /chat/compare` — nhịp gửi theo người dùng | Không giới hạn số request trong một khoảng thời gian: gửi dồn dập ở nhiều cuộc chat (khoá chỉ theo từng cuộc) vẫn có thể chạm hạn mức request của key dùng chung. Trần token mỗi ngày (FR-22, FR-23) đã có nhưng **chưa có tác dụng cho tới khi admin đặt**: không có trần nghĩa là không giới hạn | Bản đầu ít người dùng, đã có rate limit theo IP cho auth; con số cần chọn theo dữ liệu dùng thật | Trước khi mở app cho người ngoài dùng: đặt trần mặc định cho từng model và thêm giới hạn nhịp |
 | Client — dừng sớm rồi báo "Đã trả lời xong" | Dừng trước khi có chữ nào: vùng đọc cho trình đọc màn hình vẫn thông báo "Đã trả lời xong" dù câu trả lời bị dừng | Chỉ lệch thông báo phụ trợ; nhãn "Đã dừng" trên màn hình đúng | Khi dọn a11y của khung chat |
-| Khung lỗi `MODEL_UNAVAILABLE` | Khung không có nút nào (không phải lỗi gửi lại được, cũng không phải lỗi nhà cung cấp nên không có "Gửi bằng model khác") — người dùng phải tự mở bộ chọn model | Model bị gỡ khỏi danh mục là hiếm; danh sách model tải lại sẽ tự bỏ model chết | Khi model đổi thường xuyên, hoặc có người bị kẹt ở khung này |
 | Kiểm tra live khung lỗi `RATE_LIMITED` / `UNAVAILABLE` | Hai khung này mới kiểm bằng test, chưa thử thật với key hỏng/hết hạn mức | Key miễn phí khó ép đúng lỗi theo ý; khung `PROVIDER_TIMEOUT` đã thấy thật | Khi có dịp key hết hạn mức, hoặc trước khi mở cho người ngoài |
 | `useRenameConversation` — hai lần đổi tên chồng nhau cùng lỗi (phần 3) | Hoàn tác về tên cũ của lần đầu có thể là tên server chưa từng lưu | Chỉ lần mới nhất được hoàn tác; cần chồng yêu cầu đổi tên liên tiếp và cùng thất bại | Khi có người gặp, hoặc khi làm hàng đợi đổi tên |
 | Đổi tên quá dài (phần 3) | Báo bằng toast, bản nháp đã gõ bị mất | Giữ ô sửa mở phải thêm trạng thái lỗi trong dòng; ngưỡng đã được chặn ở client | Khi dọn UX sửa tên |

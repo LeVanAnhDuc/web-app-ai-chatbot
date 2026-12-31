@@ -262,4 +262,21 @@ describe('default model card', () => {
     await waitFor(() => expect(section).toHaveTextContent('Llama'));
     expect(writes()).toEqual([['PATCH', '/projects/p1', { defaultModelId: 'm2' }]]);
   });
+
+  it('says so and reads the models again when the picked one was switched off', async () => {
+    const error = vi.spyOn(toast, 'error');
+    onWrite = () => {
+      throw new ApiError(400, {
+        code: 'VALIDATION_FAILED',
+        fields: { defaultModelId: 'MODEL_UNAVAILABLE' },
+      });
+    };
+    const { user } = setup();
+    const section = await card(t.defaultModel);
+    await user.click(await within(section).findByRole('button'));
+    const asked = apiFetch.mock.calls.filter(([path]) => path === '/models').length;
+    await user.click(await screen.findByRole('menuitemradio', { name: /Llama/ }));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(messages.errors.MODEL_UNAVAILABLE));
+    expect(apiFetch.mock.calls.filter(([path]) => path === '/models')).toHaveLength(asked + 1);
+  });
 });
